@@ -164,21 +164,23 @@ body[data-input="mouse"] .btn:not(.primary):not(.sel):hover { background: rgba(2
 .g.key { border-radius: 0; border-width: 1.5px; padding: 0 .5em; box-shadow: 0 2px 0 currentColor; text-transform: none; }
 
 /* ============================== Bibliothèque ============================== */
-#libHead { position: absolute; top: calc(var(--safe-y) + 4.2rem); left: var(--safe-x); right: var(--safe-x); }
+/* En colonne : l'en-tête prend sa hauteur (même si les filtres passent sur 2 lignes), la grille le reste. */
+#lib { display: flex; flex-direction: column; padding: calc(var(--safe-y) + 4.2rem) var(--safe-x) calc(var(--safe-y) + 2.6rem); }
+#libHead { flex: none; }
 #libTitle { display: flex; align-items: baseline; gap: 1.6rem; }
 #libHead h2 { font-family: var(--f-display); font-weight: 900; font-size: 1.9rem; text-transform: uppercase; }
 #libCount { color: var(--ink-2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: .95rem; }
-#filters { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; margin-top: 1rem; }
-.flt { font-weight: 700; font-size: .9rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: .35rem 0; border-bottom: 3px solid transparent; cursor: pointer; transition: color var(--t-focus), border-color var(--t-focus); }
+#filters { display: flex; flex-wrap: wrap; gap: .4rem 1.3rem; margin-top: 1rem; }
+.flt { font-weight: 700; font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: .35rem 0; border-bottom: 3px solid transparent; cursor: pointer; transition: color var(--t-focus), border-color var(--t-focus); }
 .flt.on { color: var(--ink); border-color: var(--accent); }
 .flt.focus { color: var(--accent); }
 body[data-input="mouse"] .flt:not(.on):hover { color: var(--ink-2); }
-#gridWrap { position: absolute; left: var(--safe-x); right: var(--safe-x); top: calc(var(--safe-y) + 10.4rem); bottom: calc(var(--safe-y) + 7.2rem); overflow: hidden; padding: 1.4rem .8rem;
+#gridWrap { flex: 1; min-height: 0; margin: .4rem -.8rem 0; overflow: hidden; padding: 1.4rem .8rem;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 1.4rem, #000 calc(100% - 3rem), transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0, #000 1.4rem, #000 calc(100% - 3rem), transparent 100%); }
 #grid { display: grid; grid-template-columns: repeat(auto-fill, calc(var(--gh) * 2 / 3)); gap: 1.8rem 1.3rem; justify-content: center; transition: transform var(--t) var(--ease); }
 #grid .card { height: var(--gh); opacity: .62; filter: saturate(.7); }
-#libInfo { position: absolute; left: var(--safe-x); right: var(--safe-x); bottom: calc(var(--safe-y) + 2.6rem); display: flex; align-items: center; gap: 2.2rem; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
+#libInfo { flex: none; margin-top: 1rem; display: flex; align-items: center; gap: 2.2rem; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
 #libIdent { height: 6.5vh; flex: none; }
 #libIdent img { max-width: 18vw; }
 #libIdent h1 { font-size: 1.3rem; }

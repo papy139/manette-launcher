@@ -1,6 +1,6 @@
 // Navigation à la croix : où va la sélection, et quand on bute contre un bord (null).
 import { describe, expect, test } from "bun:test";
-import { moveInGrid, moveInRow } from "./nav";
+import { moveInGrid, moveInRow, visibleRange } from "./nav";
 
 describe("moveInRow", () => {
   test("bute au début et à la fin de la rangée", () => {
@@ -24,5 +24,20 @@ describe("moveInGrid (10 jeux, 4 colonnes)", () => {
     expect(moveInGrid(9, 10, 4, "down")).toBeNull();
     expect(moveInGrid(3, 10, 4, "right")).toBeNull();
     expect(moveInGrid(4, 10, 4, "left")).toBeNull();
+  });
+});
+
+describe("visibleRange (grille virtualisée)", () => {
+  test("19 722 jeux : on ne crée que les rangées visibles, plus une au-dessus et une en dessous", () => {
+    const r = visibleRange(10000, 7, 19722, 3);
+    expect(r.to - r.from).toBeLessThanOrEqual(35);
+    expect(r.from).toBeLessThanOrEqual(10000);
+    expect(r.to).toBeGreaterThan(10000);
+  });
+  test("petite liste : tout, à partir du haut", () => {
+    expect(visibleRange(0, 7, 5, 3)).toEqual({ from: 0, to: 5, firstRow: 0 });
+  });
+  test("la rangée sélectionnée reste en 2e position", () => {
+    expect(visibleRange(15, 7, 100, 3).firstRow).toBe(1); // rangée 2 sélectionnée → la rangée 1 en haut
   });
 });
