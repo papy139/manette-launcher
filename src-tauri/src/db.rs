@@ -12,7 +12,7 @@ use unicode_normalization::UnicodeNormalization;
 /// Schéma. Les contraintes CHECK valident les annotations à l'entrée :
 /// une valeur invalide dans `data.js` fait échouer l'import au lieu de
 /// polluer la base en silence.
-const SCHEMA: &str = "
+pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS games (
     id       INTEGER PRIMARY KEY,
     name     TEXT NOT NULL,
@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS game_sources (
     playtime  INTEGER NOT NULL,   -- secondes
     sessions  INTEGER NOT NULL,
     PRIMARY KEY (store, store_id)
+);
+
+-- Cache des infos Steam (JSON de SteamMeta), valable 7 jours.
+CREATE TABLE IF NOT EXISTS steam_meta (
+    appid      TEXT PRIMARY KEY,
+    json       TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL
 );
 ";
 

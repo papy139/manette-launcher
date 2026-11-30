@@ -1,5 +1,6 @@
 mod db;
 mod launch;
+mod meta;
 
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -46,6 +47,34 @@ fn set_finished(db: State<Db>, game_id: i64, finished: bool) -> Result<(), Strin
     db::set_finished(&conn, game_id, finished).map_err(|e| e.to_string())
 }
 
+/// Infos Steam d'un jeu : cache d'abord, sinon réseau. Un échec réseau donne
+/// `Ok(None)` et n'est jamais mis en cache (la fiche s'affiche sans les infos).
+#[tauri::command]
+async fn get_meta(db: State<'_, Db>, app_id: String) -> Result<Option<meta::SteamMeta>, String> {
+    if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("appid invalide".into());
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs() as i64;
+    {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        if let Some(m) = meta::cache_get(&conn, &app_id, now) {
+            return Ok(Some(m));
+        }
+    } // verrou relâché avant le réseau
+    let id = app_id.clone();
+    let fetched = tauri::async_runtime::spawn_blocking(move || meta::fetch(&id))
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(m) = &fetched {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        meta::cache_put(&conn, &app_id, m, now);
+    }
+    Ok(fetched)
+}
+
 /// Ouvre la base (dans le dossier de données de l'utilisateur). Si elle est vide
 /// et qu'un export Playnite a été déposé dans `<données de l'app>\seed\`
 /// (game.csv + data.js facultatif), il est importé. Sinon la bibliothèque reste
@@ -74,7 +103,7 @@ pub fn run() {
             app.manage(Db(Mutex::new(conn)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_games, launch_game, open_store, set_finished])
+        .invoke_handler(tauri::generate_handler![get_games, launch_game, open_store, set_finished, get_meta])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
