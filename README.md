@@ -10,10 +10,12 @@ le coup d'être lancés ce soir, et les lance.
 
 - [x] Base locale SQLite, fusion des jeux présents sur plusieurs magasins, cumul du temps de jeu
 - [x] Navigation manette (API Gamepad) et clavier
-- [x] Direction artistique « Néon arcade » ([docs/DA.md](docs/DA.md))
+- [x] Direction artistique « Néon arcade 2 » ([docs/DA.md](docs/DA.md))
 - [ ] Accueil en rails : Continuer, Pépites oubliées (tirage du jour), Coop canapé, Une soirée, Au hasard…
 - [ ] Fiche jeu : bande-annonce avec le son en fond, captures, temps de jeu, dernière partie
 - [ ] **Détection automatique des jeux du PC**, sans export manuel ([docs/sources-de-jeux.md](docs/sources-de-jeux.md))
+- [ ] Mode console : l'app passe en plein écran quand on allume la manette ([docs/mode-console.md](docs/mode-console.md))
+- [ ] Utilisable aussi à la souris et au clavier, indications adaptées à l'appareil utilisé
 - [ ] Lancement des jeux, suivi du temps de jeu, installeur Windows
 
 ## Lancer le projet

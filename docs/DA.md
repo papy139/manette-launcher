@@ -1,106 +1,152 @@
-# Direction artistique : Néon arcade
+# Direction artistique : Néon arcade 2
 
-Choisie le 30/11/2026 (style 2 des maquettes, avec le logo du style 1 et le halo du style 3).
-Tout écran de l'app suit ces règles. Si un besoin n'est pas couvert, on complète ce
-document avant de coder, on n'improvise pas un style à côté.
+Version 2 (30/11/2026). Elle reprend ce qui a été validé en v1 : noir profond, couleur tirée de la
+jaquette, logo officiel, halo de sélection, carrousel centré avec le menu des rubriques à gauche,
+Unbounded + Chakra Petch, infos en icônes, bandes-annonces avec le son en fond, particules et
+clins d'œil par jeu, roulette. Elle s'appuie aussi sur ce qui marche ailleurs
+(Apple TV, Android TV, Xbox, PS5, Switch, Steam Deck, Netflix, Material 3, Fluent), sources en bas.
+
+Tout écran de l'app suit ces règles. Si un besoin n'est pas couvert, on complète ce document
+avant de coder.
 
 ## Principes
 
-1. **Le jeu est la star.** L'interface est noire et neutre ; la couleur, l'image, la vidéo
-   et la typo (via le logo officiel) viennent du jeu sélectionné. Changer de jeu change l'écran.
-2. **Une seule couleur vive : l'accent**, extraite de la jaquette. Tout le reste est blanc cassé ou gris.
-3. **Des angles, pas de rondeurs.** Formes droites ou à coin coupé. Aucune pilule, aucun
-   bouton arrondi. Seule exception : les glyphes des boutons de la manette, qui copient la vraie manette.
-4. **Lisible à 3 mètres.** Corps de texte ≥ 18 px en 1080p, libellés en capitales, contraste fort.
-5. **Mouvement net.** Rapide, jamais mou, jamais de rebond. Le mouvement sert à montrer où on est.
+1. **Instantané.** La navigation ne fait jamais attendre : 100 à 200 ms par mouvement, aucune
+   animation bloquante. La Switch est la référence sur ce point.
+2. **Le jeu est la star.** L'interface est noire et neutre. La couleur, l'image, la vidéo, la typo
+   (via le logo) et l'ambiance viennent du jeu sélectionné, et toutes les surfaces en prennent une teinte.
+3. **Un seul focus, impossible à rater**, à 3 mètres comme à 50 cm.
+4. **Des mots clairs plutôt que des icônes à deviner.** Une icône est toujours accompagnée d'un mot.
+5. **Une seule interface pour la manette, le clavier et la souris.** Elle s'adapte au dernier appareil
+   utilisé, sans changer de mode à la main.
+6. **Rien que des jeux.** Pas de publicités, d'actualités ou de tâches annexes entre l'utilisateur et ses jeux.
+7. **Le son se respecte.** Volume bas par défaut, fondus, et on le coupe à tout moment d'une touche.
+
+## Mise en page
+
+- **Zone de sécurité : 5 %** de la largeur sur les côtés et de la hauteur en haut et en bas, comme
+  sur Android TV et Xbox. Rien d'important n'en sort. Les fonds, eux, vont jusqu'au bord.
+- **Barre du haut** : nom à gauche ; au centre, les sections (Accueil, Bibliothèque) qu'on change
+  avec LB / RB ; à droite, la manette (allumée si une est branchée), le son et l'heure.
+- **Accueil** : menu des rubriques à gauche, carrousel au centre (la carte sélectionnée au milieu
+  de l'écran), infos du jeu en bas, **sans cadre**, posées sur le voile.
+- **Bibliothèque** : grille de jaquettes, filtres en onglets texte (Tous, Installés, Fait pour la
+  manette, Coop canapé, Jamais lancés), infos du jeu sélectionné en bas. La rangée sélectionnée
+  reste en deuxième position à l'écran.
+- **Fiche** : à gauche le logo, le développeur et l'année, « Pourquoi y jouer », la description
+  (3 lignes au plus), les infos et les boutons ; à droite les chiffres, sans cadre, alignés sur un
+  filet ; en bas les captures.
+- **Menu rapide** (bouton Menu ≡ / touche M) : panneau qui glisse depuis la droite. On y règle le son
+  des bandes-annonces, les sons d'interface, les effets d'ambiance, le volume et le plein écran.
 
 ## Couleurs
 
 | Jeton | Valeur | Usage |
 |---|---|---|
 | `--bg` | `#060608` | fond de base |
-| `--surface` | `rgba(12,12,16,.62)` + flou 18 px | panneaux (verre dépoli) |
-| `--line` / `--line-2` | blanc 10 % / 18 % | filets, contours d'étiquettes |
-| `--ink` | `#F2EFE8` | texte principal |
-| `--ink-2` / `--ink-3` | `--ink` à 62 % / 34 % | texte secondaire / inactif |
-| `--accent` | dynamique | sélection, bouton principal, halo, filets actifs |
-| `--on-accent` | `#0A0A0A` | texte posé sur l'accent |
+| `--tint` | accent à 10 % dans `#07070A` (mélange OKLab) | voiles, panneaux, messages : la teinte du jeu partout |
+| `--ink` / `--ink-2` / `--ink-3` | `#F2EFE8` / 64 % / 36 % | texte principal / secondaire / inactif |
+| `--line` / `--line-2` | blanc 10 % / 18 % | filets |
+| `--accent` | dynamique | focus, éléments actifs, bouton principal |
+| `--on-accent` | noir ou blanc, calculé | texte posé sur l'accent |
 
-**Accent** : teinte dominante la plus saturée de la jaquette, puis saturation ≥ 72 % et
-luminosité bornée entre 50 et 62 % pour rester lisible sur noir. Repli : `#E8E2D6`.
+**Accent** : teinte dominante la plus saturée de la jaquette, saturation ≥ 72 %, luminosité
+50 à 62 %. Elle est ensuite **éclaircie jusqu'à un contraste ≥ 4,5:1** sur le fond (bleus et
+violets foncés). Le texte posé dessus est noir ou blanc, selon ce qui contraste le plus.
 
 ## Typographie
 
-| Rôle | Police | Graisse | Règle |
-|---|---|---|---|
-| Titres, menus, chiffres | **Unbounded** | 700 / 900 | capitales |
-| Texte, boutons, étiquettes | **Chakra Petch** | 500 / 600 / 700 | étiquettes en capitales, interlettrage .06em |
-| Nom d'un jeu | **son logo officiel** | – | logo sombre → passé en blanc ; pas de logo → Unbounded 900 |
+| Rôle | Police | Règle |
+|---|---|---|
+| Titres, menus, chiffres | **Unbounded** 700 / 900 | capitales |
+| Texte, boutons, infos | **Chakra Petch** 500 / 600 / 700 | infos en capitales, interlettrage .06em |
+| Nom d'un jeu | **son logo officiel** | logo sombre → blanc ; pas de logo → Unbounded 900 |
 
-Échelle (en `rem`, la base suit la taille d'écran : `clamp(13px, 1.05vw, 30px)`) :
-`0.8` légende · `0.95` étiquettes · `1.1` texte · `1.5` sous-titres · `2.6` chiffres.
-Les deux polices sont libres (SIL OFL) et seront embarquées dans l'app, pas chargées depuis Internet.
+**Taille de base : 1,2 % de la largeur de l'écran** (environ 23 px en 1080p, 46 px en 4K), sans plafond.
+Aucun texte sous 0,78 rem. Ces valeurs suivent les minimums TV de Microsoft : 24 px en 1080p pour le texte secondaire.
+Polices libres (SIL OFL), embarquées dans l'app.
 
-## Formes
+## Formes et icônes
 
-- **Coin coupé** (`--cut: .7rem`, en bas à droite) : boutons, panneaux.
-- **Filet d'accent** de 3 à 4 px à gauche : ce qui est actif (panneau d'infos, onglet du menu).
-- **Étiquettes** : rectangle, contour 1 px `--line-2`, texte en capitales.
-- **Carte de jeu** : format 2:3, angles droits.
+- **Coin coupé** (`--cut: .7rem`) sur les boutons. **Pas de pilule, pas de case** autour des infos.
+- **Filet d'accent** (3-4 px) pour ce qui est actif : rubrique, section, menu rapide, message.
+- **Icônes au trait** 24×24, trait 1,8, bouts arrondis (style Lucide ou Tabler, licences libres),
+  toujours avec un mot. Le positif (fait pour la manette, installé) prend l'accent, l'absent est grisé.
+- **Glyphes de commande** : ils suivent le **dernier appareil utilisé**.
+  - Manette : A, B, X, Y en cercles ; LB, RB, View, Menu en rectangles. Libellés officiels Xbox,
+    **sans les couleurs Xbox**, pour garder une seule couleur vive à l'écran.
+  - Clavier : touches dessinées (Entrée, Échap, F, M, S, Q, E).
+  - Souris : « Clic », « Clic droit ».
+  - Dans l'app : le jeu de glyphes Kenney Input Prompts (CC0, SVG).
 
-## Effets
+## Focus (états)
 
-- **Halo de sélection** : `0 0 0 2px accent, 0 0 2.4rem -.2rem accent, 0 1.6rem 3rem -1rem accent`.
-- **Fond** : image « hero » floutée (48 px), saturée ×1,5, assombrie, halo d'accent au centre.
-  Après 1,8 s sur un jeu, la bande-annonce (muette) prend le relais en fond.
-- **Texture** : lignes de balayage de 3 px (14 %) et grain léger, sur tout l'écran.
-- **Particules d'ambiance** à la couleur de l'accent. Certains jeux ont leur effet
-  (neige, braises, bulles, feuilles), qui peut avoir sa propre couleur (feuilles vertes) :
-  c'est l'endroit prévu pour les clins d'œil propres à un jeu.
+| État | Rendu |
+|---|---|
+| Normal | 45 à 62 % d'opacité, désaturé |
+| Sélectionné | ×1,06 (×1,08 pour les captures), anneau 2 px + halo d'accent, **reflet qui balaie la carte** (450 ms) ; à la souris, la carte s'incline légèrement en suivant le curseur |
+| Appuyé | ×0,97 pendant 100 ms |
+| Actif (onglet, rubrique, filtre) | texte en accent ou blanc + filet |
+| Bord atteint | petit rebond de 160 ms + son grave : on comprend qu'on ne peut pas aller plus loin |
 
-## Son
-
-- La bande-annonce du jeu sélectionné joue en fond : **35 %** du volume sur l'accueil, **85 %** dans la fiche.
-- **Jamais de coupure sèche** : quand on change de jeu, l'ancien son descend en 1,2 s, le nouveau monte en 0,8 s.
-  En ouvrant la fiche, c'est la même vidéo qui continue et le son qui monte (0,6 s).
-- **Couper / remettre le son** : bouton View de la manette (les deux carrés), touche **S** au clavier.
-  Le choix est mémorisé. Une icône haut-parleur en haut à droite montre l'état, un message confirme le changement.
+Le focus n'est jamais perdu : chaque rubrique garde sa position, un filtre vide renvoie le focus vers les filtres.
 
 ## Mouvement
 
 | Jeton | Durée | Usage |
 |---|---|---|
-| `--t-press` | 120 ms | appui sur un bouton |
-| `--t` | 200 ms | sélection, carrousel, changement de rail |
-| `--t-bg` | 250 ms | fondu du fond et de l'accent |
+| `--t-press` | 100 ms | appui |
+| `--t-focus` | 160 ms | sélection (proche du « fast » de Fluent, 167 ms) |
+| `--t` | 200 ms | écrans, panneaux, rubriques |
+| `--t-bg` | 250 ms | fond, accent |
 | vidéo | 300 ms | apparition de la bande-annonce |
-| son | 600 à 1 200 ms | fondus sonores (voir Son) |
 
-Courbe unique : `cubic-bezier(.2,.8,.2,1)`. Les entrées en cascade décalent chaque élément de 40 à 50 ms.
-Si Windows demande de réduire les animations : pas de particules ni de vidéo automatique.
+Deux courbes : standard `cubic-bezier(.2,0,0,1)`, et `cubic-bezier(.05,.7,.1,1)` pour ce qui arrive à
+l'écran (valeurs Material 3). Jamais de rebond. L'entrée de l'app dure moins de 0,4 s.
+Si Windows demande de réduire les animations : plus d'animations ni de vidéo automatique.
 
-## Composants
+## Son
 
-- **Carrousel** : la carte sélectionnée est **au centre de l'écran**, agrandie, avec halo. Les autres
-  sont plus petites, inclinées de 32° vers le centre, désaturées et à 45 % d'opacité.
-- **Menu des rails** (à gauche) : Unbounded en capitales. Inactif en `--ink-3` ; actif en accent,
-  avec une barre de 1,6 rem et son sous-titre.
-- **Panneau d'infos** : verre dépoli, filet d'accent à gauche, coin coupé. Il contient le compteur
-  (Unbounded), le logo, les étiquettes et les boutons.
-- **Bouton** : rectangle à coin coupé, Chakra Petch 700 en capitales, glyphe manette à gauche.
-  Principal = fond accent ; secondaire = fond blanc à 8 %. Dans une rangée de boutons qu'on parcourt
-  à la manette, c'est le bouton **sélectionné** qui prend l'accent et le glyphe A.
-- **Message** (toast) : en haut à droite, verre dépoli, filet d'accent à gauche, capitales, disparaît après 1,6 s.
-- **Fiche jeu** : l'accueil s'efface, le fond devient net, puis la bande-annonce prend le relais.
-  - À gauche : logo, développeur et année, puis « Pourquoi y jouer » (ton accroche), la description Steam, les étiquettes et les boutons Jouer / Marquer fini / Page du magasin.
-  - À droite : un panneau de chiffres (temps joué, dernière partie, durée, Metacritic).
-  - En bas : les captures d'écran ; en sélectionner une la montre en fond, et le son continue.
-- **Glyphes manette** : A, B, X, Y = cercles ; LB, RB = rectangles à coin coupé.
-- **Niveau manette** : icône de manette suivie d'un libellé en clair (« Fait pour la manette »,
-  « Bien à la manette », « Jouable à la manette », « Plutôt clavier »). Pas de barres à décoder.
+- **Sons d'interface générés** (aucun fichier) :
+  - un tic aigu de 30 ms à chaque déplacement, plus grave en changeant de rubrique ;
+  - deux notes montantes pour valider, descendantes pour revenir ;
+  - un son sourd au bord ;
+  - un cliquetis pour la roulette et un petit arpège quand elle s'arrête.
+
+  Volume bas, réglable, désactivable.
+- **Bandes-annonces** : elles démarrent **muettes** 1,2 s après l'arrêt sur un jeu.
+  - Le son monte ensuite à 35 % sur l'accueil, 85 % dans la fiche, et 20 % sur les captures.
+  - Fondus : 0,8 s à l'arrivée, 1,2 s au départ.
+  - **View / S** coupe le son à tout moment.
+
+## Souris et clavier
+
+- **Souris** :
+  - dans la grille, le survol sélectionne ;
+  - dans le carrousel, qui se recentre, un clic sélectionne et un second ouvre la fiche (ça évite
+    que les cartes « fuient » sous le curseur) ;
+  - le clic droit et le bouton « précédent » reviennent en arrière ;
+  - la molette fait défiler ;
+  - le curseur se cache après 2,5 s d'inactivité, ou dès qu'on touche la manette.
+- **Clavier** : flèches, Entrée, Échap ou Retour arrière, F (fiche), Q / E (sections), M (menu), S (son).
+- On ne bascule les indications que sur une **vraie** action de l'appareil (les micro-mouvements de souris sont ignorés).
 
 ## À ne pas faire
 
-Pilules et coins arrondis, dégradés violets, plus d'une couleur vive à l'écran, polices génériques
-(Inter, Roboto, polices système), ombres molles et grises, animations de plus de 300 ms
-(sauf la vidéo et les fondus sonores), et du texte descriptif sur l'accueil : les détails vont dans la fiche du jeu.
+Cases et étiquettes encadrées, pilules, coins arrondis, dégradés violets, plus d'une couleur vive,
+polices génériques, ombres grises molles, animations de plus de 300 ms (sauf vidéo, reflet et fondus
+sonores), son qui démarre fort, texte descriptif sur l'accueil, rails de publicités.
+
+## Sources
+
+- Apple, focus et mise en page tvOS : https://developer.apple.com/design/human-interface-guidelines/focus-and-selection
+- Android TV, zones et focus : https://developer.android.com/design/ui/tv/guides/styles/layouts et https://developer.android.com/design/ui/tv/guides/styles/focus-system
+- Microsoft, concevoir pour Xbox et la TV : https://learn.microsoft.com/en-us/previous-versions/windows/uwp/xbox-apps/designing-for-tv
+- Microsoft, manette et télécommande : https://learn.microsoft.com/en-us/windows/apps/develop/input/gamepad-and-remote-interactions
+- Nomenclature des boutons Xbox (XR-022) : https://devdocs.xbox.com/publishing/certification/xr/xr-022
+- Switch, conception du menu (CEDEC 2018) : https://nintendowire.com/news/2018/08/22/nintendo-talks-about-the-design-of-the-switchs-os-at-cedec-2018/
+- Netflix, aperçus vidéo et réglage de l'autoplay : https://about.netflix.com/en/news/new-netflix-tv-experience-includes-video-previews-that-speed-your-next-selection
+- Material 3, mouvement : https://m3.material.io/styles/motion/easing-and-duration
+- Fluent, durées et courbes : https://learn.microsoft.com/en-us/windows/apps/design/motion/timing-and-easing
+- APCA / contraste : https://github.com/Myndex/SAPC-APCA
+- Glyphes Kenney Input Prompts (CC0) : https://www.kenney.nl/assets/input-prompts
