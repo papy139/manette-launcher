@@ -219,6 +219,21 @@ pub struct GameRow {
     stores: String, // ex. "Epic,Steam"
     installed: bool,
     playtime: i64, // cumul de tous les magasins, en secondes
+    steam_app_id: Option<String>,
+    epic_app_name: Option<String>,
+    last_played: Option<i64>, // pas encore alimenté : toujours None
+}
+
+/// Sources d'un jeu : (magasin, id, installé).
+pub fn game_sources(conn: &Connection, game_id: i64) -> rusqlite::Result<Vec<(String, String, bool)>> {
+    let mut stmt = conn.prepare("SELECT store, store_id, installed FROM game_sources WHERE game_id = ?1")?;
+    let rows = stmt.query_map([game_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    rows.collect()
+}
+
+pub fn set_finished(conn: &Connection, game_id: i64, finished: bool) -> rusqlite::Result<()> {
+    conn.execute("UPDATE games SET finished = ?1 WHERE id = ?2", params![finished, game_id])?;
+    Ok(())
 }
 
 /// Toute la bibliothèque (~19 700 jeux, quelques Mo de JSON) : le front filtre
@@ -227,7 +242,9 @@ pub struct GameRow {
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
         "SELECT g.id, g.name, g.norm, g.tags, g.finished, g.pad, g.genre, g.modes, g.duration, g.pitch,
-                group_concat(s.store), max(s.installed), sum(s.playtime)
+                group_concat(s.store), max(s.installed), sum(s.playtime),
+                max(CASE WHEN s.store = 'Steam' THEN s.store_id END),
+                max(CASE WHEN s.store = 'Epic' THEN s.store_id END)
          FROM games g JOIN game_sources s ON s.game_id = g.id
          GROUP BY g.id",
     )?;
@@ -246,6 +263,9 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             stores: r.get(10)?,
             installed: r.get(11)?,
             playtime: r.get(12)?,
+            steam_app_id: r.get(13)?,
+            epic_app_name: r.get(14)?,
+            last_played: None,
         })
     })?;
     rows.collect()
@@ -282,6 +302,8 @@ DREAM,,,3,False,,0,0,,Steam,,
         let all = all_games(&conn).unwrap();
         let b = all.iter().find(|g| g.norm == "brotato").unwrap();
         assert_eq!((b.playtime, b.installed, b.pad), (150, true, Some(3)));
+        assert_eq!(b.steam_app_id.as_deref(), Some("1"));
+        assert_eq!(b.epic_app_name.as_deref(), Some("abc"));
     }
 
     #[test]
