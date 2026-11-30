@@ -1,0 +1,21 @@
+# Vérification à chaque envoi : TypeScript strict + tests Rust, sur Windows (la cible de l'app).
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: bun install --frozen-lockfile
+      - run: bunx tsc --noEmit
+      - run: cargo test --lib
+        working-directory: src-tauri
