@@ -1,0 +1,64 @@
+/**
+ * Icônes au trait (24×24, trait 1,8, voir theme.css) et la ligne d'infos d'un jeu.
+ * Une icône est toujours accompagnée d'un mot (docs/DA.md, « Formes et icônes »).
+ */
+import type { CSSProperties, JSX } from "react";
+import type { Game } from "./types";
+
+export const ICONS = {
+  pad: <svg viewBox="0 0 24 24"><path d="M7 7h10a4.5 4.5 0 0 1 4.4 3.6l.9 4.6a2.6 2.6 0 0 1-4.6 2.1L16 15H8l-1.7 2.3a2.6 2.6 0 0 1-4.6-2.1l.9-4.6A4.5 4.5 0 0 1 7 7Z" /><path d="M7.5 9.8v3.4M5.8 11.5h3.4M15.5 10.5h.01M17.5 12.5h.01" /></svg>,
+  genre: <svg viewBox="0 0 24 24"><path d="M12 4l8 8-8 8-8-8z" /></svg>,
+  flag: <svg viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5" /></svg>,
+  inf: <svg viewBox="0 0 24 24"><path d="M12 12c-2-2.7-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.5-1.3 5.5-4Zm0 0c2 2.7 3.6 4 5.5 4a4 4 0 0 0 0-8c-1.9 0-3.5 1.3-5.5 4Z" /></svg>,
+  solo: <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>,
+  duo: <svg viewBox="0 0 24 24"><circle cx="8.5" cy="8.5" r="3" /><circle cx="16.5" cy="9.5" r="2.5" /><path d="M2.5 20a6 6 0 0 1 12 0M14.5 14.6a5 5 0 0 1 7 4.4" /></svg>,
+  online: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3Z" /></svg>,
+  versus: <svg viewBox="0 0 24 24"><path d="M5 5l8 8M19 5l-8 8M9 15l-4 4M15 15l4 4M6.5 12.5l5 5M17.5 12.5l-5 5" /></svg>,
+  clock: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></svg>,
+  check: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path className="draw" d="M8 12.4l2.8 2.8L16.2 9.6" /></svg>,
+  down: <svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" /></svg>,
+  dice: <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" /></svg>,
+  music: <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>,
+  click: <svg viewBox="0 0 24 24"><path d="M4 10h3l5-4v12l-5-4H4zM16 9.5a3.5 3.5 0 0 1 0 5" /></svg>,
+  spark: <svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></svg>,
+  vol: <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8" /></svg>,
+  mute: <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9.5l5 5M21 9.5l-5 5" /></svg>,
+  full: <svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>,
+} satisfies Record<string, JSX.Element>;
+export type IconName = keyof typeof ICONS;
+
+const PAD_LABEL = ["Plutôt clavier", "Jouable à la manette", "Bien à la manette", "Fait pour la manette"];
+const DURATION: Record<string, [IconName, string]> = { C: ["flag", "< 10 h"], M: ["flag", "10 à 30 h"], L: ["flag", "30 h et +"], I: ["inf", "Sans fin"] };
+const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop en ligne"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
+
+/** Temps de jeu lisible : « 28 h jouées », « Moins d'1 h jouée », « Jamais lancé ». */
+export function playedLabel(seconds: number): string {
+  if (seconds <= 0) return "Jamais lancé";
+  return seconds < 3600 ? "Moins d'1 h jouée" : `${Math.round(seconds / 3600)} h jouées`;
+}
+
+/**
+ * Infos d'un jeu : une icône + un mot, sans cadre. On n'affiche que ce qu'on sait
+ * (un jeu non annoté n'a ni niveau manette, ni genre, ni durée). La fiche laisse le temps
+ * de jeu et la durée au panneau de chiffres.
+ */
+export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
+  const f: [string, IconName, string][] = [];
+  if (g.pad !== null) f.push([g.pad >= 3 ? "hl" : g.pad <= 1 ? "dim" : "", "pad", PAD_LABEL[g.pad] ?? ""]);
+  if (g.genre) f.push(["", "genre", g.genre]);
+  const dur = g.duration ? DURATION[g.duration] : undefined;
+  if (where !== "page" && dur) f.push(["", ...dur]);
+  for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) f.push(["", ...mode]); }
+  if (where !== "page") f.push([g.playtime ? "" : "dim", "clock", playedLabel(g.playtime)]);
+  f.push(g.installed ? ["hl", "check", "Installé"] : ["dim", "down", "À installer"]);
+  return (
+    <>
+      {f.map(([cls, icon, label], k) => (
+        <span key={`${icon}-${k}`} className={`fact ${cls}`} style={{ "--k": k } as CSSProperties}>
+          {ICONS[icon]}
+          {label}
+        </span>
+      ))}
+    </>
+  );
+}
