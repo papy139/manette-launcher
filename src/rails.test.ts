@@ -1,0 +1,69 @@
+// Rangées de l'accueil (Reprendre, Pour ce soir) et filtres de la bibliothèque.
+import { describe, expect, test } from "bun:test";
+import { buildRows, daySeed, FILTERS, libraryList } from "./rails";
+import type { Game } from "./types";
+
+const game = (id: number, over: Partial<Game> = {}): Game => ({
+  id, name: `Jeu ${id}`, norm: `jeu${id}`, tags: "", finished: false, pad: null, genre: null, modes: null,
+  duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null,
+  ...over,
+});
+// 40 jeux annotés variés : de quoi remplir chaque catégorie de « Pour ce soir ».
+const annotated = Array.from({ length: 40 }, (_, i) =>
+  game(i + 1, { pad: 3, modes: ["SL", "SO", "S", "SLO"][i % 4]!, duration: (["C", "M", "L", "I"] as const)[i % 4]! }));
+const ids = (games: Game[], seed: number) => buildRows(games, seed).find((r) => r.title === "Pour ce soir")!.items.map((it) => it.game?.id ?? "dé");
+
+describe("buildRows", () => {
+  test("bibliothèque vide : aucune rangée", () => {
+    expect(buildRows([], 1)).toEqual([]);
+  });
+
+  test("le tirage est le même toute la journée et change le lendemain", () => {
+    expect(ids(annotated, 20261130)).toEqual(ids(annotated, 20261130));
+    expect(ids(annotated, 20261130)).not.toEqual(ids(annotated, 20261201));
+  });
+
+  test("Pour ce soir : 8 jeux sans doublon, raisons dans l'ordre, puis le dé", () => {
+    const row = buildRows(annotated, 20261130).find((r) => r.title === "Pour ce soir")!;
+    expect(row.items.map((it) => it.why)).toEqual([
+      "Pépite oubliée", "Pépite oubliée", "À deux sur le canapé", "À deux sur le canapé",
+      "Une soirée suffit", "Une soirée suffit", "En ligne avec les potes", "Grosse aventure", "Le dé a choisi",
+    ]);
+    const picked = row.items.filter((it) => it.game).map((it) => it.game!.id);
+    expect(new Set(picked).size).toBe(8);
+    expect(row.items.at(-1)).toEqual({ game: null, why: "Le dé a choisi", dice: true });
+  });
+
+  test("Reprendre : le dernier lancé d'abord, les dates inconnues à la fin, 12 au plus", () => {
+    const played = [
+      game(1, { playtime: 100, lastPlayed: null }), game(2, { playtime: 50, lastPlayed: 1000 }),
+      game(3, { playtime: 900, lastPlayed: 3000 }), game(4, { playtime: 0, lastPlayed: 5000 }),
+      ...Array.from({ length: 15 }, (_, i) => game(10 + i, { playtime: 10 })),
+    ];
+    const row = buildRows(played, 1).find((r) => r.title === "Reprendre")!;
+    expect(row.items.slice(0, 3).map((it) => it.game!.id)).toEqual([3, 2, 1]);
+    expect(row.items.length).toBe(12);
+    expect(row.items.some((it) => it.game!.id === 4)).toBe(false); // jamais joué
+  });
+
+  test("un jeu non annoté n'est jamais dans Pour ce soir (et sans appid Steam, tout va bien)", () => {
+    const loose = [...annotated, game(999, { pad: null, modes: "SL", duration: "C", steamAppId: null })];
+    for (const seed of [1, 2, 3, 4, 5]) expect(ids(loose, seed)).not.toContain(999);
+  });
+});
+
+describe("filtres de la bibliothèque", () => {
+  const all = [game(1, { name: "Écho" }), game(2, { name: "alpha", playtime: 60 }), game(3, { name: "Bravo", installed: true }), game(4, { name: "Delta", pad: 2 })];
+  test("Ma collection (défaut) exclut un jeu ni joué, ni installé, ni annoté", () => {
+    expect(FILTERS[0]!.label).toBe("Ma collection");
+    expect(libraryList(all, 0).map((g) => g.id)).toEqual([2, 3, 4]);
+  });
+  test("Tout garde tout, trié par nom sans tenir compte des accents ni de la casse", () => {
+    expect(FILTERS[8]!.label).toBe("Tout");
+    expect(libraryList(all, 8).map((g) => g.name)).toEqual(["alpha", "Bravo", "Delta", "Écho"]);
+  });
+});
+
+test("daySeed : AAAAMMJJ", () => {
+  expect(daySeed(new Date(2026, 10, 30))).toBe(20261130);
+});
