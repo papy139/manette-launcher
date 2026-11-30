@@ -1,6 +1,7 @@
 mod db;
 mod launch;
 mod meta;
+mod scan;
 
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -75,11 +76,12 @@ async fn get_meta(db: State<'_, Db>, app_id: String) -> Result<Option<meta::Stea
     Ok(fetched)
 }
 
-/// Ouvre la base (dans le dossier de données de l'utilisateur). Si elle est vide
-/// et qu'un export Playnite a été déposé dans `<données de l'app>\seed\`
-/// (game.csv + data.js facultatif), il est importé. Sinon la bibliothèque reste
-/// vide : la détection automatique des launchers prendra le relais.
-// ponytail: import CSV provisoire, remplacé par la détection Steam/Epic (docs/sources-de-jeux.md).
+/// Ouvre la base (dans le dossier de données de l'utilisateur).
+/// 1. Si elle est vide et qu'un export Playnite a été déposé dans `<données de l'app>\seed\`
+///    (game.csv + data.js facultatif), il est importé (facultatif, pour garder ses notes).
+/// 2. À chaque démarrage, les jeux installés sur le PC (Steam, Epic) sont détectés et ajoutés.
+// ponytail: seuls les jeux INSTALLÉS sont détectés ; les jeux possédés non installés et le
+// temps de jeu viendront de localconfig.vdf / l'API Steam (docs/sources-de-jeux.md).
 fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?; // %APPDATA%\dev.local.manettelauncher
     std::fs::create_dir_all(&dir)?;
@@ -90,6 +92,14 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
         let js = std::fs::read_to_string(seed.join("data.js")).unwrap_or_else(|_| "{}".into());
         let stats = db::import(&mut conn, &csv, &js)?;
         println!("Import initial : {stats:?}");
+    }
+    let epic_manifests = std::path::PathBuf::from(std::env::var("PROGRAMDATA").unwrap_or_else(|_| r"C:\ProgramData".into()))
+        .join(r"Epic\EpicGamesLauncher\Data\Manifests");
+    let mut found = scan::steam_installed();
+    found.extend(scan::epic_installed(&epic_manifests));
+    match scan::sync_installed(&mut conn, &found) {
+        Ok(added) => println!("Jeux installés détectés : {} ({added} nouveaux)", found.len()),
+        Err(e) => eprintln!("Détection des jeux installés impossible : {e}"), // l'app démarre quand même
     }
     Ok(conn)
 }

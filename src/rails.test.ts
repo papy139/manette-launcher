@@ -46,6 +46,18 @@ describe("buildRows", () => {
     expect(row.items.some((it) => it.game!.id === 4)).toBe(false); // jamais joué
   });
 
+  test("sans aucun jeu joué ni annoté (nouvel utilisateur) : une rangée Installés", () => {
+    const fresh = [game(1, { installed: true, name: "Zeta" }), game(2, { installed: true, name: "Alpha" }), game(3)];
+    const rows = buildRows(fresh, 1);
+    expect(rows.map((r) => r.title)).toEqual(["Installés"]);
+    expect(rows[0]!.items.map((it) => it.game!.id)).toEqual([2, 1]); // par nom
+  });
+
+  test("dès qu'il y a des jeux joués, pas de rangée Installés (Reprendre suffit)", () => {
+    const rows = buildRows([game(1, { installed: true, playtime: 60 }), game(2, { installed: true })], 1);
+    expect(rows.some((r) => r.title === "Installés")).toBe(false);
+  });
+
   test("un jeu non annoté n'est jamais dans Pour ce soir (et sans appid Steam, tout va bien)", () => {
     const loose = [...annotated, game(999, { pad: null, modes: "SL", duration: "C", steamAppId: null })];
     for (const seed of [1, 2, 3, 4, 5]) expect(ids(loose, seed)).not.toContain(999);

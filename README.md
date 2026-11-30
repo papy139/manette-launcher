@@ -4,9 +4,25 @@ Une bibliothèque de jeux PC pensée pour le canapé : tout se fait à la manett
 Elle regroupe les jeux de tes launchers (Steam, Epic, puis les autres), met en avant ceux qui valent
 le coup d'être lancés ce soir, et les lance.
 
-> **État : en développement, pas encore utilisable pour jouer.** Il n'y a pas encore d'installeur,
-> ni de détection automatique des jeux. Une première version téléchargeable (un `.exe` à installer,
-> sans rien d'autre à préparer sur Windows 11) sera publiée dans les *Releases* de ce dépôt.
+> **Version de test 0.1** : à essayer, pas encore finie.
+
+## Télécharger et installer (Windows 10 / 11)
+
+1. Ouvre la page [**Releases**](https://github.com/papy139/manette-launcher/releases/latest) et télécharge le fichier `…_x64-setup.exe`.
+2. Lance-le. Windows affiche sans doute **« Windows a protégé votre ordinateur »** : l'installeur
+   n'est pas signé (une signature coûte cher). Clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+3. Ouvre **Manette Launcher**. Rien d'autre à installer.
+
+**Ce que fait cette version :**
+- Elle trouve toute seule tes **jeux installés Steam et Epic**.
+- Elle les lance, montre leurs infos et leur bande-annonce.
+- Elle se pilote à la manette (compatible Xbox), au clavier ou à la souris.
+
+**Pas encore :**
+- les jeux possédés mais non installés ;
+- le temps de jeu ;
+- la recherche ;
+- les autres launchers (Ubisoft, GOG…).
 
 ## Ce que ça fait (et ce qui arrive)
 
@@ -19,7 +35,8 @@ le coup d'être lancés ce soir, et les lance.
 - [x] Lancement des jeux Steam et Epic, page du magasin
 - [x] Utilisable à la manette, au clavier et à la souris, indications adaptées à l'appareil utilisé
 - [x] Effets d'ambiance propres à chaque jeu, sons d'interface, menu rapide
-- [ ] **Détection automatique des jeux du PC**, sans export manuel ([docs/sources-de-jeux.md](docs/sources-de-jeux.md))
+- [x] Détection automatique des jeux **installés** (Steam, Epic)
+- [ ] Détection des jeux possédés non installés et du temps de jeu, sans export manuel ([docs/sources-de-jeux.md](docs/sources-de-jeux.md))
 - [ ] Mode console : l'app passe en plein écran quand on allume la manette ([docs/mode-console.md](docs/mode-console.md))
 - [ ] Suivi du temps de jeu, recherche, installeur Windows
 

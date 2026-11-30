@@ -24,6 +24,7 @@ function mulberry32(seed: number): () => number {
 }
 
 const has = (g: Game, mode: string) => (g.modes ?? "").includes(mode);
+const byName = new Intl.Collator("fr", { sensitivity: "base" });
 
 export function buildRows(games: Game[], seed: number): Row[] {
   // Reprendre : jeux déjà joués, le dernier lancé d'abord (date inconnue à la fin), puis le plus joué.
@@ -56,8 +57,15 @@ export function buildRows(games: Game[], seed: number): Row[] {
   ];
   if (tonight.length) tonight.push({ game: null, why: "Le dé a choisi", dice: true });
 
+  // Nouvel utilisateur (aucun temps de jeu connu) : on montre au moins ses jeux installés.
+  const installed = resume.length ? [] : games
+    .filter((g) => g.installed)
+    .sort((a, b) => byName.compare(a.name, b.name))
+    .map((game) => ({ game, why: "" }));
+
   return [
     { title: "Reprendre", sub: "Le dernier lancé d'abord", items: resume },
+    { title: "Installés", sub: "Prêts à lancer", items: installed },
     { title: "Pour ce soir", sub: "Tirage du jour", items: tonight },
   ].filter((r) => r.items.length);
 }
@@ -75,7 +83,6 @@ export const FILTERS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Tout", test: () => true },
 ];
 
-const byName = new Intl.Collator("fr", { sensitivity: "base" });
 /** Jeux d'un filtre, triés par nom (sans tenir compte des accents ni de la casse). */
 export function libraryList(games: Game[], filter: number): Game[] {
   const test = FILTERS[filter]?.test ?? (() => true);

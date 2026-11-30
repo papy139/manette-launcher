@@ -26,8 +26,8 @@ export function Home() {
   const rows = useMemo(() => buildRows(games, daySeed(new Date())), [games]);
 
   const [hr, setHr] = useState(0); // rangée sélectionnée
-  const [hc, setHc] = useState([0, 0]); // vignette sélectionnée dans chaque rangée
-  const [scroll, setScroll] = useState([0, 0]); // colonne qui pilote le défilement (la souris ne fait pas défiler)
+  const [hc, setHc] = useState([0, 0, 0]); // vignette sélectionnée dans chaque rangée (3 au plus)
+  const [scroll, setScroll] = useState([0, 0, 0]); // colonne qui pilote le défilement (la souris ne fait pas défiler)
   const [dice, setDice] = useState<Game | null>(null);
   const [rolling, setRolling] = useState(false);
   const rollingRef = useRef(false);
@@ -118,7 +118,7 @@ export function Home() {
 
   const kicker = !item || !game ? "" : item.dice ? (rolling ? "Le dé tourne…" : "Au hasard · le dé a choisi")
     : row?.title === "Reprendre" ? (game.lastPlayed ? `Reprendre · dernière partie le ${shortDate(game.lastPlayed)}` : "Reprendre")
-    : item.why;
+    : item.why || (row?.title ?? "");
 
   return (
     <section id="home" className={`screen${visible ? "" : " off"}`} onWheel={onWheel}>
