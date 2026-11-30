@@ -34,3 +34,6 @@ config.json
 seed/
 maquettes/
 PROMPT-launcher-manette.md
+
+# Plans de travail internes
+docs/plans/
