@@ -28,10 +28,23 @@ avant de coder.
   sur Android TV et Xbox. Rien d'important n'en sort. Les fonds, eux, vont jusqu'au bord.
 - **Barre du haut** : nom à gauche ; au centre, les sections (Accueil, Bibliothèque) qu'on change
   avec LB / RB ; à droite, la manette (allumée si une est branchée), le son et l'heure.
-- **Accueil** : menu des rubriques à gauche, carrousel au centre (la carte sélectionnée au milieu
-  de l'écran), infos du jeu en bas, **sans cadre**, posées sur le voile.
-- **Bibliothèque** : grille de jaquettes, filtres en onglets texte (Tous, Installés, Fait pour la
-  manette, Coop canapé, Jamais lancés), infos du jeu sélectionné en bas. La rangée sélectionnée
+- **Accueil** : un **jeu en vedette** en haut (logo, infos, Jouer / Fiche) et **deux rangées** seulement :
+  - « Reprendre » : le dernier lancé d'abord ;
+  - « Pour ce soir » : le tirage du jour, où chaque vignette dit pourquoi elle est là (Pépite oubliée,
+    À deux sur le canapé, Une soirée suffit, En ligne avec les potes, Grosse aventure). La rangée se
+    termine par le **dé** : appuyer dessus fait défiler des jeux dans la vedette jusqu'à ce qu'il s'arrête.
+
+  Les vignettes de l'accueil sont en paysage (image « header » de Steam). Les jaquettes verticales
+  sont pour la bibliothèque.
+- **Cadre média** : l'image nette du jeu, puis sa bande-annonce, ne s'affichent **que dans un cadre**,
+  jamais en plein écran.
+  - Sur l'accueil : une fenêtre en haut à droite aux bords fondus.
+  - Dans la fiche : un cadre 16:9 net, qui accueille aussi les captures.
+  - Le cadre glisse d'une place à l'autre (250 ms) en ouvrant la fiche.
+  - Le reste du fond garde l'image floutée et teintée.
+- **Bibliothèque** : grille de jaquettes, filtres en onglets texte sur une ligne (Tous, Installés,
+  Fait pour la manette, Coop canapé, En ligne, Une soirée, Grosses aventures, Jamais lancés),
+  infos du jeu sélectionné en bas. La rangée sélectionnée
   reste en deuxième position à l'écran.
 - **Fiche** : à gauche le logo, le développeur et l'année, « Pourquoi y jouer », la description
   (3 lignes au plus), les infos et les boutons ; à droite les chiffres, sans cadre, alignés sur un
@@ -65,6 +78,24 @@ violets foncés). Le texte posé dessus est noir ou blanc, selon ce qui contrast
 **Taille de base : 1,2 % de la largeur de l'écran** (environ 23 px en 1080p, 46 px en 4K), sans plafond.
 Aucun texte sous 0,78 rem. Ces valeurs suivent les minimums TV de Microsoft : 24 px en 1080p pour le texte secondaire.
 Polices libres (SIL OFL), embarquées dans l'app.
+
+## Effets d'ambiance
+
+Chaque jeu a **son** effet, choisi à la main, pris dans une bibliothèque d'effets réglables
+(couleur, quantité, direction). Neige, cendres, pluie, brume, braises, lucioles, feuilles (vertes ou
+d'automne), pétales, papillons, bulles, ronds dans l'eau, traînées de vitesse, étincelles de combat,
+confettis, symboles de cartes, pixels, bug d'image, étoiles, poussière.
+
+Exemples :
+- Left 4 Dead 2 → pluie (la campagne « Hard Rain ») ;
+- Counter-Strike 2 → sable (Dust2) ;
+- House of Ashes → cendres ;
+- Balatro → symboles de cartes ;
+- Portal → étincelles bleues et orange ;
+- Life is Strange → papillons bleus.
+
+**Un jeu sans effet garde un fond calme, sans particules.** Les effets restent discrets (opacité
+faible), passent derrière le texte et se coupent dans le menu rapide.
 
 ## Formes et icônes
 

@@ -4,7 +4,9 @@ Une bibliothèque de jeux PC pensée pour le canapé : tout se fait à la manett
 Elle regroupe les jeux de tes launchers (Steam, Epic, puis les autres), met en avant ceux qui valent
 le coup d'être lancés ce soir, et les lance.
 
-> Projet en cours de développement, Windows 11 pour l'instant.
+> **État : en développement, pas encore utilisable pour jouer.** Il n'y a pas encore d'installeur,
+> ni de détection automatique des jeux. Une première version téléchargeable (un `.exe` à installer,
+> sans rien d'autre à préparer sur Windows 11) sera publiée dans les *Releases* de ce dépôt.
 
 ## Ce que ça fait (et ce qui arrive)
 
@@ -18,9 +20,15 @@ le coup d'être lancés ce soir, et les lance.
 - [ ] Utilisable aussi à la souris et au clavier, indications adaptées à l'appareil utilisé
 - [ ] Lancement des jeux, suivi du temps de jeu, installeur Windows
 
-## Lancer le projet
+## Pour les développeurs
 
-Prérequis : [Rust](https://rustup.rs) (toolchain MSVC), [Bun](https://bun.sh), WebView2 (déjà présent sur Windows 11).
+Prérequis (Windows 11) :
+- [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), charge de travail « Développement Desktop en C++ » (nécessaire pour compiler Rust)
+- [Rust](https://rustup.rs) (toolchain MSVC, celle par défaut)
+- [Bun](https://bun.sh)
+- WebView2 : déjà présent sur Windows 11
+
+Rien d'autre (pas de Node, de Playwright ni de base de données à installer).
 
 ```sh
 bun install
