@@ -8,11 +8,15 @@ import { useStore } from "./store";
 
 export const CDN = (appid: string) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/`;
 
-/** Fondu enchaîné entre deux calques : la nouvelle image n'apparaît qu'une fois chargée. */
+/**
+ * Fondu enchaîné entre deux calques : la nouvelle image n'apparaît qu'une fois chargée.
+ * null (jeu sans image Steam) : on efface, pour ne pas laisser l'image d'un autre jeu.
+ */
 export function fader(layers: HTMLElement[]): (url: string | null) => void {
   let cur = 0, wanted = "";
   return (url) => {
-    if (!url || url === wanted) return; // pas d'image : on garde la précédente
+    if (url === wanted) return;
+    if (!url) { wanted = ""; layers.forEach((l) => l.classList.remove("on")); return; }
     wanted = url;
     const img = new Image();
     img.onload = () => {

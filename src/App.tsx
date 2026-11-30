@@ -1,103 +1,73 @@
 /**
- * Écran de test de la phase 1 (provisoire, remplacé par la vraie UI en phase 2) :
- * vérifie que l'import SQLite et la manette fonctionnent.
+ * Structure de l'app : calques d'ambiance (fond flouté, voile, cadre média, effets, grain),
+ * puis les écrans. Les commandes globales (sections, retour depuis la fiche) sont gérées ici.
  */
-import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { onAction, startInput, type Action } from "./input";
-
-/** Miroir de `db::GameRow` côté Rust. */
-export interface Game {
-  id: number;
-  name: string;
-  norm: string;
-  tags: string;
-  finished: boolean;
-  pad: number | null;
-  genre: string | null;
-  modes: string | null;
-  duration: string | null;
-  pitch: string | null;
-  stores: string;
-  installed: boolean;
-  playtime: number; // secondes
-}
-
-const hours = (s: number) => `${Math.round(s / 360) / 10} h`;
+import { useEffect, useRef } from "react";
+import { initAmbience } from "./ambience";
+import { startFx } from "./fx";
+import { onAction, onDevice, startInput } from "./input";
+import { initMedia } from "./media";
+import { Home } from "./screens/Home";
+import { SFX, unlockAudio } from "./sfx";
+import { useStore } from "./store";
+import type { Game } from "./types";
 
 export default function App() {
-  const [games, setGames] = useState<Game[]>([]);
-  const [error, setError] = useState<string>();
-  const [last, setLast] = useState<{ a: Action; n: number }>();
-  const [sel, setSel] = useState(0);
+  const screen = useStore((s) => s.screen);
+  const bgRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const fxRef = useRef<HTMLCanvasElement>(null);
 
+  // Démarrage : calques, manette/clavier, effets, puis la bibliothèque.
   useEffect(() => {
-    invoke<Game[]>("get_games").then(setGames, (e) => setError(String(e)));
+    const { setGames, setDevice, showToast } = useStore.getState();
+    initAmbience([...bgRef.current!.children] as HTMLElement[], [...frameRef.current!.querySelectorAll<HTMLElement>(".fimg")], fxRef.current!);
+    initMedia(frameRef.current!);
+    const stopFx = startFx(fxRef.current!);
+    const stopInput = startInput();
+    const offDevice = onDevice(setDevice);
+    invoke<Game[]>("get_games").then(setGames, () => showToast("Impossible de lire la bibliothèque"));
+    // Le son d'interface a besoin d'une première action de l'utilisateur.
+    addEventListener("keydown", unlockAudio, true);
+    addEventListener("pointerdown", unlockAudio, true);
+    return () => { stopFx(); stopInput(); offDevice(); };
   }, []);
 
-  // Les 30 jeux les plus joués : de quoi tester la navigation haut/bas.
-  const top = useMemo(
-    () => [...games].sort((a, b) => b.playtime - a.playtime).slice(0, 30),
-    [games],
-  );
-
-  useEffect(() => startInput(), []);
-  useEffect(
-    () =>
-      onAction((a) => {
-        setLast((p) => ({ a, n: (p?.n ?? 0) + 1 }));
-        if (a === "down") setSel((i) => Math.min(i + 1, top.length - 1));
-        if (a === "up") setSel((i) => Math.max(i - 1, 0));
-      }),
-    [top.length],
-  );
-
-  // Fait défiler la liste pour garder la ligne sélectionnée visible.
+  // Le placement du cadre média dépend de l'écran (docs/DA.md, « Cadre média »).
   useEffect(() => {
-    document.getElementById(`row-${sel}`)?.scrollIntoView({ block: "nearest" });
-  }, [sel]);
+    document.body.classList.remove("s-home", "s-lib", "s-page");
+    document.body.classList.add("s-" + screen);
+  }, [screen]);
 
-  const stats = {
-    jeux: games.length,
-    annotés: games.filter((g) => g.pad !== null).length,
-    "Steam + Epic fusionnés": games.filter((g) => g.stores.includes(",")).length,
-    installés: games.filter((g) => g.installed).length,
-  };
+  // Commandes globales : LB / RB changent de section, B quitte la fiche.
+  useEffect(() => onAction((a) => {
+    unlockAudio();
+    const s = useStore.getState();
+    if (s.qmOpen) return;
+    if ((a === "lb" || a === "rb") && s.screen !== "page") {
+      const next = a === "lb" ? "home" : "lib";
+      if (next === s.screen) return SFX.edge();
+      SFX.rail();
+      s.setScreen(next);
+    }
+    if (a === "b" && s.screen === "page") { SFX.back(); s.closePage(); }
+  }), []);
 
   return (
-    <main className="h-screen flex flex-col gap-6 p-8 bg-neutral-950 text-neutral-100">
-      <h1 className="text-3xl font-bold">Phase 1 : test du socle</h1>
-      {error && <p className="text-red-400">Erreur : {error}</p>}
-
-      <section className="flex gap-4">
-        {Object.entries(stats).map(([k, v]) => (
-          <div key={k} className="rounded-xl bg-neutral-900 px-5 py-3">
-            <div className="text-2xl font-semibold">{v}</div>
-            <div className="text-sm text-neutral-400">{k}</div>
-          </div>
-        ))}
-        <div className="rounded-xl bg-neutral-900 px-5 py-3 ml-auto min-w-56">
-          <div className="text-2xl font-semibold font-mono">{last ? last.a : "-"}</div>
-          <div className="text-sm text-neutral-400">
-            dernière action ({last?.n ?? 0}) · manettes : {navigator.getGamepads().filter(Boolean).length}
-          </div>
-        </div>
-      </section>
-
-      <ol className="flex-1 overflow-auto rounded-xl bg-neutral-900 p-2">
-        {top.map((g, i) => (
-          <li
-            id={`row-${i}`}
-            key={g.id}
-            className={`flex gap-4 rounded-lg px-4 py-2 ${i === sel ? "bg-neutral-100 text-neutral-950" : ""}`}
-          >
-            <span className="flex-1 truncate">{g.name}</span>
-            <span className="opacity-60">{g.stores}</span>
-            <span className="w-16 text-right opacity-60">{g.pad !== null ? `🎮 ${g.pad}` : ""}</span>
-            <span className="w-20 text-right tabular-nums">{hours(g.playtime)}</span>
-          </li>
-        ))}
-      </ol>
-    </main>
+    <>
+      <div id="bg" ref={bgRef}><div /><div /></div>
+      <div id="veil" />
+      <div id="frame" ref={frameRef}>
+        <div className="fimg" /><div className="fimg" />
+        <video playsInline loop /><video playsInline loop />
+        <div id="shot" />
+      </div>
+      <canvas id="fx" ref={fxRef} />
+      <div id="grain" />
+      <main id="app">
+        <Home />
+      </main>
+    </>
   );
 }
