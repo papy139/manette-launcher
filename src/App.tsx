@@ -10,6 +10,7 @@ import { onAction, onDevice, startInput } from "./input";
 import { initMedia } from "./media";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
+import { Page } from "./screens/Page";
 import { SFX, unlockAudio } from "./sfx";
 import { useStore } from "./store";
 import type { Game } from "./types";
@@ -69,6 +70,7 @@ export default function App() {
       <main id="app">
         <Home />
         <Library />
+        <Page />
       </main>
     </>
   );
