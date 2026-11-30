@@ -7,14 +7,19 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "bun test"
   },
   "dependencies": {
+    "@fontsource/chakra-petch": "5.3.0",
+    "@fontsource/unbounded": "5.3.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/api": "^2",
+    "hls.js": "1.7.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "zustand": "5.1.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.8",

@@ -1,45 +1,63 @@
 /**
- * Entrées manette + clavier -> actions de navigation.
+ * Entrées manette + clavier → actions, et détection de l'appareil utilisé.
  *
- * Sous Windows, Tauri affiche l'UI dans WebView2 (Chromium) où l'API Gamepad
- * du navigateur gère bien les manettes XInput (manettes « compatibles Xbox »). Pas
- * besoin de lire la manette côté Rust. Si Linux revient un jour, on branchera
- * gilrs (Rust) sur ces mêmes actions sans toucher à l'UI.
+ * Sous Windows, l'interface tourne dans WebView2 (Chromium) : l'API Gamepad du navigateur
+ * gère les manettes XInput. Noms des actions = boutons Xbox, pour que la légende suive.
  */
 
-export type Action =
-  | "nav:up" | "nav:down" | "nav:left" | "nav:right"
-  | "confirm" | "back" | "menu"
-  | "tab-prev" | "tab-next" | "filter" | "search";
+export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "x" | "y" | "lb" | "rb" | "menu" | "sound";
+export type Device = "pad" | "keys" | "mouse";
+export const DIRS: readonly Action[] = ["up", "down", "left", "right"];
 
 type Listener = (a: Action) => void;
 const listeners = new Set<Listener>();
+const deviceListeners = new Set<(d: Device) => void>();
 
 /** S'abonne aux actions. Renvoie la fonction de désabonnement (pratique dans un useEffect). */
 export function onAction(fn: Listener): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
+/** S'abonne au changement d'appareil (manette, clavier, souris). */
+export function onDevice(fn: (d: Device) => void): () => void {
+  deviceListeners.add(fn);
+  return () => deviceListeners.delete(fn);
+}
 const emit = (a: Action) => listeners.forEach((fn) => fn(a));
 
-// Boutons du « standard mapping » W3C (disposition Xbox) -> actions.
+// Appareil utilisé : on ne bascule que sur une vraie action. Le curseur se cache dès qu'on
+// n'utilise plus la souris (2,5 s sans mouvement, ou un appui manette / clavier).
+let device: Device = "keys";
+let cursorTimer = 0;
+export function setDevice(d: Device): void {
+  if (d !== "mouse") {
+    document.body.classList.add("nocursor");
+    clearTimeout(cursorTimer);
+  }
+  if (d === device) return;
+  device = d;
+  document.body.dataset.input = d;
+  deviceListeners.forEach((fn) => fn(d));
+}
+export const currentDevice = (): Device => device;
+
+// Boutons du « standard mapping » W3C (disposition Xbox).
 const BUTTONS: Partial<Record<number, Action>> = {
-  0: "confirm",  // A
-  1: "back",     // B
-  2: "search",   // X
-  3: "filter",   // Y
-  4: "tab-prev", // LB
-  5: "tab-next", // RB
-  9: "menu",     // Start
-  12: "nav:up", 13: "nav:down", 14: "nav:left", 15: "nav:right", // croix
+  0: "a", 1: "b", 2: "x", 3: "y", 4: "lb", 5: "rb", 8: "sound", 9: "menu",
+  12: "up", 13: "down", 14: "left", 15: "right",
+};
+// Équivalents clavier de chaque bouton.
+const KEYS: Partial<Record<string, Action>> = {
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  Enter: "a", Escape: "b", Backspace: "b",
+  f: "y", "/": "x", m: "menu", s: "sound", q: "lb", e: "rb",
 };
 
 // Réglages à ajuster selon la manette et le ressenti.
-const STICK_DEADZONE = 0.5;  // au-delà, le stick gauche compte comme une direction
-const REPEAT_DELAY = 400;    // ms avant que la direction maintenue se répète
-const REPEAT_RATE = 110;     // ms entre deux répétitions
+const STICK_DEADZONE = 0.5;
+const REPEAT_DELAY = 400; // ms avant que la direction maintenue se répète
+const REPEAT_RATE = 110; // ms entre deux répétitions
 
-/** Actions actuellement enfoncées sur toutes les manettes branchées. */
 function pressedActions(): Set<Action> {
   const out = new Set<Action>();
   for (const pad of navigator.getGamepads()) {
@@ -49,57 +67,62 @@ function pressedActions(): Set<Action> {
       if (a && b.pressed) out.add(a);
     });
     const [x = 0, y = 0] = pad.axes;
-    if (x < -STICK_DEADZONE) out.add("nav:left");
-    if (x > STICK_DEADZONE) out.add("nav:right");
-    if (y < -STICK_DEADZONE) out.add("nav:up");
-    if (y > STICK_DEADZONE) out.add("nav:down");
+    if (x < -STICK_DEADZONE) out.add("left");
+    if (x > STICK_DEADZONE) out.add("right");
+    if (y < -STICK_DEADZONE) out.add("up");
+    if (y > STICK_DEADZONE) out.add("down");
   }
   return out;
 }
 
+/** Une manette est-elle branchée ? (pour l'icône de la barre du haut) */
+export const padConnected = (): boolean => navigator.getGamepads().some(Boolean);
+
 /**
- * Démarre la boucle de lecture (une fois par image). Une action est émise à
- * l'appui ; les directions maintenues se répètent, les boutons non.
+ * Démarre la lecture (une fois par image). Un appui émet une action ; seules les directions
+ * maintenues se répètent. Fenêtre sans focus (un jeu lancé par-dessus) : manette ignorée.
  */
 export function startInput(): () => void {
-  const heldSince = new Map<Action, number>(); // action -> instant du prochain envoi
+  const held = new Map<Action, number>(); // action -> instant du prochain envoi
   let raf = 0;
-
   const tick = (now: number) => {
-    // Fenêtre sans focus (un jeu est lancé par-dessus) : on ignore la manette,
-    // sinon les appuis en jeu feraient naviguer le launcher en arrière-plan.
     const pressed = document.hasFocus() ? pressedActions() : new Set<Action>();
     for (const a of pressed) {
-      const next = heldSince.get(a);
+      const next = held.get(a);
       if (next === undefined) {
+        setDevice("pad");
         emit(a);
-        heldSince.set(a, now + REPEAT_DELAY);
-      } else if (a.startsWith("nav:") && now >= next) {
+        held.set(a, now + REPEAT_DELAY);
+      } else if (DIRS.includes(a) && now >= next) {
         emit(a);
-        heldSince.set(a, now + REPEAT_RATE);
+        held.set(a, now + REPEAT_RATE);
       }
     }
-    for (const a of heldSince.keys()) if (!pressed.has(a)) heldSince.delete(a);
+    for (const a of held.keys()) if (!pressed.has(a)) held.delete(a);
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
 
-  // Clavier : chaque bouton de la manette a son équivalent, pour tout tester sans manette.
-  // La répétition des flèches est gérée par l'OS (auto-repeat).
-  const KEYS: Partial<Record<string, Action>> = {
-    ArrowUp: "nav:up", ArrowDown: "nav:down", ArrowLeft: "nav:left", ArrowRight: "nav:right",
-    Enter: "confirm", Escape: "back", Backspace: "back",
-    q: "tab-prev", e: "tab-next", f: "filter", "/": "search", m: "menu",
-  };
   const onKey = (e: KeyboardEvent) => {
-    // Pendant la saisie dans un champ texte, les lettres servent à écrire.
-    if (e.target instanceof HTMLInputElement && e.key.length === 1) return;
+    if (e.target instanceof HTMLInputElement && e.key.length === 1) return; // on écrit dans un champ
     const a = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-    if (!a || (e.repeat && !a.startsWith("nav:"))) return; // seules les flèches se répètent
+    if (!a || (e.repeat && !DIRS.includes(a))) return; // seules les flèches se répètent
     e.preventDefault();
+    setDevice("keys");
     emit(a);
   };
-  window.addEventListener("keydown", onKey);
-
-  return () => { cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey); };
+  const onMouse = (e: MouseEvent) => {
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) < 2) return; // micro-mouvements ignorés
+    setDevice("mouse");
+    document.body.classList.remove("nocursor");
+    clearTimeout(cursorTimer);
+    cursorTimer = window.setTimeout(() => document.body.classList.add("nocursor"), 2500);
+  };
+  addEventListener("keydown", onKey);
+  addEventListener("mousemove", onMouse);
+  return () => {
+    cancelAnimationFrame(raf);
+    removeEventListener("keydown", onKey);
+    removeEventListener("mousemove", onMouse);
+  };
 }

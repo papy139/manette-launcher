@@ -46,8 +46,8 @@ export default function App() {
     () =>
       onAction((a) => {
         setLast((p) => ({ a, n: (p?.n ?? 0) + 1 }));
-        if (a === "nav:down") setSel((i) => Math.min(i + 1, top.length - 1));
-        if (a === "nav:up") setSel((i) => Math.max(i - 1, 0));
+        if (a === "down") setSel((i) => Math.min(i + 1, top.length - 1));
+        if (a === "up") setSel((i) => Math.max(i - 1, 0));
       }),
     [top.length],
   );
