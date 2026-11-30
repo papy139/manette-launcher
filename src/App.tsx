@@ -5,9 +5,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import { initAmbience } from "./ambience";
-import { startFx } from "./fx";
+import { Legend } from "./components/Legend";
+import { QuickMenu } from "./components/QuickMenu";
+import { Toast } from "./components/Toast";
+import { TopBar } from "./components/TopBar";
+import { setFxEnabled, startFx } from "./fx";
 import { onAction, onDevice, startInput } from "./input";
-import { initMedia } from "./media";
+import { initMedia, refreshVolume } from "./media";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
 import { Page } from "./screens/Page";
@@ -17,6 +21,7 @@ import type { Game } from "./types";
 
 export default function App() {
   const screen = useStore((s) => s.screen);
+  const settings = useStore((s) => s.settings);
   const bgRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
@@ -42,11 +47,22 @@ export default function App() {
     document.body.classList.add("s-" + screen);
   }, [screen]);
 
-  // Commandes globales : LB / RB changent de section, B quitte la fiche.
+  // Réglages du menu rapide : effets et volume suivent tout de suite.
+  useEffect(() => { setFxEnabled(settings.fx, fxRef.current); refreshVolume(); }, [settings]);
+
+  // Commandes globales. Cet écouteur passe après ceux des écrans et du menu (ordre de montage).
   useEffect(() => onAction((a) => {
     unlockAudio();
     const s = useStore.getState();
-    if (s.qmOpen) return;
+    if (a === "sound") {
+      SFX.toggle();
+      s.toggleSetting("music");
+      const on = useStore.getState().settings.music;
+      return s.showToast(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé", on ? "vol" : "mute");
+    }
+    if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
+    if (s.qmOpen) { if (a === "b") { SFX.back(); s.setQm(false); } return; }
+    if (a === "x") return s.showToast("La recherche arrive bientôt");
     if ((a === "lb" || a === "rb") && s.screen !== "page") {
       const next = a === "lb" ? "home" : "lib";
       if (next === s.screen) return SFX.edge();
@@ -67,11 +83,15 @@ export default function App() {
       </div>
       <canvas id="fx" ref={fxRef} />
       <div id="grain" />
+      <TopBar />
       <main id="app">
         <Home />
         <Library />
         <Page />
       </main>
+      <QuickMenu />
+      <Legend />
+      <Toast />
     </>
   );
 }

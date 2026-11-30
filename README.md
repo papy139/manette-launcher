@@ -13,12 +13,15 @@ le coup d'être lancés ce soir, et les lance.
 - [x] Base locale SQLite, fusion des jeux présents sur plusieurs magasins, cumul du temps de jeu
 - [x] Navigation manette (API Gamepad) et clavier
 - [x] Direction artistique « Néon arcade 2 » ([docs/DA.md](docs/DA.md))
-- [ ] Accueil en rails : Continuer, Pépites oubliées (tirage du jour), Coop canapé, Une soirée, Au hasard…
-- [ ] Fiche jeu : bande-annonce avec le son en fond, captures, temps de jeu, dernière partie
+- [x] Accueil : jeu en vedette, « Reprendre » et « Pour ce soir » (tirage du jour), le dé « Au hasard »
+- [x] Bibliothèque : grille virtualisée (20 000 jeux sans ralentir), filtres
+- [x] Fiche jeu : infos Steam, bande-annonce avec le son, captures, temps de jeu
+- [x] Lancement des jeux Steam et Epic, page du magasin
+- [x] Utilisable à la manette, au clavier et à la souris, indications adaptées à l'appareil utilisé
+- [x] Effets d'ambiance propres à chaque jeu, sons d'interface, menu rapide
 - [ ] **Détection automatique des jeux du PC**, sans export manuel ([docs/sources-de-jeux.md](docs/sources-de-jeux.md))
 - [ ] Mode console : l'app passe en plein écran quand on allume la manette ([docs/mode-console.md](docs/mode-console.md))
-- [ ] Utilisable aussi à la souris et au clavier, indications adaptées à l'appareil utilisé
-- [ ] Lancement des jeux, suivi du temps de jeu, installeur Windows
+- [ ] Suivi du temps de jeu, recherche, installeur Windows
 
 ## Pour les développeurs
 
@@ -33,6 +36,7 @@ Rien d'autre (pas de Node, de Playwright ni de base de données à installer).
 ```sh
 bun install
 bun run tauri dev               # lance l'app en mode développement
+bun test                        # tests de l'interface
 cd src-tauri && cargo test      # tests Rust
 ```
 
@@ -60,8 +64,12 @@ puis supprime `library.db` pour relancer l'import.
 |---|---|
 | `src-tauri/src/db.rs` | Schéma SQLite, normalisation des noms, import, tests |
 | `src-tauri/src/lib.rs` | Démarrage, commandes appelées par l'interface |
-| `src/input.ts` | Manette + clavier → actions (`nav:*`, `confirm`, `back`…) |
-| `src/App.tsx` | Interface |
+| `src-tauri/src/launch.rs` | URI de lancement Steam / Epic, construites et validées côté Rust |
+| `src-tauri/src/meta.rs` | Infos Steam (description, captures, bande-annonce), cache et limite de débit |
+| `src/input.ts` | Manette + clavier → actions (`a`, `b`, `y`, `lb`…), appareil utilisé |
+| `src/rails.ts` | Rangées de l'accueil et filtres (testés) |
+| `src/screens/` | Accueil, Bibliothèque, Fiche |
+| `src/ambience.ts`, `src/media.ts`, `src/fx.ts` | Couleur du jeu, fond, bande-annonce, effets d'ambiance |
 | `docs/DA.md` | Charte graphique : couleurs, polices, formes, mouvement, composants |
 | `docs/sources-de-jeux.md` | Où chaque launcher range ses jeux, et l'ordre de travail |
 

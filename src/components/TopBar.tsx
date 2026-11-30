@@ -1,0 +1,42 @@
+/** Barre du haut : nom, sections (LB / RB), manette branchée, son, heure. */
+import { useEffect, useState } from "react";
+import { ICONS } from "../icons";
+import { padConnected } from "../input";
+import { SFX } from "../sfx";
+import { useStore } from "../store";
+import { Glyph } from "./Glyph";
+
+const now = () => {
+  const d = new Date();
+  return { date: d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }), time: d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) };
+};
+
+export function TopBar() {
+  const screen = useStore((s) => s.screen);
+  const from = useStore((s) => s.from);
+  const music = useStore((s) => s.settings.music);
+  const [clock, setClock] = useState(now);
+  const [pad, setPad] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => { setClock(now()); setPad(padConnected()); }, 1000);
+    return () => clearInterval(t);
+  }, []);
+  const section = screen === "page" ? from : screen;
+  const go = (s: "home" | "lib") => { if (screen !== s) { SFX.rail(); useStore.getState().setScreen(s); } };
+  return (
+    <header id="top">
+      <div id="brand"><i />Manette Launcher</div>
+      <nav id="sections">
+        <span className="lbrb"><Glyph a="lb" /></span>
+        <b className={section === "home" ? "on" : ""} onClick={() => go("home")}>Accueil</b>
+        <b className={section === "lib" ? "on" : ""} onClick={() => go("lib")}>Bibliothèque</b>
+        <span className="lbrb"><Glyph a="rb" /></span>
+      </nav>
+      <div id="status">
+        <span id="padState" className={pad ? "on" : ""} title={pad ? "Manette branchée" : "Aucune manette"}>{ICONS.pad}</span>
+        <span id="snd" style={{ opacity: music ? 1 : 0.5 }}>{music ? ICONS.vol : ICONS.mute}</span>
+        <span id="clock">{clock.date}<b>{clock.time}</b></span>
+      </div>
+    </header>
+  );
+}
