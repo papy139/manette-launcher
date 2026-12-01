@@ -22,7 +22,9 @@ function metrics(w: number, h: number) {
   const cardH = Math.min(600, Math.max(140, innerHeight * 0.25)); // --gh: clamp(140px, 25vh, 600px)
   const cardW = (cardH * 2) / 3, gapX = 1.3 * rem, gapY = 1.8 * rem;
   const cols = Math.max(1, Math.floor((w + gapX) / (cardW + gapX)));
-  return { cardH, cardW, gapX, rowH: cardH + gapY, cols, rowsVisible: Math.max(1, Math.ceil(h / (cardH + gapY))) };
+  // Rangées entièrement nettes : hors marge du haut (1,4rem) et fondu du bas (3rem), voir #gridWrap.
+  const fullRows = Math.max(1, Math.floor((h - 4.4 * rem + gapY) / (cardH + gapY)));
+  return { cardH, cardW, gapX, rowH: cardH + gapY, cols, fullRows, rowsVisible: Math.max(1, Math.ceil(h / (cardH + gapY))) };
 }
 
 export function Library() {
@@ -45,7 +47,7 @@ export function Library() {
     return () => ro.disconnect();
   }, []);
   const m = metrics(box.w, box.h);
-  const { from, to, firstRow } = visibleRange(scrollSel, m.cols, list.length, m.rowsVisible);
+  const { from, to, firstRow } = visibleRange(scrollSel, m.cols, list.length, m.rowsVisible, m.fullRows);
   const offsetX = (box.w - (m.cols * m.cardW + (m.cols - 1) * m.gapX)) / 2;
 
   const game = list[sel] ?? null;

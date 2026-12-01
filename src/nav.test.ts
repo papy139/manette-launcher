@@ -40,4 +40,7 @@ describe("visibleRange (grille virtualisée)", () => {
   test("la rangée sélectionnée reste en 2e position", () => {
     expect(visibleRange(15, 7, 100, 3).firstRow).toBe(1); // rangée 2 sélectionnée → la rangée 1 en haut
   });
+  test("place pour une seule rangée entière : la sélection passe en haut (jamais coupée)", () => {
+    expect(visibleRange(15, 7, 100, 2, 1).firstRow).toBe(2);
+  });
 });

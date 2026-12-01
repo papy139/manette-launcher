@@ -32,11 +32,12 @@ export function moveInGrid(i: number, count: number, cols: number, a: "up" | "do
 
 /**
  * Grille virtualisée : quels éléments créer pour afficher la sélection `sel`.
- * La rangée sélectionnée reste en 2e position à l'écran (firstRow = rangée du haut) ;
- * on crée les rangées visibles plus une au-dessus et une en dessous (pour les animations).
+ * La rangée sélectionnée reste en 2e position à l'écran (firstRow = rangée du haut) s'il y a
+ * la place d'afficher 2 rangées entières (`fullRows`), sinon en haut, pour ne jamais être coupée.
+ * On crée les rangées visibles plus une au-dessus et une en dessous (pour les animations).
  */
-export function visibleRange(sel: number, cols: number, total: number, rowsVisible: number): { from: number; to: number; firstRow: number } {
-  const firstRow = Math.max(0, Math.floor(sel / cols) - 1);
+export function visibleRange(sel: number, cols: number, total: number, rowsVisible: number, fullRows = 2): { from: number; to: number; firstRow: number } {
+  const firstRow = Math.max(0, Math.floor(sel / cols) - (fullRows >= 2 ? 1 : 0));
   return {
     from: Math.max(0, (firstRow - 1) * cols),
     to: Math.min(total, (firstRow + rowsVisible + 1) * cols),
