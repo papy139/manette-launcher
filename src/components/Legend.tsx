@@ -10,13 +10,18 @@ export function Legend() {
   let items: [Prompt, string][] =
     confirm ? [["a", "Valider"], ["b", "Annuler"]]
     : qmOpen ? [["a", "Changer"], ["b", "Fermer"]]
-    : screen === "rand" ? [["a", "Lancer le dé"], ["menu", "Paramètres"], ["sound", "Son"]]
-    : screen === "page" ? [["a", "Valider"], ["b", "Retour"], ["sound", "Son"]]
-    : [["a", "Jouer"], ["y", "Fiche"], ["menu", "Paramètres"], ["sound", "Son"]];
-  if (device === "mouse" && !qmOpen && !confirm && screen !== "page" && screen !== "rand") items = [["a", "Fiche"], ["b", "Retour"], ["menu", "Paramètres"], ["sound", "Son"]];
+    : screen === "rand" ? [["a", "Lancer le dé"], ["x", "Rechercher"], ["menu", "Paramètres"]]
+    : screen === "page" ? [["a", "Valider"], ["b", "Retour"]]
+    : [["a", "Jouer"], ["y", "Fiche"], ["x", "Rechercher"], ["menu", "Paramètres"]];
+  if (device === "mouse" && !qmOpen && !confirm && screen !== "page" && screen !== "rand") items = [["a", "Fiche"], ["b", "Retour"], ["x", "Rechercher"], ["menu", "Paramètres"]];
+  const click = (a: Prompt) => {
+    const s = useStore.getState();
+    if (a === "x") s.setSearch(true);
+    if (a === "menu") s.setQm(true);
+  };
   return (
     <footer id="legend">
-      {items.map(([a, label]) => <span key={a}><Glyph a={a} />{t(label)}</span>)}
+      {items.map(([a, label]) => <span key={a} className={a === "x" || a === "menu" ? "click" : ""} onClick={() => click(a)}><Glyph a={a} />{t(label)}</span>)}
     </footer>
   );
 }

@@ -33,23 +33,31 @@ const RULES: [RegExp, string, string[]?][] = [
   [/neige|\bsnow|hiver|winter|glacia|frozen|arcti|polaire|\bice\b|blizzard|noel|christmas/, "snow"],
   [/espace|\bspace|galax|cosmo|planete|planet|asteroid|vaisseau|spaceship|starship|interstell|extraterrestre|alien|orbit|astronau|lune\b|\bmoon/, "stars"],
   [/cyberpunk|\bneon|synthwave|dystopi/, "glitch", NEON],
-  [/hack|matrix|\bcode\b|programm|ordinateur|computer|terminal|intelligence artificielle|artificial intelligence|\brobot|android|cyber/, "code"],
+  [/hacker|hacking|piratage informatique|matrix|\bcode\b|programmation|programming|ordinateur|computer|terminal|intelligence artificielle|artificial intelligence|cyber/, "code"],
   [/rythme|rhythm|musique|music|\bbeat|danse|dance|guitar|chant|karaoke|\bdj\b|concert|melodi/, "notes"],
   [/genre:course|racing|\brace\b|drift|rallye|rally|voiture|\bcars?\b|\bmoto|kart|vitesse|\bspeed|circuit|formula|\bf1\b|pilote|\bcourse automobile/, "streaks"],
   [/guerre|\bwar\b|warfare|shooter|tir a la|tireur|\bfps\b|soldat|soldier|militaire|military|sniper|battle royale|commando|tactical|\bguns?\b|fusil|armes a feu|firearm|counter-strike|call of duty|battlefield|operator|swat/, "tracers"],
   [/ocean|\bmer\b|\bsea\b|underwater|sous-marin|sous l.eau|plongee|diving|pirate|poisson|\bfish|aquati|abysse|abyss|naufrage/, "bubbles"],
-  [/desert|\bsable|\bsand|egypt|\bdune|sahara|pharaon|pharaoh/, "sandstorm"],
+  [/desert|(?<!bac a )\bsable\b|\bsand\b|egypt|\bdune|sahara|pharaon|pharaoh/, "sandstorm"],
   [/western|cowboy|far west|wild west|outlaw|hors-la-loi|\bsaloon/, "dust", ["#e2b27a", "#ffd9a0"]],
-  [/post-apo|apocalyp|radiation|radioacti|toxi|nucleaire|nuclear|mutant|infect|\bvirus|champignon|fung|contamin|wasteland/, "spores"],
+  [/post-apo|apocalyp|radiation|radioacti|nucleaire|nuclear|wasteland|ruines|ruins|cendre|\bash\b/, "ash"],
+  [/toxi|mutant|infect|\bvirus|champignon|fung|contamin|spore/, "spores"],
+  [/poker|casino|cartes a jouer|card game|jeu de cartes|deckbuild|deck-build|blackjack|solitaire/, "suits"],
+  [/peche|fishing|\blac\b|\blake\b|riviere|\briver/, "ripples"],
+  [/brume|\bfog\b|brouillard|mist|silent|lovecraft|cthulhu/, "fog"],
   [/\bfeu\b|\bfire|flamme|\bflame|dragon|enfer|\bhell|\blava|\blave\b|volcan|forge|soulslike|souls-like|brasier|incendie|inferno|\bdemon/, "embers"],
   [/romance|amour|\blove\b|dating|rencontre amoureuse|coeur|visual novel|roman visuel|mariage|wedding|otome/, "hearts"],
   [/japon|japan|samoura|samurai|ninja|sakura|shogun|\bzen\b|yokai|geisha/, "petals"],
   [/orage|tempete|\bstorm|tonnerre|thunder|eclair|lightning/, "storm"],
   [/detective|polar|\bnoir\b|\bcrime|enquete|investigation|mystere|mystery|thriller|gangster|mafia|braquage|\bheist|cyberpolice/, "rain"],
   [/fete|\bparty|celebration|party game|mini-jeux|minigame|jeu de soiree|carnaval|festival|feu d.artifice|firework/, "fireworks"],
-  [/ferme|\bfarm|recolte|harvest|jardin|garden|cozy|cosy|\bnature|foret|forest|camping|peche|fishing|animaux|animals/, "leaves", ["#8fd14f", "#b6e36a"]],
+  [/ferme|\bfarm|recolte|harvest|agricult|tracteur|tractor|moisson|\bble\b|wheat|ranch|elevage|\bcrops?\b/, "pollen"],
+  [/jardin|garden|cozy|cosy|mignon|cute|papillon|butterfl|fleur|flower|relaxant|relaxing|wholesome/, "butterflies"],
+  [/\bnature|foret|forest|camping|animaux|animals|chasse|hunting|survie en foret/, "leaves", ["#8fd14f", "#b6e36a"]],
+  [/\brunes?\b|grimoire|sorcellerie|witchcraft|sorcier|wizard|necroman|donjon|dungeon|crypt/, "runes"],
   [/magie|magic|sorcier|sorcell|wizard|\bmage\b|sortilege|\bspell|fantasy|fantastique|\belfe|\belf\b|royaume|kingdom|legende|legend|mythe|mytholog|chevalier|knight|donjon|dungeon|\brpg\b|jeu de role|role-playing/, "orbs"],
-  [/strateg|tactique|tactics|empire|civilisation|civilization|historique|historical|medieval|steampunk|industri|usine|factory|\btrains?\b|colonie|colony|city.builder|gestion|management|tycoon|automati/, "smoke"],
+  [/automati|usine|factory|industri|ingenieri|engineering|\bmachines?\b|logistique|logistics|steampunk|mecani/, "gears"],
+  [/strateg|tactique|tactics|empire|civilisation|civilization|historique|historical|medieval|\btrains?\b|colonie|colony|city.builder|gestion|management|tycoon/, "smoke"],
   [/\bsport|football|soccer|basket|tennis|\bgolf|\bnba\b|fifa|hockey|rugby|skate|\bski/, "confetti"],
   [/pixel|retro|8-bit|16-bit|arcade|roguelite|roguelike|plateforme|platformer|metroidvania/, "pixels"],
   [/puzzle|casse-tete|reflexion|logique|\blogic|enigme|occasionnel|\bcasual/, "twinkle"],
@@ -58,6 +66,8 @@ const RULES: [RegExp, string, string[]?][] = [
   [/simulation|\bsimulat|bac a sable|sandbox|construction|building|craft/, "dust"],
 ];
 
+const GENERIC = new Set(["dust", "sparks", "fireflies", "twinkle"]);
+
 export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export function pickFx(g: { steamAppId: string | null; name: string; genre?: string | null; tags?: string; steamTags?: string; pitch?: string | null; epicDesc?: string | null } | null,
@@ -65,12 +75,28 @@ export function pickFx(g: { steamAppId: string | null; name: string; genre?: str
   if (!g) return ["none"];
   const own = g.steamAppId ? FX_BY_APPID[g.steamAppId] : undefined;
   if (own) return Array.isArray(own) ? [own[0], own[1]] : [own];
-  const texts = [g.name, `${g.steamTags ?? ""} ${g.genre ?? ""} ${g.tags ?? ""}`, `${meta?.desc ?? ""} ${g.epicDesc ?? ""} ${g.pitch ?? ""}`, (meta?.genres ?? []).map((x) => `genre:${x}`).join(" ")];
-  for (const text of texts.map(fold)) {
-    const hit = RULES.find(([re]) => re.test(text));
-    if (hit) return hit[2] ? [hit[1], hit[2]] : [hit[1]];
+  const name = fold(g.name);
+  const tags = fold(g.steamTags ?? "").split(",").filter(Boolean);
+  const mine = fold(`${g.genre ?? ""} ${g.tags ?? ""}`);
+  const genres = fold((meta?.genres ?? []).map((x) => `genre:${x}`).join(" "));
+  const desc = fold(`${meta?.desc ?? ""} ${g.epicDesc ?? ""} ${g.pitch ?? ""}`);
+  let best: [number, (typeof RULES)[number]] | null = null;
+  for (const rule of RULES) {
+    const re = rule[0];
+    const at = tags.findIndex((tg) => re.test(tg));
+    const score = Math.max(
+      re.test(name) ? 100 : 0,
+      at >= 0 ? Math.max(30, 90 - at * 5) : 0,
+      mine && re.test(mine) ? 60 : 0,
+      genres && re.test(genres) ? 50 : 0,
+      desc && re.test(desc) ? 20 : 0,
+    );
+    const weight = GENERIC.has(rule[1]) ? score * 0.6 : score;
+    if (weight && (!best || weight > best[0])) best = [weight, rule];
   }
-  return ["motes"];
+  if (!best) return ["motes"];
+  const hit = best[1];
+  return hit[2] ? [hit[1], hit[2]] : [hit[1]];
 }
 
 interface P { [k: string]: any }
@@ -156,6 +182,20 @@ const EFFECTS: Record<string, Effect> = {
   none: { n: 0 },
   snow: { n: 140, cols: ["#ffffff"], spawn: (p, i) => Object.assign(fall(p, i, 0.5 + R() * 1.1), { r: 1 + R() * 2.2, a: 0.45 + R() * 0.45 }),
     move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 900 + p.ph) * 0.4 * K; return p.y < H + 20 * K; }, draw: (p) => dot(p) },
+  pollen: { n: 54, cols: ["#ffe08a", "#ffd25c", "#fff3c4"], spawn: (p) => Object.assign(p, { x: R() * W, y: R() * H, r: 0.9 + R() * 1.5, ph: R() * TAU, vx: (0.15 + R() * 0.35) * K, sp: 0.4 + R() * 0.7, c: col(), a: 0 }),
+    move: (p, t) => { p.x += p.vx; p.y += Math.sin((t / 1600) * p.sp + p.ph) * 0.3 * K; p.a = 0.25 + 0.5 * Math.max(0, Math.sin((t / 1200) * p.sp + p.ph)); return p.x < W + 10 * K; },
+    draw: (p) => dot(p, 8) },
+  runes: { n: 16, cols: ["#9dffea", "#c77dff", "#7fd8ff"], spawn: (p, i) => Object.assign(rise(p, i, 0.15 + R() * 0.25), { s: 14 + R() * 16, ch: "ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ"[Math.floor(R() * 24)], a: 0 }),
+    move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 1800 + p.ph) * 0.25 * K; p.a = 0.18 + 0.32 * Math.max(0, Math.sin(t / 1400 + p.ph)); return p.y > -30 * K; },
+    draw: (p) => { const c = ctx(); c.fillStyle = p.c; c.font = `${p.s * K}px serif`; c.fillText(p.ch, p.x, p.y); } },
+  gears: { n: 10, cols: ["#c9b38a", "#8d8d99", "#e0a85a"], spawn: (p, i) => Object.assign(rise(p, i, 0.12 + R() * 0.2), { r: 10 + R() * 22, teeth: 8 + Math.floor(R() * 5), rot: R() * TAU, spin: (R() < 0.5 ? -1 : 1) * (0.002 + R() * 0.004), a: 0.12 + R() * 0.16 }),
+    move: (p) => { p.y += p.vy; p.rot += p.spin; return p.y > -60 * K; },
+    draw: (p) => {
+      const c = ctx(), r = p.r * K, n = p.teeth;
+      c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.strokeStyle = p.c; c.lineWidth = 2 * K; c.beginPath();
+      for (let k = 0; k < n * 2; k++) { const a = (k / (n * 2)) * TAU, rr = k % 2 ? r : r * 1.22; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      c.closePath(); c.stroke(); c.beginPath(); c.arc(0, 0, r * 0.4, 0, TAU); c.stroke(); c.restore();
+    } },
   ash: { n: 80, cols: ["#a8a8a8", "#7d7d7d"], spawn: (p, i) => Object.assign(fall(p, i, 0.25 + R() * 0.5), { r: 1 + R() * 2, a: 0.3 + R() * 0.4, rot: R() * TAU }),
     move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 1400 + p.ph) * 0.5 * K; p.rot += 0.01; return p.y < H + 20 * K; },
     draw: (p) => { const c = ctx(); c.fillStyle = p.c; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.fillRect(-p.r * K, -p.r * 0.5 * K, p.r * 2 * K, p.r * K); c.restore(); } },

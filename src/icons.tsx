@@ -65,9 +65,10 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   for (const s of new Set(g.stores.split(","))) {
     if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, LABELS[s] ?? s]);
   }
-  if (g.installed) icon("ok", "check", size ? `${t("Installé")} · ${sizeLabel(size)}` : t("Installé"));
+  const update = showUpdates && where !== "page" && g.installed && g.needsUpdate;
+  if (update) icon("warn", "down", size ? `${t("Mise à jour requise")} · ${sizeLabel(size)}` : t("Mise à jour requise"));
+  else if (g.installed) icon("ok", "check", size ? `${t("Installé")} · ${sizeLabel(size)}` : t("Installé"));
   else icon("dim", "down", size ? `${t("À installer")} · ${sizeLabel(size)}` : t("À installer"));
-  if (showUpdates && where !== "page" && g.installed && g.needsUpdate) icon("warn", "down", t("Mise à jour requise"));
   return (
     <>
       {f.map(([cls, svg, label], k) => (

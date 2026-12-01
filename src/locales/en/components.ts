@@ -1,4 +1,5 @@
 export const COMPONENTS: Record<string, string> = {
+  "Rechercher": "Search",
   "Lancer": "Launch",
   "Annuler": "Cancel",
   "Fermer": "Close",

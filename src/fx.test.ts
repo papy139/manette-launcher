@@ -25,6 +25,15 @@ test("nom, description et genres Steam, accents compris", () => {
   expect(pickFx(g("Hogwarts Legacy"), { desc: "Vivez une aventure dans le monde de la magie." })[0]).toBe("orbs");
 });
 
+test("le tag Steam le plus voté l'emporte", () => {
+  const tagged = (steamTags: string) => ({ name: "Jeu", steamAppId: null, steamTags });
+  expect(pickFx(tagged("Simulation,Agriculture,Hack and Slash"))[0]).toBe("pollen");
+  expect(pickFx(tagged("Automation,Base Building,Open World"))[0]).toBe("gears");
+  expect(pickFx(tagged("Hack and Slash,Action"))[0]).not.toBe("code");
+  expect(pickFx(tagged("Card Game,Roguelike"))[0]).toBe("suits");
+  expect(pickFx(tagged("Bac à sable,Construction"))[0]).not.toBe("sandstorm");
+});
+
 test("le nom compte plus que la description", () => {
   expect(pickFx(g("Space Engineers"), { desc: "Un jeu de construction avec du feu." })[0]).toBe("stars");
 });

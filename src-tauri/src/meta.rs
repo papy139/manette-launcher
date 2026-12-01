@@ -317,6 +317,32 @@ pub fn steam_free() -> Option<Vec<FreeGame>> {
     parse_steam_free(&fetch_plain("https://store.steampowered.com/search/results/?maxprice=free&specials=1&json=1&cc=FR&l=french")?)
 }
 
+pub type XboxArt = (Option<String>, Option<String>, Option<String>);
+
+pub fn parse_xbox_catalog(json: &str) -> Option<XboxArt> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let l = &v["Products"][0]["LocalizedProperties"][0];
+    if l.is_null() {
+        return None;
+    }
+    let img = |purpose: &str| {
+        l["Images"].as_array().and_then(|a| a.iter().find(|i| i["ImagePurpose"] == purpose)).and_then(|i| i["Uri"].as_str()).map(|u| {
+            if u.starts_with("//") { format!("https:{u}") } else { u.to_string() }
+        })
+    };
+    let text = |k: &str| l[k].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let about = text("ShortDescription").or_else(|| text("ProductDescription")).map(|s| s.chars().take(700).collect());
+    Some((img("Poster").or_else(|| img("BoxArt")), img("SuperHeroArt").or_else(|| img("Screenshot")), about))
+}
+
+pub fn xbox_catalog(family: &str, english: bool) -> Option<Option<XboxArt>> {
+    let (market, lang) = if english { ("US", "en-us") } else { ("FR", "fr-fr") };
+    let body = fetch_plain(&format!(
+        "https://displaycatalog.mp.microsoft.com/v7.0/products/lookUp?alternateId=PackageFamilyName&value={family}&market={market}&languages={lang}&fieldsTemplate=details"
+    ))?;
+    Some(parse_xbox_catalog(&body))
+}
+
 pub fn epic_free() -> Option<Vec<FreeGame>> {
     parse_epic_free(&fetch_plain("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=fr&country=FR&allowCountries=FR")?)
 }
@@ -366,6 +392,14 @@ mod info_tests {
         assert_eq!(m["620"].controller, 3);
         assert_eq!((m["1"].tags.as_str(), m["1"].controller), ("", 0));
         assert!(!m.contains_key("2"));
+    }
+
+    #[test]
+    fn xbox_catalog_art() {
+        let json = r#"{"Products":[{"LocalizedProperties":[{"ProductTitle":"Roblox","ShortDescription":" Jeux ","Images":[
+            {"ImagePurpose":"Logo","Uri":"//a/logo"},{"ImagePurpose":"BoxArt","Uri":"//a/box"},{"ImagePurpose":"SuperHeroArt","Uri":"//a/hero"}]}]}]}"#;
+        assert_eq!(parse_xbox_catalog(json), Some((Some("https://a/box".into()), Some("https://a/hero".into()), Some("Jeux".into()))));
+        assert_eq!(parse_xbox_catalog(r#"{"Products":[]}"#), None);
     }
 
     #[test]

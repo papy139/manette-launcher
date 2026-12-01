@@ -15,7 +15,6 @@ const now = (h24: boolean) => {
 export function TopBar() {
   const screen = useStore((s) => s.screen);
   const from = useStore((s) => s.from);
-  const music = useStore((s) => s.settings.music);
   const { name, avatar } = useStore((s) => s.settings);
   const h24 = useStore((s) => s.settings.clock24);
   const [clock, setClock] = useState(() => now(h24));
@@ -42,7 +41,6 @@ export function TopBar() {
       </nav>
       <div id="status">
         <span id="padState" className={pad ? "on" : ""} title={t(pad ? "Manette branchée" : "Aucune manette")}>{ICONS.pad}</span>
-        <span id="snd" style={{ opacity: music ? 1 : 0.5 }}>{music ? ICONS.vol : ICONS.mute}</span>
         <span id="clock">{clock.date}<b>{clock.time}</b></span>
       </div>
     </header>

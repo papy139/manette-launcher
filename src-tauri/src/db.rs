@@ -300,7 +300,7 @@ pub fn set_epic_meta(conn: &mut Connection, rows: &[(String, Option<String>, Opt
         return Ok(());
     }
     let tx = conn.transaction()?;
-    tx.execute("DELETE FROM epic_meta", [])?;
+    tx.execute("DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%'", [])?;
     for (app, tall, wide, desc) in rows {
         tx.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)", params![app, tall, wide, desc])?;
     }
@@ -330,7 +330,8 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
                   max(s.installed = 1 AND s.needs_update = 1)
            FROM games g JOIN game_sources s ON s.game_id = g.id
            GROUP BY g.id
-         ) x LEFT JOIN epic_meta em ON em.app = x.epic LEFT JOIN steam_info si ON si.appid = x.steam",
+         ) x LEFT JOIN epic_meta em ON em.app = coalesce(x.epic, (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
+         LEFT JOIN steam_info si ON si.appid = x.steam",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(GameRow {

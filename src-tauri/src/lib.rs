@@ -160,6 +160,33 @@ fn open_free(app: tauri::AppHandle, store: String, id: String) -> Result<(), Str
 }
 
 #[tauri::command]
+async fn xbox_meta_batch(db: State<'_, Db>, lang: Option<String>) -> Result<usize, String> {
+    let todo: Vec<String> = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        conn.prepare("SELECT store_id FROM game_sources WHERE store = 'Xbox' AND NOT EXISTS (SELECT 1 FROM epic_meta WHERE app = 'xbox:' || store_id) LIMIT 40")
+            .and_then(|mut st| st.query_map([], |r| r.get(0))?.collect())
+            .map_err(|e| e.to_string())?
+    };
+    let english = lang.as_deref() == Some("en");
+    let mut found = 0;
+    for id in todo {
+        let family = id.split('!').next().unwrap_or("").to_string();
+        if !launch::xbox_ok(&id) {
+            continue;
+        }
+        let Some(art) = tauri::async_runtime::spawn_blocking(move || meta::xbox_catalog(&family, english)).await.map_err(|e| e.to_string())? else {
+            return Err("Microsoft Store injoignable".into());
+        };
+        let (tall, wide, about) = art.unwrap_or_default();
+        found += tall.is_some() as usize;
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        conn.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)", rusqlite::params![format!("xbox:{id}"), tall, wide, about])
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(found)
+}
+
+#[tauri::command]
 fn set_hidden(db: State<Db>, game_id: i64, hidden: bool) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::set_hidden(&conn, game_id, hidden).map_err(|e| e.to_string())
@@ -519,7 +546,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch, free_games, open_free
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch, free_games, open_free, xbox_meta_batch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
