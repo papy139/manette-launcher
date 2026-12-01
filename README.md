@@ -1,46 +1,29 @@
 # Manette Launcher
 
-Une bibliothèque de jeux PC pensée pour le canapé : tout se fait à la manette, de loin, sur la télé.
-Elle regroupe les jeux de tes launchers (Steam, Epic, puis les autres), met en avant ceux qui valent
-le coup d'être lancés ce soir, et les lance.
+Tous tes jeux PC au même endroit, à lancer depuis le canapé avec une manette.
 
-> **Version de test 0.1** : à essayer, pas encore finie.
+L'app trouve toute seule tes jeux Steam, Epic, Ubisoft Connect, GOG, EA app, Battle.net, Rockstar,
+Amazon Games et Riot. Pour chaque jeu, tu vois sa fiche, sa bande-annonce et ton temps de jeu.
+Tu le lances en appuyant sur A.
 
-## Télécharger et installer (Windows 10 / 11)
+## Installer (Windows 10 / 11)
 
-1. Ouvre la page [**Releases**](https://github.com/papy139/manette-launcher/releases/latest) et télécharge le fichier `…_x64-setup.exe`.
-2. Lance-le. Windows affiche sans doute **« Windows a protégé votre ordinateur »** : l'installeur
-   n'est pas signé (une signature coûte cher). Clique sur **Informations complémentaires**, puis **Exécuter quand même**.
-3. Ouvre **Manette Launcher**. Rien d'autre à installer.
+1. Va sur la page [Releases](https://github.com/papy139/manette-launcher/releases/latest) et télécharge le fichier `…_x64-setup.exe`.
+2. Lance-le. Si Windows affiche « Windows a protégé votre ordinateur », clique sur
+   « Informations complémentaires » puis « Exécuter quand même » (l'installeur n'est pas signé, une signature coûte cher).
+3. C'est tout. À partir de la 0.3.0, l'app se met à jour toute seule.
 
-**Ce que fait cette version :**
-- Elle trouve toute seule tes **jeux installés Steam et Epic**, et tous tes **jeux Steam déjà lancés**
-  avec leur temps de jeu et ta dernière partie.
-- En option (menu rapide, « Tous mes jeux Steam ») : avec ta clé API Steam gratuite, elle ajoute aussi
-  les jeux que tu possèdes sans les avoir lancés. La clé reste sur ton PC.
-- Elle les lance, montre leurs infos et leur bande-annonce.
-- Elle se pilote à la manette (compatible Xbox), au clavier ou à la souris.
+## Ce qu'il y a dedans
 
-**Pas encore :**
-- la recherche ;
-- les autres launchers (Ubisoft, GOG…).
-
-## Ce que ça fait (et ce qui arrive)
-
-- [x] Base locale SQLite, fusion des jeux présents sur plusieurs magasins, cumul du temps de jeu
-- [x] Navigation manette (API Gamepad) et clavier
-- [x] Direction artistique « Néon arcade 2 » ([docs/DA.md](docs/DA.md))
-- [x] Accueil : jeu en vedette, « Reprendre » et « Pour ce soir » (tirage du jour), le dé « Au hasard »
-- [x] Bibliothèque : grille virtualisée (20 000 jeux sans ralentir), filtres
-- [x] Fiche jeu : infos Steam, bande-annonce avec le son, captures, temps de jeu
-- [x] Lancement des jeux Steam et Epic, page du magasin
-- [x] Utilisable à la manette, au clavier et à la souris, indications adaptées à l'appareil utilisé
-- [x] Effets d'ambiance propres à chaque jeu, sons d'interface, menu rapide
-- [x] Détection automatique des jeux **installés** (Steam, Epic) et des jeux Steam **déjà lancés**, avec temps de jeu et dernière partie
-- [x] Option clé API Steam : tous les jeux Steam possédés ([docs/sources-de-jeux.md](docs/sources-de-jeux.md))
-- [ ] Autres launchers (Ubisoft, GOG, Amazon…)
-- [ ] Mode console : l'app passe en plein écran quand on allume la manette ([docs/mode-console.md](docs/mode-console.md))
-- [ ] Recherche
+- Accueil avec les jeux en cours et quelques idées pour ce soir.
+- Bibliothèque avec tri (A→Z, dernière partie, temps de jeu…) et filtre par plateforme.
+- Favoris, et recherche avec un clavier à l'écran.
+- Onglet Random : une roulette choisit un jeu pour toi, avec des envies comme « Horreur », « Coop » ou « Une soirée ».
+- Temps de jeu repris de Steam, et compté par l'app pour Epic et le Microsoft Store.
+- Avec ta clé API Steam (gratuite, optionnelle), tous tes jeux Steam, même ceux jamais lancés. La clé reste sur ton PC.
+- Un jeu qui manque ? Tu peux l'ajouter à la main.
+- Thèmes de couleur, effets d'ambiance, sons, vibrations, profil avec avatar et pseudo.
+- Ça marche à la manette (compatible Xbox), au clavier et à la souris.
 
 ## Pour les développeurs
 
@@ -61,7 +44,7 @@ cd src-tauri && cargo test      # tests Rust
 
 La base est créée dans `%APPDATA%\dev.local.manettelauncher\library.db`.
 
-**Import provisoire.** En attendant la détection automatique, l'app peut importer un export CSV de Playnite.
+**Import Playnite (optionnel).** L'app peut aussi importer un export CSV de Playnite.
 Dépose `game.csv` (et en option `data.js`, des notes perso) dans `%APPDATA%\dev.local.manettelauncher\seed\`,
 puis supprime `library.db` pour relancer l'import.
 
@@ -75,7 +58,8 @@ puis supprime `library.db` pour relancer l'import.
 | Y | F | Fiche du jeu / filtres |
 | X | / | Rechercher |
 | LB / RB | Q / E | Onglet précédent / suivant |
-| Start | M | Menu |
+| Start | M | Paramètres |
+| Select / View | S | Couper le son |
 
 ## Architecture
 
@@ -84,10 +68,12 @@ puis supprime `library.db` pour relancer l'import.
 | `src-tauri/src/db.rs` | Schéma SQLite, normalisation des noms, import, tests |
 | `src-tauri/src/lib.rs` | Démarrage, commandes appelées par l'interface |
 | `src-tauri/src/launch.rs` | URI de lancement Steam / Epic, construites et validées côté Rust |
+| `src-tauri/src/scan.rs`, `src-tauri/src/stores.rs` | Détection des jeux Steam / Epic et des autres magasins |
+| `src-tauri/src/track.rs` | Temps de jeu mesuré pour les jeux sans compteur |
 | `src-tauri/src/meta.rs` | Infos Steam (description, captures, bande-annonce), cache et limite de débit |
 | `src/input.ts` | Manette + clavier → actions (`a`, `b`, `y`, `lb`…), appareil utilisé |
 | `src/rails.ts` | Rangées de l'accueil et filtres (testés) |
-| `src/screens/` | Accueil, Bibliothèque, Fiche |
+| `src/screens/` | Accueil, Bibliothèque, Random, Fiche |
 | `src/ambience.ts`, `src/media.ts`, `src/fx.ts` | Couleur du jeu, fond, bande-annonce, effets d'ambiance |
 | `docs/DA.md` | Charte graphique : couleurs, polices, formes, mouvement, composants |
 | `docs/sources-de-jeux.md` | Où chaque launcher range ses jeux, et l'ordre de travail |
