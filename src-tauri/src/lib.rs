@@ -31,6 +31,10 @@ struct Platform {
     can_install: bool,
 }
 
+fn programdata() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var("PROGRAMDATA").unwrap_or_else(|_| r"C:\ProgramData".into()))
+}
+
 #[tauri::command]
 fn game_platforms(db: State<Db>, game_id: i64) -> Result<Vec<Platform>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
@@ -57,7 +61,12 @@ fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: String
             .map(|s| s.1)
             .ok_or("plateforme inconnue pour ce jeu")?
     };
-    let uri = if install { launch::install_uri(&store, &id)? } else { launch::launch_uri(&store, &id)? };
+    let epic = (store == "Epic").then(|| scan::epic_catalog(&programdata()).into_iter().find(|e| e.app == id)).flatten();
+    let uri = match epic {
+        Some(e) => launch::epic_uri(&e.namespace, &e.catalog, &e.app, install)?,
+        None if install => launch::install_uri(&store, &id)?,
+        None => launch::launch_uri(&store, &id)?,
+    };
     app.opener().open_url(uri, None::<&str>).map_err(|e| e.to_string())
 }
 
@@ -200,8 +209,7 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
         let stats = db::import(&mut conn, &csv, &js)?;
         println!("Import initial : {stats:?}");
     }
-    let epic_manifests = std::path::PathBuf::from(std::env::var("PROGRAMDATA").unwrap_or_else(|_| r"C:\ProgramData".into()))
-        .join(r"Epic\EpicGamesLauncher\Data\Manifests");
+    let epic_manifests = programdata().join(r"Epic\EpicGamesLauncher\Data\Manifests");
     let mut found = scan::steam_installed();
     found.extend(scan::epic_installed(&epic_manifests));
     match scan::sync_installed(&mut conn, &found) {
@@ -212,6 +220,11 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
     match scan::sync_played(&mut conn, &played, &names) {
         Ok(added) => println!("Jeux Steam déjà lancés : {} ({added} nouveaux)", played.len()),
         Err(e) => eprintln!("Lecture du temps de jeu Steam impossible : {e}"),
+    }
+    let epic: Vec<(String, String)> = scan::epic_catalog(&programdata()).into_iter().map(|e| (e.app, e.title)).collect();
+    match scan::sync_owned(&mut conn, "Epic", &epic) {
+        Ok(added) => println!("Jeux Epic possédés : {} ({added} nouveaux)", epic.len()),
+        Err(e) => eprintln!("Lecture de la bibliothèque Epic impossible : {e}"),
     }
     Ok(conn)
 }

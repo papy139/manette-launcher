@@ -19,6 +19,14 @@ pub fn launch_uri(store: &str, id: &str) -> Result<String, String> {
     }
 }
 
+pub fn epic_uri(namespace: &str, catalog: &str, app: &str, install: bool) -> Result<String, String> {
+    if ![namespace, catalog, app].iter().all(|p| valid_epic(p)) {
+        return Err("identifiant Epic refusé".into());
+    }
+    let action = if install { "install" } else { "launch&silent=true" };
+    Ok(format!("com.epicgames.launcher://apps/{namespace}%3A{catalog}%3A{app}?action={action}"))
+}
+
 pub fn install_uri(store: &str, id: &str) -> Result<String, String> {
     match store {
         "Steam" if valid_steam(id) => Ok(format!("steam://install/{id}")),
@@ -59,6 +67,16 @@ mod tests {
         assert!(launch_uri("Epic", "../x").is_err());
         assert!(launch_uri("Steam", "").is_err());
         assert!(launch_uri("Ubisoft", "11899").is_err());
+    }
+
+    #[test]
+    fn epic_full_uris() {
+        assert_eq!(
+            epic_uri("ns1", "cat2", "App3", true),
+            Ok("com.epicgames.launcher://apps/ns1%3Acat2%3AApp3?action=install".to_string())
+        );
+        assert!(epic_uri("ns/x", "cat", "App", false).is_err());
+        assert!(epic_uri("ns", "cat", "a?b", true).is_err());
     }
 
     #[test]

@@ -52,6 +52,73 @@ pub fn epic_installed(manifests: &Path) -> Vec<Found> {
         .collect()
 }
 
+#[derive(Debug, PartialEq)]
+pub struct EpicEntry {
+    pub app: String,
+    pub namespace: String,
+    pub catalog: String,
+    pub title: String,
+}
+
+fn b64(s: &[u8]) -> Vec<u8> {
+    let val = |c: u8| match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' | b'-' => Some(62),
+        b'/' | b'_' => Some(63),
+        _ => None,
+    };
+    let (mut out, mut acc, mut bits) = (Vec::with_capacity(s.len() * 3 / 4), 0u32, 0);
+    for v in s.iter().filter_map(|&c| val(c)) {
+        acc = (acc << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    out
+}
+
+pub fn parse_epic_catalog(raw: &[u8]) -> Vec<EpicEntry> {
+    let Ok(items) = serde_json::from_slice::<Vec<serde_json::Value>>(&b64(raw)) else { return vec![] };
+    items
+        .iter()
+        .filter(|it| {
+            let cats: Vec<&str> = it["categories"].as_array().into_iter().flatten().filter_map(|c| c["path"].as_str()).collect();
+            cats.contains(&"games") && !cats.contains(&"addons")
+        })
+        .filter_map(|it| {
+            Some(EpicEntry {
+                app: it["releaseInfo"].as_array()?.first()?["appId"].as_str()?.to_string(),
+                namespace: it["namespace"].as_str()?.to_string(),
+                catalog: it["id"].as_str()?.to_string(),
+                title: it["title"].as_str()?.trim().to_string(),
+            })
+        })
+        .collect()
+}
+
+pub fn epic_catalog(programdata: &Path) -> Vec<EpicEntry> {
+    std::fs::read(programdata.join(r"Epic\EpicGamesLauncher\Data\Catalog\catcache.bin"))
+        .map(|raw| parse_epic_catalog(&raw))
+        .unwrap_or_default()
+}
+
+pub fn sync_owned(conn: &mut Connection, store: &str, owned: &[(String, String)]) -> rusqlite::Result<usize> {
+    let tx = conn.transaction()?;
+    let mut added = 0;
+    for (id, name) in owned {
+        let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM game_sources WHERE store = ?1 AND store_id = ?2)", params![store, id], |r| r.get(0))?;
+        if !known && add_game(&tx, store, id, name, false, 0, 0)? {
+            added += 1;
+        }
+    }
+    tx.commit()?;
+    Ok(added)
+}
+
 fn add_game(tx: &Transaction, store: &str, id: &str, name: &str, installed: bool, playtime: i64, last: i64) -> rusqlite::Result<bool> {
     let norm = normalize(name);
     let same: Option<i64> = if norm.is_empty() {
@@ -301,6 +368,41 @@ mod tests {
     }
     fn installed(c: &Connection, store: &str, id: &str) -> Option<bool> {
         c.query_row("SELECT installed FROM game_sources WHERE store=?1 AND store_id=?2", [store, id], |r| r.get(0)).ok()
+    }
+
+    #[test]
+    fn epic_catalog_keeps_games_only() {
+        let json = r#"[
+            {"namespace":"ns","id":"c1","title":" Alba ","categories":[{"path":"applications"},{"path":"games"}],"releaseInfo":[{"appId":"Alba1"}]},
+            {"namespace":"ns","id":"c2","title":"Pack","categories":[{"path":"addons"}],"releaseInfo":[{"appId":"dlc"}],"mainGameItem":{"id":"c1"}},
+            {"namespace":"ns","id":"c3","title":"Outil","categories":[{"path":"applications"},{"path":"software"}],"releaseInfo":[{"appId":"tool"}]}
+        ]"#;
+        let enc = {
+            const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            let mut s = String::new();
+            for ch in json.as_bytes().chunks(3) {
+                let n = ch.iter().enumerate().fold(0u32, |a, (i, &b)| a | (b as u32) << (16 - 8 * i));
+                for i in 0..=ch.len() { s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char); }
+                for _ in ch.len()..3 { s.push('='); }
+            }
+            s
+        };
+        assert_eq!(
+            parse_epic_catalog(enc.as_bytes()),
+            vec![EpicEntry { app: "Alba1".into(), namespace: "ns".into(), catalog: "c1".into(), title: "Alba".into() }]
+        );
+        assert!(parse_epic_catalog(b"pas du base64 json").is_empty());
+    }
+
+    #[test]
+    fn real_epic_catalog() {
+        let all = epic_catalog(Path::new(r"C:\ProgramData"));
+        if all.is_empty() {
+            eprintln!("Epic absent : test ignoré");
+            return;
+        }
+        eprintln!("{} jeux Epic dans le cache", all.len());
+        assert!(all.iter().all(|e| !e.app.is_empty() && !e.namespace.is_empty()));
     }
 
     #[test]

@@ -131,7 +131,7 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
       {rows.map((r, i) => {
         const v = r.get(settings);
         return (
-          <div key={r.label} className={`qi${i === sel ? " sel" : ""}${r.icon ? "" : " sub"}`}
+          <div key={r.label} className={`qi k-${r.kind}${i === sel ? " sel" : ""}${r.icon ? "" : " sub"}`}
             onMouseEnter={() => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } }}
             onClick={() => { setSel(i); act(i, 1); }}>
             {r.icon ? ICONS[r.icon] : <i className="qiDot" />}
