@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { artUrl } from "../art";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { gameArt } from "../art";
 import { useStore, type SplashKind } from "../store";
 import { Avatar } from "./Profile";
 
@@ -65,17 +65,33 @@ function Blocs() {
 function Wall() {
   const games = useStore((s) => s.games);
   const { name, avatar } = useStore((s) => s.settings);
-  const ids = useMemo(
-    () => games.filter((g) => g.steamAppId && g.playtime > 0).sort((a, b) => b.playtime - a.playtime).slice(0, 30).map((g) => g.steamAppId!),
-    [games],
-  );
-  const rows = [0, 1, 2].map((r) => ids.filter((_, i) => i % 3 === r));
+  const [arts, setArts] = useState<string[] | null>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !games.length) return;
+    started.current = true;
+    const urls = [...new Set(
+      [...games]
+        .sort((a, b) => b.playtime - a.playtime || (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0) || Number(b.installed) - Number(a.installed))
+        .map((g) => gameArt(g, "library_capsule"))
+        .filter((u): u is string => !!u),
+    )].slice(0, 36);
+    const ok: string[] = [];
+    const finish = () => setArts((cur) => cur ?? ok.slice(0, 30));
+    void Promise.all(urls.map((u) => { const img = new Image(); img.src = u; return img.decode().then(() => { ok.push(u); }, () => {}); })).then(finish);
+    setTimeout(finish, 900);
+  }, [games]);
+  const rows = [0, 1, 2].map((r) => {
+    const row = (arts ?? []).filter((_, i) => i % 3 === r);
+    while (row.length && row.length < 16) row.push(...row);
+    return row;
+  });
   return (
     <div className="spWall">
-      <div className="spRows">
-        {rows.map((row, r) => (
-          <div key={r} className="spRow" style={{ "--r": r } as CSSProperties}>
-            {[...row, ...row].map((id, i) => <img key={i} alt="" src={artUrl(id, "library_capsule")} />)}
+      <div className={`spRows${arts?.length ? " go" : ""}`}>
+        {arts && rows.map((row, r) => (
+          <div key={r} className="spRow">
+            {row.map((u, i) => <img key={i} alt="" src={u} />)}
           </div>
         ))}
       </div>

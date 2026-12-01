@@ -1,5 +1,5 @@
 import { ACCENTS, NEUTRAL, applyAccent, extractAccent, type Accent } from "./accent";
-import { setFx } from "./fx";
+import { pickFx, setFx, type FxPick } from "./fx";
 import { gameArt, retryArt } from "./art";
 import { EGG_APPID } from "./components/Cracktro";
 import { useStore } from "./store";
@@ -9,16 +9,17 @@ import type { Game } from "./types";
 
 let setBg: (url: string | null) => void = () => {};
 let setFrame: (url: string | null) => void = () => {};
-let canvas: HTMLCanvasElement | null = null;
 let current: Game | null = null;
 let metaTimer = 0;
 let bgTimer = 0;
+let fxTimer = 0;
+let fxCss = NEUTRAL.css;
+let fxPick: FxPick = ["none"];
 let lastFocus = 0;
 
-export function initAmbience(bgLayers: HTMLElement[], frameLayers: HTMLElement[], fxCanvas: HTMLCanvasElement): void {
+export function initAmbience(bgLayers: HTMLElement[], frameLayers: HTMLElement[]): void {
   setBg = fader(bgLayers);
   setFrame = fader(frameLayers);
-  canvas = fxCanvas;
 }
 
 export function accentFor(key: string, url: string, steam: boolean): Promise<Accent | null> {
@@ -54,12 +55,26 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
       applyAccent((key && ACCENTS.get(key)) || NEUTRAL);
       setBg(hero);
       setFrame(hero);
-      setFx(id, ((key && ACCENTS.get(key)) || NEUTRAL).css, canvas);
+      fxCss = ((key && ACCENTS.get(key)) || NEUTRAL).css;
+      const guess = pickFx(g);
+      clearTimeout(fxTimer);
+      fxPick = guess;
+      if (!id) setFx(fxPick, fxCss);
+      else {
+        fxTimer = window.setTimeout(() => { if (current === g) setFx(fxPick, fxCss); }, 250);
+        void getMeta(id).then((m) => {
+          if (current !== g) return;
+          clearTimeout(fxTimer);
+          fxPick = m ? pickFx(g, m) : guess;
+          setFx(fxPick, fxCss);
+        });
+      }
       if (key && portrait && !ACCENTS.has(key)) {
         void accentFor(key, portrait, !!id).then((a) => {
           if (current !== g) return;
           applyAccent(a ?? NEUTRAL);
-          setFx(id, (a ?? NEUTRAL).css, canvas);
+          fxCss = (a ?? NEUTRAL).css;
+          setFx(fxPick, fxCss);
         });
       }
     };

@@ -79,7 +79,7 @@ export function Random() {
   return (
     <section id="rand" className={`screen${visible ? "" : " off"}`}>
       <div className="rdHead">
-        <h2>Hasard</h2>
+        <h2>Random</h2>
         <span>Laisse le dé choisir ton prochain jeu</span>
       </div>
       <div className={`rdPools${zone === "pool" ? " focus" : ""}`}>

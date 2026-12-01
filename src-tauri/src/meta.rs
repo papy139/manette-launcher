@@ -17,6 +17,8 @@ pub struct SteamMeta {
     pub shots: Vec<String>,
     pub trailer: Option<String>,
     pub controller: Option<String>,
+    #[serde(default)]
+    pub genres: Vec<String>,
 }
 
 fn clean_html(s: &str) -> String {
@@ -89,6 +91,9 @@ pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
         shots,
         trailer,
         controller,
+        genres: d["genres"].as_array().map_or(vec![], |a| {
+            a.iter().filter_map(|x| x["description"].as_str()).map(String::from).collect()
+        }),
     })
 }
 

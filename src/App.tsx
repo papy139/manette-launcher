@@ -53,7 +53,7 @@ export default function App() {
 
   useEffect(() => {
     const { setDevice, showToast } = useStore.getState();
-    initAmbience([...bgRef.current!.children] as HTMLElement[], [...frameRef.current!.querySelectorAll<HTMLElement>(".fimg")], fxRef.current!);
+    initAmbience([...bgRef.current!.children] as HTMLElement[], [...frameRef.current!.querySelectorAll<HTMLElement>(".fimg")]);
     initMedia(frameRef.current!);
     const stopFx = startFx(fxRef.current!);
     startMusic();

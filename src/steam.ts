@@ -8,6 +8,7 @@ export interface SteamMeta {
   shots: string[];
   trailer: string | null;
   controller: "full" | "partial" | null;
+  genres?: string[];
 }
 
 const cache = new Map<string, Promise<SteamMeta | null>>();

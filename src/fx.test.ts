@@ -1,15 +1,30 @@
 import { expect, test } from "bun:test";
-import { fxOf } from "./fx";
+import { pickFx } from "./fx";
 
-test("jeu sans effet (ou sans appid Steam) : fond calme", () => {
-  expect(fxOf("999999999")).toEqual(["none"]);
-  expect(fxOf(null)).toEqual(["none"]);
+const g = (name: string, steamAppId: string | null = null, epicDesc: string | null = null) => ({ name, steamAppId, epicDesc });
+
+test("aucun jeu : fond calme", () => {
+  expect(pickFx(null)).toEqual(["none"]);
 });
 
-test("Balatro : symboles de cartes", () => {
-  expect(fxOf("2379780")[0]).toBe("suits");
+test("effet choisi à la main prioritaire", () => {
+  expect(pickFx(g("Balatro", "2379780"))[0]).toBe("suits");
+  expect(pickFx(g("Stardew Valley", "413150"))).toEqual(["leaves", ["#8fd14f", "#6fbf3a"]]);
 });
 
-test("Stardew Valley : feuilles vertes, avec leur couleur propre", () => {
-  expect(fxOf("413150")).toEqual(["leaves", ["#8fd14f", "#6fbf3a"]]);
+test("chaque jeu a un effet, même inconnu", () => {
+  expect(pickFx(g("Jeu Totalement Inconnu"))[0]).toBe("motes");
+});
+
+test("nom, description et genres Steam, accents compris", () => {
+  expect(pickFx(g("Resident Evil Village", "999"), { desc: "Un survival horror en première personne." })[0]).toBe("dread");
+  expect(pickFx(g("Forza Horizon 5"), { desc: "Pilotez des centaines de voitures." })[0]).toBe("streaks");
+  expect(pickFx(g("Alan Wake"), { genres: ["Action", "Aventure"] })[0]).toBe("fireflies");
+  expect(pickFx(g("Some Game"), { genres: ["Course"] })[0]).toBe("streaks");
+  expect(pickFx(g("Fortnite", null, "Battle royale gratuit"))[0]).toBe("tracers");
+  expect(pickFx(g("Hogwarts Legacy"), { desc: "Vivez une aventure dans le monde de la magie." })[0]).toBe("orbs");
+});
+
+test("le nom compte plus que la description", () => {
+  expect(pickFx(g("Space Engineers"), { desc: "Un jeu de construction avec du feu." })[0]).toBe("stars");
 });

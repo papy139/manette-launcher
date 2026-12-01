@@ -1,3 +1,5 @@
+import { onAction } from "./input";
+
 type Fx = string | [string, string[]];
 const AUTUMN = ["#e08a3c", "#c9572b", "#e8b04a"];
 const NEON = ["#ff2bd6", "#2bf0ff"];
@@ -25,9 +27,52 @@ export const FX_BY_APPID: Record<string, Fx> = {
   242760: ["leaves", ["#6fbf3a", "#4e8f2e"]], 264710: "bubbles", 346110: ["leaves", ["#6fbf3a", "#8fd14f"]], 648800: "bubbles", 526870: ["fireflies", ["#7fe7ff"]],
 };
 
-export function fxOf(appid: string | null): [string, string[]?] {
-  const v = appid ? FX_BY_APPID[appid] : undefined;
-  return !v ? ["none"] : Array.isArray(v) ? [v[0], v[1]] : [v];
+export type FxPick = [string, string[]?];
+
+const RULES: [RegExp, string, string[]?][] = [
+  [/horreur|horror|zombie|survival horror|hante|haunt|fantome|ghost|terreur|terror|cauchemar|nightmare|creepy|effrayant|scary|slasher|occult|possession|asylum|asile|demoniaque|exorc/, "dread"],
+  [/vampire|dracula|halloween|chateau hante|chauve-souris|\bbats?\b|gothi/, "bats"],
+  [/neige|\bsnow|hiver|winter|glacia|frozen|arcti|polaire|\bice\b|blizzard|noel|christmas/, "snow"],
+  [/espace|\bspace|galax|cosmo|planete|planet|asteroid|vaisseau|spaceship|starship|interstell|extraterrestre|alien|orbit|astronau|lune\b|\bmoon/, "stars"],
+  [/cyberpunk|\bneon|synthwave|dystopi/, "glitch", NEON],
+  [/hack|matrix|\bcode\b|programm|ordinateur|computer|terminal|intelligence artificielle|artificial intelligence|\brobot|android|cyber/, "code"],
+  [/rythme|rhythm|musique|music|\bbeat|danse|dance|guitar|chant|karaoke|\bdj\b|concert|melodi/, "notes"],
+  [/genre:course|racing|\brace\b|drift|rallye|rally|voiture|\bcars?\b|\bmoto|kart|vitesse|\bspeed|circuit|formula|\bf1\b|pilote|\bcourse automobile/, "streaks"],
+  [/guerre|\bwar\b|warfare|shooter|tir a la|tireur|\bfps\b|soldat|soldier|militaire|military|sniper|battle royale|commando|tactical|\bguns?\b|fusil|armes a feu|firearm|counter-strike|call of duty|battlefield|operator|swat/, "tracers"],
+  [/ocean|\bmer\b|\bsea\b|underwater|sous-marin|sous l.eau|plongee|diving|pirate|poisson|\bfish|aquati|abysse|abyss|naufrage/, "bubbles"],
+  [/desert|\bsable|\bsand|egypt|\bdune|sahara|pharaon|pharaoh/, "sandstorm"],
+  [/western|cowboy|far west|wild west|outlaw|hors-la-loi|\bsaloon/, "dust", ["#e2b27a", "#ffd9a0"]],
+  [/post-apo|apocalyp|radiation|radioacti|toxi|nucleaire|nuclear|mutant|infect|\bvirus|champignon|fung|contamin|wasteland/, "spores"],
+  [/\bfeu\b|\bfire|flamme|\bflame|dragon|enfer|\bhell|\blava|\blave\b|volcan|forge|soulslike|souls-like|brasier|incendie|inferno|\bdemon/, "embers"],
+  [/romance|amour|\blove\b|dating|rencontre amoureuse|coeur|visual novel|roman visuel|mariage|wedding|otome/, "hearts"],
+  [/japon|japan|samoura|samurai|ninja|sakura|shogun|\bzen\b|yokai|geisha/, "petals"],
+  [/orage|tempete|\bstorm|tonnerre|thunder|eclair|lightning/, "storm"],
+  [/detective|polar|\bnoir\b|\bcrime|enquete|investigation|mystere|mystery|thriller|gangster|mafia|braquage|\bheist|cyberpolice/, "rain"],
+  [/fete|\bparty|celebration|party game|mini-jeux|minigame|jeu de soiree|carnaval|festival|feu d.artifice|firework/, "fireworks"],
+  [/ferme|\bfarm|recolte|harvest|jardin|garden|cozy|cosy|\bnature|foret|forest|camping|peche|fishing|animaux|animals/, "leaves", ["#8fd14f", "#b6e36a"]],
+  [/magie|magic|sorcier|sorcell|wizard|\bmage\b|sortilege|\bspell|fantasy|fantastique|\belfe|\belf\b|royaume|kingdom|legende|legend|mythe|mytholog|chevalier|knight|donjon|dungeon|\brpg\b|jeu de role|role-playing/, "orbs"],
+  [/strateg|tactique|tactics|empire|civilisation|civilization|historique|historical|medieval|steampunk|industri|usine|factory|\btrains?\b|colonie|colony|city.builder|gestion|management|tycoon|automati/, "smoke"],
+  [/\bsport|football|soccer|basket|tennis|\bgolf|\bnba\b|fifa|hockey|rugby|skate|\bski/, "confetti"],
+  [/pixel|retro|8-bit|16-bit|arcade|roguelite|roguelike|plateforme|platformer|metroidvania/, "pixels"],
+  [/puzzle|casse-tete|reflexion|logique|\blogic|enigme|occasionnel|\bcasual/, "twinkle"],
+  [/aventure|adventure|exploration|explor|mystique|enchante|\bmonde ouvert|open world/, "fireflies"],
+  [/\baction\b|combat|\bfight|beat.em|hack.n.slash|bagarre|baston/, "sparks"],
+  [/simulation|\bsimulat|bac a sable|sandbox|construction|building|craft/, "dust"],
+];
+
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export function pickFx(g: { steamAppId: string | null; name: string; genre?: string | null; tags?: string; pitch?: string | null; epicDesc?: string | null } | null,
+  meta?: { desc?: string; genres?: string[] } | null): FxPick {
+  if (!g) return ["none"];
+  const own = g.steamAppId ? FX_BY_APPID[g.steamAppId] : undefined;
+  if (own) return Array.isArray(own) ? [own[0], own[1]] : [own];
+  const texts = [`${g.name} ${g.genre ?? ""} ${g.tags ?? ""}`, `${meta?.desc ?? ""} ${g.epicDesc ?? ""} ${g.pitch ?? ""}`, (meta?.genres ?? []).map((x) => `genre:${x}`).join(" ")];
+  for (const text of texts.map(fold)) {
+    const hit = RULES.find(([re]) => re.test(text));
+    if (hit) return hit[2] ? [hit[1], hit[2]] : [hit[1]];
+  }
+  return ["motes"];
 }
 
 interface P { [k: string]: any }
@@ -41,8 +86,8 @@ interface Effect {
 }
 
 let c2: CanvasRenderingContext2D | null = null;
-let W = 0, H = 0, K = 1, fxT = 0, enabled = true, clean = false;
-let parts: P[] = [], mode = "none", cols: string[] = ["#ffffff"];
+let W = 0, H = 0, K = 1, fxT = 0, enabled = true, clean = false, born = 0;
+let parts: P[] = [], mode = "none", wanted = "none|#ffffff", cols: string[] = ["#ffffff"];
 const R = Math.random, TAU = Math.PI * 2;
 const col = () => cols[Math.floor(R() * cols.length)]!;
 const ctx = () => c2!;
@@ -60,6 +105,38 @@ function glow(color: string): HTMLCanvasElement {
   }
   return s;
 }
+const softs = new Map<string, HTMLCanvasElement>();
+function soft(color: string): HTMLCanvasElement {
+  let s = softs.get(color);
+  if (!s) {
+    s = document.createElement("canvas");
+    s.width = s.height = 128;
+    const g = s.getContext("2d")!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, color); gr.addColorStop(0.4, color + "88"); gr.addColorStop(1, color + "00");
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    softs.set(color, s);
+  }
+  return s;
+}
+const hex = (c: string) => /^#[0-9a-f]{6}$/i.test(c);
+function puff(p: P) {
+  if (!hex(p.c)) return;
+  const s = p.r * 2 * K;
+  ctx().drawImage(soft(p.c), p.x - s / 2, p.y - s / 2, s, s);
+}
+function streak(p: P, len: number, width: number) {
+  const c = ctx();
+  c.strokeStyle = p.c; c.lineWidth = width * K; c.lineCap = "round";
+  c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * len, p.y - p.vy * len); c.stroke();
+}
+function glyph(p: P, ch: string, size: number) {
+  const c = ctx();
+  c.fillStyle = p.c; c.font = `${Math.round(size * K)}px ui-monospace, "Segoe UI Symbol", sans-serif`;
+  c.fillText(ch, p.x, p.y);
+}
+let flash = 0, bolt: number[] = [];
+const CODE = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ<>{}#$%";
+
 function dot(p: P, blur = 0) {
   const c = ctx(), r = p.r * K;
   if (blur && /^#[0-9a-f]{6}$/i.test(p.c)) { const s = (r + blur * K) * 2.2; c.drawImage(glow(p.c), p.x - s / 2, p.y - s / 2, s, s); return; }
@@ -82,8 +159,74 @@ const EFFECTS: Record<string, Effect> = {
   fog: { n: 9, cols: ["#ffffff"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -0.4 * W, y: H * (0.2 + R() * 0.8), r: ((0.18 + R() * 0.2) * H) / K, vx: (0.15 + R() * 0.3) * K, c: col(), a: 0.05 + R() * 0.05 }),
     move: (p) => { p.x += p.vx; return p.x < W + p.r * K; },
     draw: (p) => { const c = ctx(), g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * K); g.addColorStop(0, p.c); g.addColorStop(1, "transparent"); c.fillStyle = g; c.fillRect(p.x - p.r * K, p.y - p.r * K, p.r * 2 * K, p.r * 2 * K); } },
-  embers: { n: 70, cols: ["#ff8a3d"], spawn: (p, i) => Object.assign(rise(p, i, 0.5 + R() * 1.2), { r: 0.8 + R() * 1.6, a: 0.5 + R() * 0.5 }),
-    move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 700 + p.ph) * 0.5 * K; return p.y > -20 * K; }, draw: (p) => dot(p, 8) },
+  embers: { n: 60, cols: ["#ff8a3d"], spawn: (p, i) => Object.assign(rise(p, i, 0.4 + R() * 1.1), { r: 0.7 + R() * 1.1, vx: 0, b: 0.55 + R() * 0.45, a: 0 }),
+    move: (p, t) => { p.vx = Math.sin(t / 520 + p.ph) * 0.55 * K; p.x += p.vx; p.y += p.vy; p.a = p.b * (0.65 + 0.35 * Math.sin(t / 45 + p.ph * 7)) * Math.min(1, p.y / (H * 0.35)); return p.y > -20 * K; },
+    draw: (p) => { const c = ctx(); c.globalCompositeOperation = "lighter"; streak(p, 7, p.r * 1.6); c.strokeStyle = "#ffe2a8"; c.lineWidth = p.r * 0.7 * K; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * 2.5, p.y - p.vy * 2.5); c.stroke(); c.globalCompositeOperation = "source-over"; } },
+  smoke: { n: 16, cols: ["#8d8d99"], spawn: (p, i) => Object.assign(p, { x: R() * W, y: i ? R() * H : H + 80 * K, r: 50 + R() * 70, vy: -(0.08 + R() * 0.16) * K, vx: (0.04 + R() * 0.1) * K, g: 0.015 + R() * 0.03, c: col(), a: 0.12 + R() * 0.12 }),
+    move: (p) => { p.y += p.vy; p.x += p.vx; p.r += p.g; return p.y > -p.r * K; }, draw: (p) => puff(p) },
+  dread: { n: 14, cols: ["#6b0f18", "#2b0b12", "#3a3a44"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -0.3 * W, y: H * (0.1 + R() * 0.9), r: 120 + R() * 160, vx: (0.04 + R() * 0.1) * K, c: col(), a: 0.18 + R() * 0.2 }),
+    tick: (t) => { if (t > fxT) { fxT = t + 3000 + R() * 6000; flash = 1; } if (flash > 0) { const c = ctx(); c.globalAlpha = Math.max(0, Math.sin(flash * 9)) * 0.07 * flash; c.fillStyle = "#ff1a2e"; c.fillRect(0, 0, W, H); flash -= 0.02; } },
+    move: (p) => { p.x += p.vx; return p.x < W + p.r * K; }, draw: (p) => puff(p) },
+  bats: { n: 9, cols: ["#8a2442", "#5c1a33"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -40 * K, y: H * (0.05 + R() * 0.6), s: 7 + R() * 9, vx: (0.6 + R() * 0.9) * K, ph: R() * TAU, c: col(), a: 0.85 }),
+    move: (p, t) => { p.x += p.vx; p.y += Math.sin(t / 380 + p.ph) * 0.45 * K; return p.x < W + 40 * K; },
+    draw: (p, t) => { const c = ctx(), s = p.s * K, f = Math.sin(t / 55 + p.ph) * 0.8; c.fillStyle = p.c; c.beginPath();
+      for (const d of [-1, 1]) { c.moveTo(p.x, p.y); c.quadraticCurveTo(p.x + d * s * 0.6, p.y - s * f, p.x + d * s * 1.6, p.y - s * 0.4 * f); c.quadraticCurveTo(p.x + d * s * 0.9, p.y + s * 0.15, p.x, p.y + s * 0.25); }
+      c.fill(); c.beginPath(); c.arc(p.x, p.y, s * 0.28, 0, TAU); c.fill(); } },
+  storm: { n: 140, cols: ["#b9d3ff"], spawn: (p, i) => Object.assign(fall(p, i, 11 + R() * 6), { len: 16 + R() * 20, a: 0.12 + R() * 0.25 }),
+    tick: (t) => {
+      if (t > fxT) { fxT = t + 2500 + R() * 5000; flash = 1; let x = W * (0.2 + R() * 0.6); bolt = [x, 0]; for (let y = 0; y < H * (0.4 + R() * 0.4); ) { y += (20 + R() * 40) * K; x += (R() - 0.5) * 60 * K; bolt.push(x, y); } }
+      if (flash <= 0) return;
+      const c = ctx(); c.globalAlpha = flash * 0.12; c.fillStyle = "#dfe8ff"; c.fillRect(0, 0, W, H);
+      if (flash > 0.55) { c.globalAlpha = flash; c.strokeStyle = "#f4f7ff"; c.lineWidth = 2.2 * K; c.beginPath(); c.moveTo(bolt[0]!, bolt[1]!); for (let k = 2; k < bolt.length; k += 2) c.lineTo(bolt[k]!, bolt[k + 1]!); c.stroke(); }
+      flash -= 0.025;
+    },
+    move: (p) => { p.y += p.vy; p.x -= p.vy * 0.22; return p.y < H + 40 * K; },
+    draw: (p) => { const c = ctx(); c.strokeStyle = p.c; c.lineWidth = K; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + p.len * 0.22 * K, p.y - p.len * K); c.stroke(); } },
+  fireworks: { n: 170, cols: ["#ff4d6d", "#ffd23f", "#3bceac", "#5e8bff", "#c77dff", "#ffffff"],
+    spawn: (p) => Object.assign(p, { life: 0, a: 0, rocket: false }),
+    tick: (t) => {
+      if (t < fxT) return;
+      fxT = t + 500 + R() * 900;
+      const r = parts.find((p) => p.life <= 0);
+      if (r) Object.assign(r, { rocket: true, x: W * (0.15 + R() * 0.7), y: H, vx: (R() - 0.5) * 0.4 * K, vy: -Math.sqrt(0.02 * K * H * (0.45 + R() * 0.25)), life: 1, a: 0.9, c: "#ffe9b0" });
+    },
+    move: (p) => {
+      if (p.life <= 0) return true;
+      p.x += p.vx; p.y += p.vy;
+      if (p.rocket) {
+        p.vy += 0.01 * K;
+        if (p.vy > -0.5 * K) {
+          p.life = 0; p.a = 0; p.rocket = false;
+          const c = col(), c2 = col(), cx = p.x, cy = p.y;
+          parts.filter((q) => q.life <= 0).slice(0, 46).forEach((q, k) => { const a = (k / 46) * TAU + R() * 0.1, s = (0.9 + R() * 0.7) * K; Object.assign(q, { x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, a: 1, c: k % 3 ? c : c2 }); });
+        }
+        return true;
+      }
+      p.vx *= 0.988; p.vy = p.vy * 0.988 + 0.006 * K; p.life -= 0.0045; p.a = Math.max(0, p.life);
+      return true;
+    },
+    draw: (p) => { if (p.life <= 0) return; streak(p, p.rocket ? 6 : 5, p.rocket ? 2 : 1.6); } },
+  code: { n: 30, cols: ["#39ff6a"], spawn: (p, i) => Object.assign(p, { x: Math.floor(R() * (W / (16 * K))) * 16 * K, y: i ? R() * H : -R() * H * 0.5, vy: (0.5 + R() * 0.9) * K, n: 6 + Math.floor(R() * 8), ch: Array.from({ length: 14 }, () => CODE[Math.floor(R() * CODE.length)]!), c: "#39ff6a", a: 0.5 }),
+    move: (p) => { p.y += p.vy; if (R() < 0.01) p.ch[Math.floor(R() * p.ch.length)] = CODE[Math.floor(R() * CODE.length)]!; return p.y - p.n * 16 * K < H; },
+    draw: (p) => { const c = ctx(), base = c.globalAlpha; for (let k = 0; k < p.n; k++) { c.globalAlpha = base * (1 - k / p.n); glyph({ x: p.x, y: p.y - k * 16 * K, c: k ? "#39ff6a" : "#d8ffe2" }, p.ch[k], 14); } } },
+  tracers: { n: 22, cols: ["#ffd27a", "#ffb347", "#fff1c9"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -40 * K, y: H * (0.1 + R() * 0.8), vx: (9 + R() * 8) * K, vy: (R() - 0.5) * 1.2 * K, c: col(), a: 0, wait: R() * 900 }),
+    move: (p) => { if (p.wait > 0) { p.wait--; p.a = 0; return true; } p.a = 0.55; p.x += p.vx; p.y += p.vy; return p.x < W + 200 * K; },
+    draw: (p) => { if (p.a) streak(p, 7, 1.4); } },
+  notes: { n: 22, cols: null, spawn: (p, i) => Object.assign(rise(p, i, 0.25 + R() * 0.4), { s: 16 + R() * 18, ch: "♪♫♩♬"[Math.floor(R() * 4)], a: 0.35 + R() * 0.35 }),
+    move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 600 + p.ph) * 0.6 * K; return p.y > -40 * K; }, draw: (p) => glyph(p, p.ch, p.s) },
+  hearts: { n: 20, cols: ["#ff4d8d", "#ff8fb3", "#ffd1e0"], spawn: (p, i) => Object.assign(rise(p, i, 0.2 + R() * 0.35), { s: 12 + R() * 20, a: 0.3 + R() * 0.35 }),
+    move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 700 + p.ph) * 0.5 * K; return p.y > -40 * K; }, draw: (p) => glyph(p, "♥", p.s) },
+  sandstorm: { n: 130, cols: ["#d9b27a", "#e8c896", "#b88a52"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -20 * K, y: R() * H, r: 0.6 + R() * 1.6, vx: (2.5 + R() * 3.5) * K, ph: R() * TAU, c: col(), a: 0.2 + R() * 0.35 }),
+    move: (p, t) => { p.x += p.vx; p.y += Math.sin(t / 300 + p.ph) * 0.5 * K; return p.x < W + 20 * K; }, draw: (p) => dot(p) },
+  orbs: { n: 18, cols: ["#7fd8ff", "#c77dff", "#9dffea"], spawn: (p, i) => Object.assign(rise(p, i, 0.15 + R() * 0.3), { r: 1.8 + R() * 2.4, b: 0.4 + R() * 0.5, a: 0 }),
+    move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 1300 + p.ph) * 0.4 * K; p.a = p.b * (0.55 + 0.45 * Math.sin(t / 500 + p.ph)); return p.y > -30 * K; }, draw: (p) => dot(p, 16) },
+  twinkle: { n: 26, cols: null, spawn: (p) => Object.assign(p, { x: R() * W, y: R() * H, s: 4 + R() * 9, ph: R() * TAU, sp: 0.4 + R() * 0.8, c: col(), a: 0 }),
+    move: (p, t) => { const v = Math.sin((t / 800) * p.sp + p.ph); p.a = v > 0.6 ? (v - 0.6) * 2.2 : 0; if (v < -0.99) { p.x = R() * W; p.y = R() * H; } return true; },
+    draw: (p) => { if (!p.a) return; const c = ctx(), s = p.s * K * p.a; c.strokeStyle = p.c; c.lineWidth = 1.2 * K; c.beginPath(); c.moveTo(p.x - s, p.y); c.lineTo(p.x + s, p.y); c.moveTo(p.x, p.y - s); c.lineTo(p.x, p.y + s); c.stroke(); } },
+  spores: { n: 46, cols: ["#b6ff5c", "#e4ff7a", "#7dff8a"], spawn: (p, i) => Object.assign(rise(p, i, 0.1 + R() * 0.25), { r: 0.8 + R() * 1.6, b: 0.3 + R() * 0.45, a: 0 }),
+    move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 1600 + p.ph) * 0.35 * K; p.a = p.b * (0.5 + 0.5 * Math.sin(t / 700 + p.ph)); return p.y > -20 * K; }, draw: (p) => dot(p, 7) },
+  motes: { n: 34, cols: null, spawn: (p, i) => Object.assign(rise(p, i, 0.08 + R() * 0.2), { r: 0.8 + R() * 1.4, b: 0.2 + R() * 0.35, a: 0 }),
+    move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 2000 + p.ph) * 0.3 * K; p.a = p.b * (0.6 + 0.4 * Math.sin(t / 900 + p.ph)); return p.y > -20 * K; }, draw: (p) => dot(p, 6) },
   fireflies: { n: 38, cols: ["#ffe066"], spawn: (p) => Object.assign(p, { x: R() * W, y: R() * H, r: 1.4 + R() * 1.6, ph: R() * TAU, sp: 0.6 + R() * 0.8, c: col(), a: 0 }),
     move: (p, t) => { p.x += Math.cos((t / 1700) * p.sp + p.ph) * 0.45 * K; p.y += Math.sin((t / 1300) * p.sp + p.ph * 2) * 0.35 * K; p.a = 0.15 + 0.75 * Math.max(0, Math.sin((t / 900) * p.sp + p.ph)); return true; },
     draw: (p) => dot(p, 14) },
@@ -135,6 +278,9 @@ const EFFECTS: Record<string, Effect> = {
     move: (p, t) => { p.x += p.vx; p.y += Math.sin(t / 1200 + p.ph) * 0.3 * K; return p.x < W + 20 * K; }, draw: (p) => dot(p) },
 };
 
+const STEP_MS = 1000 / 240;
+const DRAW_MS = 1000 / 61;
+
 function resize(canvas: HTMLCanvasElement) {
   K = Math.min(devicePixelRatio, 1);
   const w = Math.round(canvas.clientWidth * K), h = Math.round(canvas.clientHeight * K);
@@ -151,45 +297,47 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
   resize(canvas);
   const ro = new ResizeObserver(() => resize(canvas));
   ro.observe(canvas);
-  let raf = 0;
+  let raf = 0, last = 0, acc = 0, hold = 0;
+  const offAction = onAction(() => { hold = performance.now() + 450; });
   const frame = (t: number) => {
     raf = requestAnimationFrame(frame);
     const c = ctx();
     const E = EFFECTS[mode];
     const idle = !enabled || !E || mode === "none";
-    if (idle && clean) return;
+    if (idle && clean) { last = 0; return; }
+    if (!idle && last && (t - last < DRAW_MS || t < hold)) return;
+    acc += last ? Math.min(t - last, 100) : DRAW_MS;
+    last = t;
     c.clearRect(0, 0, W, H);
     clean = idle;
     if (idle) return;
+    const steps = Math.floor(acc / STEP_MS);
+    acc -= steps * STEP_MS;
+    const fade = Math.min(1, (t - born) / 600);
     E.tick?.(t);
-    const b = document.body.classList;
-    const [fx, fy] = b.contains("s-home") ? [0.36 * W, 0.23 * H] : b.contains("s-page") ? [0.14 * W, 0.14 * H] : [0, H];
+    c.globalAlpha = 1;
     for (const p of parts) {
-      if (!E.move!(p, t)) { E.spawn!(p, false); continue; }
-      const edge = Math.min(1, fx ? p.x / fx : 1, (H - p.y) / fy);
-      if (edge <= 0) continue;
-      c.globalAlpha = p.a * edge;
+      for (let k = 0; k < steps; k++) if (!E.move!(p, t)) { E.spawn!(p, false); break; }
+      c.globalAlpha = p.a * fade;
       E.draw!(p, t);
     }
     c.globalAlpha = 1;
   };
   raf = requestAnimationFrame(frame);
-  return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  return () => { cancelAnimationFrame(raf); ro.disconnect(); offAction(); };
 }
 
-export function setFx(appid: string | null, accentCss: string, canvas: HTMLCanvasElement | null): void {
-  const [next, own] = fxOf(appid);
+export function setFx([next, own]: FxPick, accentCss: string): void {
   const nextCols = own ?? EFFECTS[next]?.cols ?? [accentCss];
-  if (next === mode && String(nextCols) === String(cols)) return;
-  canvas?.classList.add("off");
-  setTimeout(() => {
-    mode = next; cols = nextCols; fxT = 0;
-    const E = EFFECTS[mode]!;
-    parts = Array.from({ length: E.n }, () => E.spawn!({}, true));
-    canvas?.classList.toggle("off", !enabled);
-  }, 200);
+  const key = `${next}|${nextCols}`;
+  if (key === wanted) return;
+  wanted = key;
+  mode = next; cols = nextCols; fxT = 0; flash = 0; born = performance.now();
+  const E = EFFECTS[mode]!;
+  parts = Array.from({ length: E.n }, () => E.spawn!({}, true));
+  c2?.clearRect(0, 0, W, H);
+  clean = false;
 }
-
 export function setFxEnabled(on: boolean, canvas: HTMLCanvasElement | null): void {
   enabled = on;
   canvas?.classList.toggle("off", !on);
