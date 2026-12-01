@@ -7,7 +7,7 @@ import { Facts, ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
 import { moveInGrid, moveInRow, visibleRange } from "../nav";
-import { FILTERS, libraryList, PLATFORMS, SORTS } from "../rails";
+import { FILTERS, libraryList, MOODS, PLATFORMS, SORTS } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 
@@ -29,10 +29,11 @@ export function Library() {
   const [zone, setZone] = useState<"grid" | "filter" | "sort">("grid");
   const sort = useStore((s) => s.settings.libSort);
   const platform = useStore((s) => s.settings.libPlatform);
+  const mood = useStore((s) => s.settings.libMood);
   const [sortOpen, setSortOpen] = useState(false);
   const [sortRow, setSortRow] = useState(0);
-  const list = useMemo(() => libraryList(games, filter, sort, platform), [games, filter, sort, platform]);
-  useEffect(() => { setSel(0); setScrollSel(0); }, [sort, platform]);
+  const list = useMemo(() => libraryList(games, filter, sort, platform, mood), [games, filter, sort, platform, mood]);
+  useEffect(() => { setSel(0); setScrollSel(0); }, [sort, platform, mood]);
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -53,7 +54,7 @@ export function Library() {
   const setFilterTo = (i: number) => { setFilter(i); setSel(0); setScrollSel(0); };
   const latest = useRef({ list, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow });
   latest.current = { list, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow };
-  const SORT_ROWS = [{ key: "libSort", opts: SORTS }, { key: "libPlatform", opts: PLATFORMS }] as const;
+  const SORT_ROWS = [{ key: "libSort", title: "Trier par", opts: SORTS }, { key: "libPlatform", title: "Plateforme", opts: PLATFORMS }, { key: "libMood", title: "Envie de", opts: MOODS }] as const;
   const choose = (row: number, v: number) => { SFX.toggle(); useStore.getState().setOpt({ [SORT_ROWS[row]!.key]: v }); };
 
   useEffect(() => onAction((a: Action) => {
@@ -64,7 +65,7 @@ export function Library() {
     if (sortOpen) {
       if (a === "b" || a === "a") { SFX.back(); return setSortOpen(false); }
       if (a === "up" || a === "down") {
-        const n = moveInRow(sortRow, 2, a === "up" ? -1 : 1);
+        const n = moveInRow(sortRow, SORT_ROWS.length, a === "up" ? -1 : 1);
         if (n === null) return SFX.edge();
         SFX.move();
         return setSortRow(n);
@@ -138,19 +139,19 @@ export function Library() {
               {f.label}
             </span>
           ))}
-          <span id="sortBtn" className={`${zone === "sort" ? "focus" : ""}${sortOpen ? " open" : ""}${sort || platform ? " on" : ""}`}
+          <span id="sortBtn" className={`${zone === "sort" ? "focus" : ""}${sortOpen ? " open" : ""}${sort || platform || mood ? " on" : ""}`}
             onClick={() => { SFX.ok(); setZone("sort"); setSortRow(0); setSortOpen(!sortOpen); }}>
             {ICONS.sort}
-            {SORTS[sort]?.label}{platform ? ` · ${PLATFORMS[platform]?.label}` : ""}
+            {SORTS[sort]?.label}{platform ? ` · ${PLATFORMS[platform]?.label}` : ""}{mood ? ` · ${MOODS[mood]?.label}` : ""}
           </span>
           {sortOpen && (
             <div id="sortPop">
               {SORT_ROWS.map((row, r) => (
                 <div key={row.key} className={`sortRow${sortRow === r ? " sel" : ""}`} onMouseEnter={() => setSortRow(r)}>
-                  <b>{r === 0 ? "Trier par" : "Plateforme"}</b>
+                  <b>{row.title}</b>
                   <div className="chips">
                     {row.opts.map((o, i) => (
-                      <span key={o.label} className={`chip${(r === 0 ? sort : platform) === i ? " on" : ""}`} onClick={() => choose(r, i)}>{o.label}</span>
+                      <span key={o.label} className={`chip${[sort, platform, mood][r] === i ? " on" : ""}`} onClick={() => choose(r, i)}>{o.label}</span>
                     ))}
                   </div>
                 </div>

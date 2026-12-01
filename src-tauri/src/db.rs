@@ -36,6 +36,13 @@ CREATE TABLE IF NOT EXISTS settings (
     v TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS epic_meta (
+    app  TEXT PRIMARY KEY,
+    tall TEXT,
+    wide TEXT,
+    about TEXT
+);
+
 CREATE TABLE IF NOT EXISTS steam_meta (
     appid      TEXT PRIMARY KEY,
     json       TEXT NOT NULL,
@@ -211,6 +218,18 @@ pub struct GameRow {
     steam_app_id: Option<String>,
     epic_app_name: Option<String>,
     last_played: Option<i64>,
+    epic_tall: Option<String>,
+    epic_wide: Option<String>,
+    epic_desc: Option<String>,
+}
+
+pub fn set_epic_meta(conn: &mut Connection, rows: &[(String, Option<String>, Option<String>, Option<String>)]) -> rusqlite::Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM epic_meta", [])?;
+    for (app, tall, wide, desc) in rows {
+        tx.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)", params![app, tall, wide, desc])?;
+    }
+    tx.commit()
 }
 
 pub fn game_sources(conn: &Connection, game_id: i64) -> rusqlite::Result<Vec<(String, String, bool)>> {
@@ -226,12 +245,14 @@ pub fn set_finished(conn: &Connection, game_id: i64, finished: bool) -> rusqlite
 
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
-        "SELECT g.id, g.name, g.norm, g.tags, g.finished, g.pad, g.genre, g.modes, g.duration, g.pitch,
-                group_concat(s.store), max(s.installed), sum(s.playtime),
-                coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')),
-                max(CASE WHEN s.store = 'Epic' THEN s.store_id END), max(s.last_played)
-         FROM games g JOIN game_sources s ON s.game_id = g.id
-         GROUP BY g.id",
+        "SELECT x.*, em.tall, em.wide, em.about FROM (
+           SELECT g.id, g.name, g.norm, g.tags, g.finished, g.pad, g.genre, g.modes, g.duration, g.pitch,
+                  group_concat(s.store), max(s.installed), sum(s.playtime),
+                  coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')),
+                  max(CASE WHEN s.store = 'Epic' THEN s.store_id END) AS epic, max(s.last_played)
+           FROM games g JOIN game_sources s ON s.game_id = g.id
+           GROUP BY g.id
+         ) x LEFT JOIN epic_meta em ON em.app = x.epic",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(GameRow {
@@ -251,6 +272,9 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             steam_app_id: r.get(13)?,
             epic_app_name: r.get(14)?,
             last_played: r.get(15)?,
+            epic_tall: r.get(16)?,
+            epic_wide: r.get(17)?,
+            epic_desc: r.get(18)?,
         })
     })?;
     rows.collect()

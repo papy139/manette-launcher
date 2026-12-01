@@ -59,16 +59,22 @@ export function buildRows(games: Game[], seed: number): Row[] {
   ].filter((r) => r.items.length);
 }
 
+export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
+
 export const FILTERS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Ma collection", test: (g) => g.playtime > 0 || g.installed || g.pad !== null },
   { label: "Installés", test: (g) => g.installed },
-  { label: "Fait pour la manette", test: (g) => g.pad === 3 },
+  { label: "Tout", test: () => true },
+];
+
+export const MOODS: { label: string; test: (g: Game) => boolean }[] = [
+  { label: "Tout", test: () => true },
+  { label: "Manette", test: (g) => g.pad === 3 },
   { label: "Coop canapé", test: (g) => has(g, "L") },
   { label: "En ligne", test: (g) => has(g, "O") },
   { label: "Une soirée", test: (g) => g.duration === "C" },
-  { label: "Grosses aventures", test: (g) => g.duration === "L" },
-  { label: "Jamais lancés", test: (g) => g.pad !== null && g.playtime === 0 },
-  { label: "Tout", test: () => true },
+  { label: "Grosse aventure", test: (g) => g.duration === "L" },
+  { label: "Jamais lancé", test: (g) => g.playtime === 0 && !g.lastPlayed && knownTime(g) },
 ];
 
 const name = (a: Game, b: Game) => byName.compare(a.name, b.name);
@@ -86,8 +92,9 @@ export const PLATFORMS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Autres", test: (g) => !on(g, "Steam") && !on(g, "Steam Shortcuts") && !on(g, "Epic") },
 ];
 
-export function libraryList(games: Game[], filter: number, sort = 0, platform = 0): Game[] {
+export function libraryList(games: Game[], filter: number, sort = 0, platform = 0, mood = 0): Game[] {
   const test = FILTERS[filter]?.test ?? (() => true);
   const plat = PLATFORMS[platform]?.test ?? (() => true);
-  return games.filter((g) => test(g) && plat(g)).sort(SORTS[sort]?.cmp ?? name);
+  const want = MOODS[mood]?.test ?? (() => true);
+  return games.filter((g) => test(g) && plat(g) && want(g)).sort(SORTS[sort]?.cmp ?? name);
 }

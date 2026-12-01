@@ -1,6 +1,6 @@
 import { ACCENTS, NEUTRAL, applyAccent, extractAccent, type Accent } from "./accent";
 import { setFx } from "./fx";
-import { artUrl, retryArt } from "./art";
+import { gameArt, retryArt } from "./art";
 import { fader, playTrailer, scheduleTrailer, stopTrailer } from "./media";
 import { getMeta } from "./steam";
 import type { Game } from "./types";
@@ -18,19 +18,19 @@ export function initAmbience(bgLayers: HTMLElement[], frameLayers: HTMLElement[]
   canvas = fxCanvas;
 }
 
-export function accentFor(appid: string): Promise<Accent | null> {
-  if (ACCENTS.has(appid)) return Promise.resolve(ACCENTS.get(appid) ?? null);
+export function accentFor(key: string, url: string, steam: boolean): Promise<Accent | null> {
+  if (ACCENTS.has(key)) return Promise.resolve(ACCENTS.get(key) ?? null);
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => { const a = extractAccent(img); ACCENTS.set(appid, a); resolve(a); };
+    img.onload = () => { const a = extractAccent(img); ACCENTS.set(key, a); resolve(a); };
     let retried = false;
     img.onerror = () => {
-      if (!retried) { retried = true; void retryArt(appid, "library_capsule", img.src).then((u) => { if (u) img.src = u; else img.onerror?.(new Event("error")); }); return; }
-      ACCENTS.set(appid, null);
+      if (steam && !retried) { retried = true; void retryArt(key, "library_capsule", img.src).then((u) => { if (u) img.src = u; else img.onerror?.(new Event("error")); }); return; }
+      ACCENTS.set(key, null);
       resolve(null);
     };
-    img.src = artUrl(appid, "library_capsule");
+    img.src = url;
   });
 }
 
@@ -39,20 +39,22 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
   current = g;
   clearTimeout(metaTimer);
   const id = g?.steamAppId ?? null;
+  const key = id ?? (g?.epicAppName ? `epic:${g.epicAppName}` : null);
 
   if (!same) {
-    applyAccent((id && ACCENTS.get(id)) || NEUTRAL);
-    const hero = id ? artUrl(id, "library_hero") : null;
+    applyAccent((key && ACCENTS.get(key)) || NEUTRAL);
+    const hero = g ? gameArt(g, "library_hero") : null;
+    const portrait = g ? gameArt(g, "library_capsule") : null;
     clearTimeout(bgTimer);
     bgTimer = window.setTimeout(() => { setBg(hero); setFrame(hero); }, 140);
-    if (id) {
-      void accentFor(id).then((a) => {
+    if (key && portrait) {
+      void accentFor(key, portrait, !!id).then((a) => {
         if (current !== g) return;
         applyAccent(a ?? NEUTRAL);
         setFx(id, (a ?? NEUTRAL).css, canvas);
       });
     }
-    setFx(id, ((id && ACCENTS.get(id)) || NEUTRAL).css, canvas);
+    setFx(id, ((key && ACCENTS.get(key)) || NEUTRAL).css, canvas);
   }
 
   if (trailer === "none" || !id) { stopTrailer(); return; }

@@ -1,12 +1,12 @@
 import { useState, type CSSProperties } from "react";
-import { artUrl, retryArt, type ArtKind } from "../art";
+import { gameArt, retryArt, type ArtKind } from "../art";
 import type { Game } from "../types";
 import { DefaultArt } from "./DefaultArt";
 import { Stores } from "./Stores";
 
 export function GameArt({ game, kind, cors }: { game: Game; kind: ArtKind; cors?: boolean }) {
   const appid = game.steamAppId;
-  const [src, setSrc] = useState(appid ? artUrl(appid, kind) : null);
+  const [src, setSrc] = useState(gameArt(game, kind));
   const onError = () => {
     const failed = src;
     setSrc(null);

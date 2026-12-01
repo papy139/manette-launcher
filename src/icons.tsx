@@ -1,5 +1,6 @@
 import type { CSSProperties, JSX } from "react";
 import { LABELS, LOGOS } from "./components/Stores";
+import { knownTime } from "./rails";
 import type { Game } from "./types";
 
 export const ICONS = {
@@ -33,8 +34,8 @@ const PAD_LABEL = ["Plutôt clavier", "Jouable à la manette", "Bien à la manet
 const DURATION: Record<string, [IconName, string]> = { C: ["flag", "< 10 h"], M: ["flag", "10 à 30 h"], L: ["flag", "30 h et +"], I: ["inf", "Sans fin"] };
 const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop en ligne"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
 
-export function playedLabel(seconds: number): string {
-  if (seconds <= 0) return "Jamais lancé";
+export function playedLabel(seconds: number, known = true): string {
+  if (seconds <= 0) return known ? "Jamais lancé" : "Temps inconnu";
   return seconds < 3600 ? "Moins d'1 h jouée" : `${Math.round(seconds / 3600)} h jouées`;
 }
 
@@ -46,7 +47,7 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   const dur = g.duration ? DURATION[g.duration] : undefined;
   if (where !== "page" && dur) icon("", ...dur);
   for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) icon("", ...mode); }
-  if (where !== "page") icon(g.playtime ? "" : "dim", "clock", playedLabel(g.playtime));
+  if (where !== "page") icon(g.playtime ? "" : "dim", "clock", playedLabel(g.playtime, knownTime(g)));
   for (const s of new Set(g.stores.split(","))) {
     if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, LABELS[s] ?? s]);
   }

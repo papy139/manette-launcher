@@ -221,7 +221,12 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
         Ok(added) => println!("Jeux Steam déjà lancés : {} ({added} nouveaux)", played.len()),
         Err(e) => eprintln!("Lecture du temps de jeu Steam impossible : {e}"),
     }
-    let epic: Vec<(String, String)> = scan::epic_catalog(&programdata()).into_iter().map(|e| (e.app, e.title)).collect();
+    let catalog = scan::epic_catalog(&programdata());
+    let meta: Vec<_> = catalog.iter().map(|e| (e.app.clone(), e.tall.clone(), e.wide.clone(), e.desc.clone())).collect();
+    if let Err(e) = db::set_epic_meta(&mut conn, &meta) {
+        eprintln!("Images Epic non enregistrées : {e}");
+    }
+    let epic: Vec<(String, String)> = catalog.into_iter().map(|e| (e.app, e.title)).collect();
     match scan::sync_owned(&mut conn, "Epic", &epic) {
         Ok(added) => println!("Jeux Epic possédés : {} ({added} nouveaux)", epic.len()),
         Err(e) => eprintln!("Lecture de la bibliothèque Epic impossible : {e}"),

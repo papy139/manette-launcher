@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { CDN } from "./media";
+import type { Game } from "./types";
 
 export type ArtKind = "library_capsule" | "header" | "library_hero";
 type Urls = Partial<Record<ArtKind, string>>;
@@ -11,6 +12,9 @@ let queue: { appid: string; done: (u: Urls) => void }[] = [];
 let timer = 0;
 
 export const artUrl = (appid: string, kind: ArtKind): string => resolved.get(appid)?.[kind] ?? CDN(appid) + PLAIN[kind];
+
+export const gameArt = (g: Game, kind: ArtKind): string | null =>
+  g.steamAppId ? artUrl(g.steamAppId, kind) : (kind === "library_capsule" ? g.epicTall : g.epicWide);
 
 export function resolveArt(appid: string): Promise<Urls> {
   let p = known.get(appid);

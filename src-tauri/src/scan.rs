@@ -58,6 +58,9 @@ pub struct EpicEntry {
     pub namespace: String,
     pub catalog: String,
     pub title: String,
+    pub tall: Option<String>,
+    pub wide: Option<String>,
+    pub desc: Option<String>,
 }
 
 fn b64(s: &[u8]) -> Vec<u8> {
@@ -90,7 +93,13 @@ pub fn parse_epic_catalog(raw: &[u8]) -> Vec<EpicEntry> {
             cats.contains(&"games") && !cats.contains(&"addons")
         })
         .filter_map(|it| {
+            let image = |kind: &str, size: &str| {
+                it["keyImages"].as_array()?.iter().find(|k| k["type"] == kind)?["url"].as_str().filter(|u| u.starts_with("https://cdn1.epicgames.com/")).map(|u| format!("{u}?{size}&resize=1&quality=medium"))
+            };
             Some(EpicEntry {
+                tall: image("DieselGameBoxTall", "w=400&h=533"),
+                wide: image("DieselGameBox", "w=1280&h=720"),
+                desc: it["description"].as_str().map(|d| d.trim().to_string()).filter(|d| !d.is_empty()),
                 app: it["releaseInfo"].as_array()?.first()?["appId"].as_str()?.to_string(),
                 namespace: it["namespace"].as_str()?.to_string(),
                 catalog: it["id"].as_str()?.to_string(),
@@ -389,7 +398,7 @@ mod tests {
         };
         assert_eq!(
             parse_epic_catalog(enc.as_bytes()),
-            vec![EpicEntry { app: "Alba1".into(), namespace: "ns".into(), catalog: "c1".into(), title: "Alba".into() }]
+            vec![EpicEntry { app: "Alba1".into(), namespace: "ns".into(), catalog: "c1".into(), title: "Alba".into(), tall: None, wide: None, desc: None }]
         );
         assert!(parse_epic_catalog(b"pas du base64 json").is_empty());
     }

@@ -9,6 +9,7 @@ import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
 import { setFrameShot, setVolumeTarget } from "../media";
 import { moveInRow } from "../nav";
+import { knownTime } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
 import { useStore } from "../store";
@@ -90,8 +91,8 @@ export function Page() {
   const credit = [meta?.dev.split(",")[0]?.trim(), year].filter(Boolean).join(" · ");
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const stats: [string, string, boolean][] = [
-    [game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h", game.playtime ? "Jouées" : "Jamais lancé", true],
-    [game.lastPlayed ? shortDate(game.lastPlayed) : game.playtime ? "Inconnue" : "Jamais", "Dernière partie", false],
+    [game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : knownTime(game) ? "0 h" : "?", game.playtime ? "Jouées" : knownTime(game) ? "Jamais lancé" : "Temps inconnu", true],
+    [game.lastPlayed ? shortDate(game.lastPlayed) : game.playtime || !knownTime(game) ? "Inconnue" : "Jamais", "Dernière partie", false],
     ...(dur ? [[dur[0], dur[1], false] as [string, string, boolean]] : []),
     ...(meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
   ];
@@ -107,7 +108,7 @@ export function Page() {
         {credit && <div id="pCredit">{credit}</div>}
         {game.pitch && <div className="label">Pourquoi y jouer</div>}
         {game.pitch && <p id="pWhy">{game.pitch}</p>}
-        {meta?.desc && <p id="pDesc">{meta.desc}</p>}
+        {(meta?.desc || game.epicDesc) && <p id="pDesc">{meta?.desc || game.epicDesc}</p>}
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
         <div id="pActions">
           {labels.map((label, i) => (

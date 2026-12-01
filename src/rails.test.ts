@@ -4,7 +4,7 @@ import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
   id, name: `Jeu ${id}`, norm: `jeu${id}`, tags: "", finished: false, pad: null, genre: null, modes: null,
-  duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null,
+  duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null, epicTall: null, epicWide: null, epicDesc: null,
   ...over,
 });
 const annotated = Array.from({ length: 40 }, (_, i) =>
@@ -69,17 +69,21 @@ describe("filtres de la bibliothèque", () => {
     expect(libraryList(all, 0).map((g) => g.id)).toEqual([2, 3, 4]);
   });
   test("Tout garde tout, trié par nom sans tenir compte des accents ni de la casse", () => {
-    expect(FILTERS[8]!.label).toBe("Tout");
-    expect(libraryList(all, 8).map((g) => g.name)).toEqual(["alpha", "Bravo", "Delta", "Écho"]);
+    expect(FILTERS[2]!.label).toBe("Tout");
+    expect(libraryList(all, 2).map((g) => g.name)).toEqual(["alpha", "Bravo", "Delta", "Écho"]);
   });
   test("le tri et la plateforme s'appliquent par-dessus la catégorie", () => {
     const mix = [game(1, { name: "A", stores: "Epic", playtime: 10, lastPlayed: 5 }), game(2, { name: "B", playtime: 99, lastPlayed: 1 }), game(3, { name: "C", stores: "Epic,Steam", installed: true })];
-    expect(libraryList(mix, 8, 1).map((g) => g.id)).toEqual([1, 2, 3]);
-    expect(libraryList(mix, 8, 2).map((g) => g.id)).toEqual([2, 1, 3]);
-    expect(libraryList(mix, 8, 3).map((g) => g.id)).toEqual([3, 1, 2]);
-    expect(libraryList(mix, 8, 0, 1).map((g) => g.id)).toEqual([2, 3]);
-    expect(libraryList(mix, 8, 0, 2).map((g) => g.id)).toEqual([1, 3]);
-    expect(libraryList(mix, 8, 0, 3)).toEqual([]);
+    expect(libraryList(mix, 2, 1).map((g) => g.id)).toEqual([1, 2, 3]);
+    expect(libraryList(mix, 2, 2).map((g) => g.id)).toEqual([2, 1, 3]);
+    expect(libraryList(mix, 2, 3).map((g) => g.id)).toEqual([3, 1, 2]);
+    expect(libraryList(mix, 2, 0, 1).map((g) => g.id)).toEqual([2, 3]);
+    expect(libraryList(mix, 2, 0, 2).map((g) => g.id)).toEqual([1, 3]);
+    expect(libraryList(mix, 2, 0, 3)).toEqual([]);
+  });
+  test("« Jamais lancé » ne compte que les jeux dont on connaît le temps (Steam)", () => {
+    const mix = [game(1, { stores: "Microsoft Store", installed: true }), game(2), game(3, { playtime: 5 })];
+    expect(libraryList(mix, 2, 0, 0, 6).map((g) => g.id)).toEqual([2]);
   });
 });
 
