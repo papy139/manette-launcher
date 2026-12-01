@@ -1,4 +1,3 @@
-// Couleur d'accent : toujours assez vive et assez claire pour être lisible sur le fond sombre.
 import { expect, test } from "bun:test";
 import { clampAccent, hslLum } from "./accent";
 

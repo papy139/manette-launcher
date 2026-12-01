@@ -1,4 +1,3 @@
-// Rangées de l'accueil (Reprendre, Pour ce soir) et filtres de la bibliothèque.
 import { describe, expect, test } from "bun:test";
 import { buildRows, daySeed, FILTERS, libraryList } from "./rails";
 import type { Game } from "./types";
@@ -8,7 +7,6 @@ const game = (id: number, over: Partial<Game> = {}): Game => ({
   duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null,
   ...over,
 });
-// 40 jeux annotés variés : de quoi remplir chaque catégorie de « Pour ce soir ».
 const annotated = Array.from({ length: 40 }, (_, i) =>
   game(i + 1, { pad: 3, modes: ["SL", "SO", "S", "SLO"][i % 4]!, duration: (["C", "M", "L", "I"] as const)[i % 4]! }));
 const ids = (games: Game[], seed: number) => buildRows(games, seed).find((r) => r.title === "Pour ce soir")!.items.map((it) => it.game?.id ?? "dé");
@@ -43,14 +41,14 @@ describe("buildRows", () => {
     const row = buildRows(played, 1).find((r) => r.title === "Reprendre")!;
     expect(row.items.slice(0, 3).map((it) => it.game!.id)).toEqual([3, 2, 1]);
     expect(row.items.length).toBe(12);
-    expect(row.items.some((it) => it.game!.id === 4)).toBe(false); // jamais joué
+    expect(row.items.some((it) => it.game!.id === 4)).toBe(false);
   });
 
   test("sans aucun jeu joué ni annoté (nouvel utilisateur) : une rangée Installés", () => {
     const fresh = [game(1, { installed: true, name: "Zeta" }), game(2, { installed: true, name: "Alpha" }), game(3)];
     const rows = buildRows(fresh, 1);
     expect(rows.map((r) => r.title)).toEqual(["Installés"]);
-    expect(rows[0]!.items.map((it) => it.game!.id)).toEqual([2, 1]); // par nom
+    expect(rows[0]!.items.map((it) => it.game!.id)).toEqual([2, 1]);
   });
 
   test("dès qu'il y a des jeux joués, pas de rangée Installés (Reprendre suffit)", () => {

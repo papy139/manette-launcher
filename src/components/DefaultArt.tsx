@@ -1,7 +1,3 @@
-/**
- * Jaquette par défaut d'un jeu sans image : une teinte propre au jeu (tirée de son nom, donc
- * toujours la même), ses initiales en grand et le nom (le logo du magasin est ajouté par la carte).
- */
 import type { CSSProperties } from "react";
 import type { Game } from "../types";
 

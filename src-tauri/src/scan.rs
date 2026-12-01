@@ -1,13 +1,9 @@
-//! Détection automatique des jeux du PC, à chaque démarrage (docs/sources-de-jeux.md) :
-//! jeux installés Steam et Epic, plus tous les jeux Steam déjà lancés avec leur temps de jeu.
-
 use crate::db::normalize;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-/// Un jeu installé trouvé sur le disque.
 #[derive(Debug, PartialEq)]
 pub struct Found {
     pub store: &'static str,
@@ -15,21 +11,17 @@ pub struct Found {
     pub name: String,
 }
 
-/// Jeux Steam installés : bibliothèques Steam (libraryfolders.vdf) et leurs appmanifest_*.acf,
-/// lus par la crate `steamlocate`. Steam absent ou illisible : liste vide.
 pub fn steam_installed() -> Vec<Found> {
     let Ok(steam) = steamlocate::SteamDir::locate() else { return vec![] };
     let Ok(libraries) = steam.libraries() else { return vec![] };
     libraries
         .filter_map(Result::ok)
         .flat_map(|lib| lib.apps().filter_map(Result::ok).collect::<Vec<_>>())
-        // 228980 = « Steamworks Common Redistributables », un outil et pas un jeu.
         .filter(|app| app.app_id != 228980)
         .filter_map(|app| Some(Found { store: "Steam", id: app.app_id.to_string(), name: app.name? }))
         .collect()
 }
 
-/// Un manifest Epic (`*.item`, JSON). Champs utiles seulement.
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct EpicItem {
@@ -41,8 +33,6 @@ struct EpicItem {
     main_game_app_name: String,
 }
 
-/// Lit un manifest Epic. On ignore les installations incomplètes et les DLC
-/// (un DLC pointe vers un autre jeu principal).
 pub fn parse_epic_item(json: &str) -> Option<Found> {
     let it: EpicItem = serde_json::from_str(json).ok()?;
     let is_dlc = !it.main_game_app_name.is_empty() && it.main_game_app_name != it.app_name;
@@ -52,7 +42,6 @@ pub fn parse_epic_item(json: &str) -> Option<Found> {
     Some(Found { store: "Epic", id: it.app_name, name: it.display_name })
 }
 
-/// Jeux Epic installés : `C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item`.
 pub fn epic_installed(manifests: &Path) -> Vec<Found> {
     let Ok(entries) = std::fs::read_dir(manifests) else { return vec![] };
     entries
@@ -63,9 +52,6 @@ pub fn epic_installed(manifests: &Path) -> Vec<Found> {
         .collect()
 }
 
-/// Ajoute un jeu inconnu et sa source. Même règle de fusion que l'import : même nom normalisé
-/// non vide et magasin différent → c'est le même jeu (ex. Brotato sur Steam et sur Epic).
-/// Renvoie vrai si une nouvelle ligne `games` a été créée.
 fn add_game(tx: &Transaction, store: &str, id: &str, name: &str, installed: bool, playtime: i64, last: i64) -> rusqlite::Result<bool> {
     let norm = normalize(name);
     let same: Option<i64> = if norm.is_empty() {
@@ -94,8 +80,6 @@ fn add_game(tx: &Transaction, store: &str, id: &str, name: &str, installed: bool
     Ok(same.is_none())
 }
 
-/// Met la base à jour avec les jeux installés trouvés. Renvoie le nombre de jeux ajoutés.
-/// Tous les jeux Steam/Epic sont d'abord marqués « non installés », puis ceux trouvés « installés ».
 pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Result<usize> {
     let tx = conn.transaction()?;
     tx.execute("UPDATE game_sources SET installed = 0 WHERE store IN ('Steam', 'Epic')", [])?;
@@ -110,17 +94,13 @@ pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Resul
     Ok(added)
 }
 
-/// Un jeu Steam déjà lancé, lu dans `localconfig.vdf`.
 #[derive(Debug, PartialEq)]
 pub struct Played {
     pub appid: u32,
     pub minutes: i64,
-    /// Dernière partie, en secondes depuis 1970 (0 si inconnue).
     pub last: i64,
 }
 
-/// Lit le bloc `…/Software/Valve/Steam/apps` d'un `localconfig.vdf` (VDF texte) :
-/// `"<appid>" { "LastPlayed" "<secondes>" "Playtime" "<minutes>" … }`.
 pub fn parse_localconfig(vdf: &str) -> Vec<Played> {
     let mut out: BTreeMap<u32, Played> = BTreeMap::new();
     let mut path: Vec<String> = vec![];
@@ -146,7 +126,6 @@ pub fn parse_localconfig(vdf: &str) -> Vec<Played> {
                     key = Some(s);
                     continue;
                 };
-                // une valeur : on ne garde que …/Steam/apps/<appid>/{Playtime,LastPlayed}
                 let n = path.len();
                 let in_apps = n >= 3 && path[n - 2].eq_ignore_ascii_case("apps") && path[n - 3].eq_ignore_ascii_case("Steam");
                 let appid = path.last().and_then(|a| a.parse::<u32>().ok()).filter(|_| in_apps);
@@ -164,7 +143,6 @@ pub fn parse_localconfig(vdf: &str) -> Vec<Played> {
     out.into_values().filter(|p| p.minutes > 0 || p.last > 0).collect()
 }
 
-/// Curseur de lecture binaire (little-endian) qui renvoie None au lieu de déborder.
 struct Cur<'a> {
     b: &'a [u8],
     p: usize,
@@ -189,14 +167,11 @@ impl<'a> Cur<'a> {
     }
 }
 
-/// Nom et type (« game », « dlc », « tool »…) des appids demandés, lus dans `appcache/appinfo.vdf`
-/// (cache binaire du client Steam, formats v28 et v29). Fichier illisible : table vide.
 pub fn appinfo_names(data: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, (String, String)> {
     let mut out = HashMap::new();
     let mut c = Cur { b: data, p: 0 };
     let magic = c.u32();
-    c.u32(); // univers
-    // v29 : les clés sont des numéros dans une table de chaînes placée en fin de fichier.
+    c.u32();
     let strings: Option<Vec<String>> = match magic {
         Some(0x0756_4429) => {
             let Some(off) = c.take(8).and_then(|b| Some(u64::from_le_bytes(b.try_into().ok()?) as usize)) else { return out };
@@ -210,7 +185,6 @@ pub fn appinfo_names(data: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, (String
     while let Some(appid) = c.u32().filter(|&a| a != 0) {
         let Some(end) = c.u32().map(|size| c.p + size as usize) else { break };
         if wanted.contains(&appid) {
-            // en-tête de l'entrée (60 octets) : état, date, jeton, sha1, n° de changement, sha1 binaire
             let mut kv = Cur { b: data.get(..end).unwrap_or(&[]), p: c.p + 60 };
             if let Some(found) = common_name_type(&mut kv, strings.as_deref()) {
                 out.insert(appid, found);
@@ -221,7 +195,6 @@ pub fn appinfo_names(data: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, (String
     out
 }
 
-/// Parcourt le KeyValues binaire d'une entrée et renvoie `appinfo/common/{name,type}`.
 fn common_name_type(c: &mut Cur, strings: Option<&[String]>) -> Option<(String, String)> {
     let mut path: Vec<String> = vec![];
     let (mut name, mut kind) = (None, None);
@@ -266,7 +239,6 @@ fn common_name_type(c: &mut Cur, strings: Option<&[String]>) -> Option<(String, 
     Some((name?, kind.unwrap_or_default()))
 }
 
-/// Jeux Steam déjà lancés (tous les comptes du PC), avec leur nom et leur type.
 pub fn steam_played() -> (Vec<Played>, HashMap<u32, (String, String)>) {
     let Ok(steam) = steamlocate::SteamDir::locate() else { return Default::default() };
     let mut played: Vec<Played> = std::fs::read_dir(steam.path().join("userdata"))
@@ -276,7 +248,6 @@ pub fn steam_played() -> (Vec<Played>, HashMap<u32, (String, String)>) {
         .filter_map(|d| std::fs::read_to_string(d.path().join(r"config\localconfig.vdf")).ok())
         .flat_map(|s| parse_localconfig(&s))
         .collect();
-    // plusieurs comptes : on garde le plus grand temps et la date la plus récente
     played.sort_by_key(|p| p.appid);
     played.dedup_by(|b, a| {
         let same = a.appid == b.appid;
@@ -293,8 +264,6 @@ pub fn steam_played() -> (Vec<Played>, HashMap<u32, (String, String)>) {
     (played, names)
 }
 
-/// Reporte le temps de jeu et la dernière partie Steam dans la base (sans jamais baisser une
-/// valeur connue) et ajoute les jeux lancés mais absents. Renvoie le nombre de jeux ajoutés.
 pub fn sync_played(conn: &mut Connection, played: &[Played], names: &HashMap<u32, (String, String)>) -> rusqlite::Result<usize> {
     let tx = conn.transaction()?;
     let mut added = 0;
@@ -308,7 +277,6 @@ pub fn sync_played(conn: &mut Connection, played: &[Played], names: &HashMap<u32
         if known > 0 {
             continue;
         }
-        // inconnu : ajouté seulement si appinfo dit que c'est un jeu (pas un outil, une démo, un DLC)
         let Some((name, _)) = names.get(&p.appid).filter(|(_, t)| t.eq_ignore_ascii_case("game")) else { continue };
         if add_game(&tx, "Steam", &id, name, false, p.minutes * 60, p.last)? {
             added += 1;
@@ -356,9 +324,9 @@ mod tests {
         c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Portal 2', 'portal2'), (2, 'Team Fortress 2', 'teamfortress2')", []).unwrap();
         c.execute("INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES (1, 'Steam', '620', 0, 0, 0), (2, 'Steam', '440', 1, 0, 0)", []).unwrap();
         let new = sync_installed(&mut c, &[found("Steam", "620", "Portal 2"), found("Steam", "400", "Portal")]).unwrap();
-        assert_eq!(new, 1); // Portal ajouté
-        assert_eq!(installed(&c, "Steam", "620"), Some(true)); // Portal 2 installé
-        assert_eq!(installed(&c, "Steam", "440"), Some(false)); // TF2 n'est plus installé
+        assert_eq!(new, 1);
+        assert_eq!(installed(&c, "Steam", "620"), Some(true));
+        assert_eq!(installed(&c, "Steam", "440"), Some(false));
         assert_eq!(installed(&c, "Steam", "400"), Some(true));
     }
 
@@ -386,21 +354,20 @@ mod tests {
         );
     }
 
-    /// Petit appinfo.vdf v29 : deux entrées (un jeu, un outil), table de chaînes à la fin.
     fn appinfo_v29() -> Vec<u8> {
         let strings = ["appinfo", "common", "name", "type"];
         let entry = |appid: u32, name: &str, kind: &str| {
             let mut kv = vec![0u8];
-            kv.extend(0u32.to_le_bytes()); // appinfo {
+            kv.extend(0u32.to_le_bytes());
             kv.push(0);
-            kv.extend(1u32.to_le_bytes()); // common {
+            kv.extend(1u32.to_le_bytes());
             for (k, v) in [(2u32, name), (3, kind)] {
                 kv.push(1);
                 kv.extend(k.to_le_bytes());
                 kv.extend(v.as_bytes());
                 kv.push(0);
             }
-            kv.extend([8, 8]); // } }
+            kv.extend([8, 8]);
             let mut e = appid.to_le_bytes().to_vec();
             e.extend(((60 + kv.len()) as u32).to_le_bytes());
             e.extend([0u8; 60]);
@@ -408,7 +375,7 @@ mod tests {
             e
         };
         let mut body = [entry(440, "Team Fortress 2", "Game"), entry(228980, "Redist", "Tool")].concat();
-        body.extend(0u32.to_le_bytes()); // fin des entrées
+        body.extend(0u32.to_le_bytes());
         let mut f = 0x0756_4429u32.to_le_bytes().to_vec();
         f.extend(1u32.to_le_bytes());
         f.extend(((16 + body.len()) as u64).to_le_bytes());
@@ -443,12 +410,11 @@ mod tests {
         let names = HashMap::from([(440, ("Team Fortress 2".into(), "game".into())), (228980, ("Redist".into(), "Tool".into()))]);
         assert_eq!(sync_played(&mut c, &played, &names).unwrap(), 1);
         let get = |id: &str| c.query_row("SELECT playtime, last_played FROM game_sources WHERE store_id=?1", [id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?))).ok();
-        assert_eq!(get("620"), Some((99999, Some(1700000000)))); // temps jamais baissé
+        assert_eq!(get("620"), Some((99999, Some(1700000000))));
         assert_eq!(get("440"), Some((3600, Some(1800000000))));
-        assert_eq!(get("228980"), None); // un outil n'est pas ajouté
+        assert_eq!(get("228980"), None);
     }
 
-    /// Lecture des vrais fichiers Steam du PC (ignoré si Steam est absent, comme en CI).
     #[test]
     fn real_steam_files() {
         let (played, names) = steam_played();
@@ -459,7 +425,6 @@ mod tests {
         let games = names.values().filter(|(_, t)| t.eq_ignore_ascii_case("game")).count();
         eprintln!("{} jeux lancés, {} noms trouvés dont {games} jeux", played.len(), names.len());
         assert!(names.len() * 2 > played.len(), "la plupart des noms doivent être trouvés");
-        // nouvel utilisateur (base vide) : ses jeux lancés arrivent avec temps et date
         let mut c = mem();
         sync_installed(&mut c, &steam_installed()).unwrap();
         sync_played(&mut c, &played, &names).unwrap();

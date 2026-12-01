@@ -1,4 +1,3 @@
-# Logs
 logs
 *.log
 npm-debug.log*
@@ -12,7 +11,6 @@ dist
 dist-ssr
 *.local
 
-# Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
@@ -23,17 +21,13 @@ dist-ssr
 *.sln
 *.sw?
 
-# Données locales : la base et les clés API vivent dans %APPDATA%, jamais dans le dépôt.
-# Ces lignes sont un filet de sécurité au cas où une copie atterrit ici.
 *.db
 *.db-journal
 .env*
 config.json
 
-# Données personnelles : jamais dans le dépôt (public).
 seed/
 maquettes/
 PROMPT-launcher-manette.md
 
-# Plans de travail internes
 docs/plans/

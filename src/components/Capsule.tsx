@@ -1,8 +1,3 @@
-/**
- * Vignette paysage de l'accueil (image « header » de Steam), avec l'étiquette qui dit pourquoi
- * elle est là et le logo de sa provenance. Version « dé » à la fin de « Pour ce soir ».
- * Sans image : jaquette par défaut. Image classique introuvable : vraie adresse (art.ts).
- */
 import { useEffect, useState, type CSSProperties } from "react";
 import { ICONS } from "../icons";
 import { artUrl, retryArt } from "../art";
@@ -13,7 +8,7 @@ import type { Game } from "../types";
 
 interface Props {
   item: Item;
-  game: Game | null; // pour le dé : le jeu tiré (null avant le premier tirage)
+  game: Game | null;
   index: number;
   focused: boolean;
   rolling: boolean;

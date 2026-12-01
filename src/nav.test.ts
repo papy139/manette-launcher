@@ -1,4 +1,3 @@
-// Navigation à la croix : où va la sélection, et quand on bute contre un bord (null).
 import { describe, expect, test } from "bun:test";
 import { moveInGrid, moveInRow, visibleRange } from "./nav";
 
@@ -38,7 +37,7 @@ describe("visibleRange (grille virtualisée)", () => {
     expect(visibleRange(0, 7, 5, 3)).toEqual({ from: 0, to: 5, firstRow: 0 });
   });
   test("la rangée sélectionnée reste en 2e position", () => {
-    expect(visibleRange(15, 7, 100, 3).firstRow).toBe(1); // rangée 2 sélectionnée → la rangée 1 en haut
+    expect(visibleRange(15, 7, 100, 3).firstRow).toBe(1);
   });
   test("place pour une seule rangée entière : la sélection passe en haut (jamais coupée)", () => {
     expect(visibleRange(15, 7, 100, 2, 1).firstRow).toBe(2);

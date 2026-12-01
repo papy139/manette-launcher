@@ -1,4 +1,3 @@
-/** Message court en haut à droite, qui disparaît après 1,6 s (le texte est toujours affiché comme du texte). */
 import { useEffect, useState } from "react";
 import { ICONS, type IconName } from "../icons";
 import { useStore } from "../store";

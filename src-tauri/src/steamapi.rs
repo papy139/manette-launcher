@@ -1,7 +1,3 @@
-//! Option : la liste complète des jeux Steam possédés (même jamais lancés), via l'API Web Steam
-//! et une clé personnelle que l'utilisateur colle une fois dans le menu.
-//! La clé reste côté Rust (table `settings` de la base locale) : le front ne la relit jamais.
-
 use crate::scan::Played;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
@@ -10,7 +6,6 @@ use std::time::Duration;
 
 const KEY: &str = "steam_api_key";
 
-/// Une clé API Steam : 32 caractères hexadécimaux.
 pub fn valid_key(k: &str) -> bool {
     k.len() == 32 && k.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -25,8 +20,6 @@ pub fn clear_key(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM settings WHERE k = ?1", [KEY]).map(|_| ())
 }
 
-/// SteamID64 du compte connecté, lu dans `config/loginusers.vdf` : celui marqué `MostRecent`,
-/// sinon le premier.
 pub fn steam_id_from(loginusers: &str) -> Option<String> {
     let toks: Vec<&str> = loginusers.split('"').skip(1).step_by(2).collect();
     let is_id = |t: &&str| t.len() == 17 && t.starts_with("7656") && t.bytes().all(|b| b.is_ascii_digit());
@@ -41,7 +34,6 @@ pub fn steam_id_from(loginusers: &str) -> Option<String> {
     toks.iter().find(|t| is_id(t)).map(|t| t.to_string())
 }
 
-/// Pseudo Steam (`PersonaName`) du même compte que `steam_id_from`.
 pub fn persona_from(loginusers: &str) -> Option<String> {
     let id = steam_id_from(loginusers)?;
     let toks: Vec<&str> = loginusers.split('"').skip(1).step_by(2).collect();
@@ -79,7 +71,6 @@ struct OwnedGame {
     rtime_last_played: i64,
 }
 
-/// Transforme la réponse de `GetOwnedGames` en (jeux, noms) pour `scan::sync_played`.
 pub fn parse_owned(json: &str) -> Option<(Vec<Played>, HashMap<u32, (String, String)>)> {
     let r: Resp = serde_json::from_str(json).ok()?;
     let names = r.response.games.iter().filter(|g| !g.name.is_empty()).map(|g| (g.appid, (g.name.clone(), "game".to_string()))).collect();
@@ -87,7 +78,6 @@ pub fn parse_owned(json: &str) -> Option<(Vec<Played>, HashMap<u32, (String, Str
     Some((played, names))
 }
 
-/// Demande la liste des jeux possédés à Steam. Erreurs en français, prêtes à afficher.
 pub fn fetch_owned(key: &str, steamid: &str) -> Result<(Vec<Played>, HashMap<u32, (String, String)>), String> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build().into();
     let url = format!(
@@ -112,7 +102,7 @@ mod tests {
     #[test]
     fn key_format() {
         assert!(valid_key("0123456789ABCDEF0123456789abcdef"));
-        assert!(!valid_key("0123456789ABCDEF0123456789abcde")); // 31
+        assert!(!valid_key("0123456789ABCDEF0123456789abcde"));
         assert!(!valid_key("0123456789ABCDEF0123456789abcdeg"));
         assert!(!valid_key("0123456789ABCDEF0123456789abc&x="));
     }
@@ -142,6 +132,6 @@ mod tests {
         assert_eq!(played.len(), 2);
         assert_eq!(played[0], Played { appid: 440, minutes: 60, last: 1800000000 });
         assert_eq!(names[&620].0, "Portal 2");
-        assert_eq!(parse_owned(r#"{"response":{}}"#).unwrap().0.len(), 0); // profil privé
+        assert_eq!(parse_owned(r#"{"response":{}}"#).unwrap().0.len(), 0);
     }
 }

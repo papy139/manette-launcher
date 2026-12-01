@@ -1,7 +1,3 @@
-/**
- * Icônes au trait (24×24, trait 1,8, voir theme.css) et la ligne d'infos d'un jeu.
- * Une icône est toujours accompagnée d'un mot (docs/DA.md, « Formes et icônes »).
- */
 import type { CSSProperties, JSX } from "react";
 import type { Game } from "./types";
 
@@ -34,17 +30,11 @@ const PAD_LABEL = ["Plutôt clavier", "Jouable à la manette", "Bien à la manet
 const DURATION: Record<string, [IconName, string]> = { C: ["flag", "< 10 h"], M: ["flag", "10 à 30 h"], L: ["flag", "30 h et +"], I: ["inf", "Sans fin"] };
 const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop en ligne"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
 
-/** Temps de jeu lisible : « 28 h jouées », « Moins d'1 h jouée », « Jamais lancé ». */
 export function playedLabel(seconds: number): string {
   if (seconds <= 0) return "Jamais lancé";
   return seconds < 3600 ? "Moins d'1 h jouée" : `${Math.round(seconds / 3600)} h jouées`;
 }
 
-/**
- * Infos d'un jeu : une icône + un mot, sans cadre. On n'affiche que ce qu'on sait
- * (un jeu non annoté n'a ni niveau manette, ni genre, ni durée). La fiche laisse le temps
- * de jeu et la durée au panneau de chiffres.
- */
 export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
   const f: [string, IconName, string][] = [];
   if (g.pad !== null) f.push([g.pad >= 3 ? "hl" : g.pad <= 1 ? "dim" : "", "pad", PAD_LABEL[g.pad] ?? ""]);

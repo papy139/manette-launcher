@@ -1,5 +1,3 @@
-//! Infos Steam (description, captures, bande-annonce) : API publique `appdetails`,
-//! avec un cache SQLite de 7 jours et une requête toutes les 1,5 s au plus.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -9,7 +7,6 @@ use std::time::{Duration, Instant};
 
 const CACHE_SECS: i64 = 7 * 86400;
 
-/// Ce que le front reçoit pour la fiche d'un jeu.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SteamMeta {
@@ -19,10 +16,9 @@ pub struct SteamMeta {
     pub metacritic: Option<u32>,
     pub shots: Vec<String>,
     pub trailer: Option<String>,
-    pub controller: Option<String>, // "full" | "partial"
+    pub controller: Option<String>,
 }
 
-/// Retire les balises HTML et décode les entités (&amp;, &#39;...), en un seul passage.
 fn clean_html(s: &str) -> String {
     let mut out = String::new();
     let mut in_tag = false;
@@ -33,7 +29,6 @@ fn clean_html(s: &str) -> String {
         } else if c == '<' {
             in_tag = true;
         } else if c == '&' {
-            // entité : on cherche le « ; » dans les 10 caractères qui suivent
             let end = rest.char_indices().take(10).find(|(_, ch)| *ch == ';').map(|(i, _)| i);
             let decoded = end.and_then(|e| match &rest[1..e] {
                 "amp" => Some('&'),
@@ -58,8 +53,6 @@ fn clean_html(s: &str) -> String {
     out.trim().to_string()
 }
 
-/// Extrait ce qui nous intéresse de la réponse `appdetails`. `None` si Steam
-/// répond `success: false` ou si le JSON est invalide.
 pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let entry = v.get(appid)?;
@@ -71,7 +64,6 @@ pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
     let shots = d["screenshots"].as_array().map_or(vec![], |a| {
         a.iter().filter_map(|s| s["path_full"].as_str()).take(6).map(String::from).collect()
     });
-    // Bande-annonce : le premier film dont le nom contient « railer », sinon le premier.
     let movies = d["movies"].as_array().map(|m| m.as_slice()).unwrap_or(&[]);
     let hls = |m: &serde_json::Value| m["hls_h264"].as_str().map(String::from);
     let trailer = movies
@@ -79,7 +71,6 @@ pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
         .find(|m| m["name"].as_str().is_some_and(|n| n.contains("railer")))
         .and_then(hls)
         .or_else(|| movies.first().and_then(hls));
-    // Catégories Steam : 28 = manette complète, 18 = manette partielle.
     let has = |id: i64| d["categories"].as_array().is_some_and(|c| c.iter().any(|x| x["id"].as_i64() == Some(id)));
     let controller = if has(28) {
         Some("full".to_string())
@@ -101,7 +92,6 @@ pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
     })
 }
 
-/// Entrée de cache valide (moins de 7 jours), sinon `None`.
 pub fn cache_get(conn: &Connection, appid: &str, now: i64) -> Option<SteamMeta> {
     let (json, at): (String, i64) = conn
         .query_row("SELECT json, fetched_at FROM steam_meta WHERE appid = ?1", [appid], |r| {
@@ -117,17 +107,14 @@ pub fn cache_get(conn: &Connection, appid: &str, now: i64) -> Option<SteamMeta> 
 
 pub fn cache_put(conn: &Connection, appid: &str, meta: &SteamMeta, now: i64) {
     let Ok(json) = serde_json::to_string(meta) else { return };
-    // Le cache n'est qu'un confort : une erreur d'écriture est ignorée.
     let _ = conn.execute(
         "INSERT OR REPLACE INTO steam_meta (appid, json, fetched_at) VALUES (?1, ?2, ?3)",
         params![appid, json, now],
     );
 }
 
-/// Instant de la dernière requête, pour espacer les appels de 1,5 s.
 static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// GET sur le magasin Steam, au plus une requête toutes les 1,5 s (toutes fonctions confondues).
 fn get(url: &str) -> Option<String> {
     {
         let mut last = LAST_REQUEST.lock().ok()?;
@@ -145,15 +132,11 @@ fn get(url: &str) -> Option<String> {
     agent.get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
-/// Appel réseau bloquant. Toute erreur (hors ligne, 429, JSON) donne `None`.
 pub fn fetch(appid: &str) -> Option<SteamMeta> {
     let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=french"))?;
     parse_appdetails(appid, &body)
 }
 
-/// Images d'un jeu dont l'adresse n'est pas la classique (jeux récents : dossier au nom de hachage,
-/// vieux jeux : `portrait.png`…). Renvoie, par appid, les URL complètes de `library_capsule`,
-/// `header` et `library_hero` (celles que Steam connaît).
 pub fn parse_assets(json: &str) -> HashMap<String, HashMap<String, String>> {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     let mut out = HashMap::new();
@@ -171,7 +154,6 @@ pub fn parse_assets(json: &str) -> HashMap<String, HashMap<String, String>> {
     out
 }
 
-/// Demande les adresses des images de plusieurs jeux à la fois (API publique, sans clé).
 pub fn fetch_assets(appids: &[String]) -> HashMap<String, HashMap<String, String>> {
     let ids: Vec<String> = appids.iter().map(|a| format!(r#"{{"appid":{a}}}"#)).collect();
     let input = format!(
@@ -194,20 +176,15 @@ struct SearchItem {
     name: String,
 }
 
-/// Dans une réponse de `storesearch`, l'appid dont le nom normalisé est exactement `name`.
-/// `None` : JSON illisible ; `Some(None)` : aucun jeu de ce nom.
 pub fn parse_search(json: &str, name: &str) -> Option<Option<String>> {
     let s: Search = serde_json::from_str(json).ok()?;
     let want = crate::db::normalize(name);
     Some(s.items.into_iter().find(|i| !want.is_empty() && crate::db::normalize(&i.name) == want).map(|i| i.id.to_string()))
 }
 
-/// Cherche sur le magasin Steam le jeu du même nom (pour la jaquette d'un jeu Epic, etc.).
-/// `None` = échec réseau (à retenter plus tard), `Some(None)` = absent de Steam.
 pub fn search_appid(name: &str) -> Option<Option<String>> {
     let term: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
     let mut url = String::from("https://store.steampowered.com/api/storesearch/?l=french&cc=FR&term=");
-    // encodage minimal : on n'a gardé que lettres, chiffres et espaces
     for c in term.trim().chars() {
         if c == ' ' { url.push_str("%20") } else if c.is_ascii() { url.push(c) } else { url.push_str(&c.to_string().bytes().map(|b| format!("%{b:02X}")).collect::<String>()) }
     }
@@ -219,7 +196,6 @@ mod tests {
     use super::*;
     use rusqlite::Connection;
 
-    /// Réponse `appdetails` réduite aux champs utilisés.
     fn sample(categories: &str) -> String {
         format!(
             r#"{{"620":{{"success":true,"data":{{
@@ -288,7 +264,7 @@ mod tests {
         let json = r#"{"total":2,"items":[{"type":"app","name":"Alba: A Wildlife Adventure Soundtrack","id":1},
             {"type":"app","name":"Alba: A Wildlife Adventure","id":1337010}]}"#;
         assert_eq!(parse_search(json, "Alba - A Wildlife Adventure"), Some(Some("1337010".into())));
-        assert_eq!(parse_search(json, "Alba"), Some(None)); // un nom proche ne suffit pas
+        assert_eq!(parse_search(json, "Alba"), Some(None));
         assert_eq!(parse_search(r#"{"total":0,"items":[]}"#, "Fortnite"), Some(None));
         assert_eq!(parse_search("pas du json", "Fortnite"), None);
     }

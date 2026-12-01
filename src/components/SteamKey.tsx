@@ -1,8 +1,3 @@
-/**
- * Panneau « Tous mes jeux Steam » du menu rapide : explique à quoi sert la clé API Steam et la
- * fait coller une fois. La clé part tout de suite côté Rust (qui l'essaie puis la garde) ;
- * l'écran ne la relit jamais.
- */
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { currentDevice, onAction } from "../input";
@@ -47,8 +42,7 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
     else { SFX.back(); invoke("steam_key_clear").then(() => { onKeyChange(false); setMsg({ text: "Clé retirée (les jeux ajoutés restent)", err: false }); }); }
   };
 
-  // Le champ n'a le focus que quand il est sélectionné.
-  useEffect(() => { if (items[sel] !== "field") field.current?.blur(); }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (items[sel] !== "field") field.current?.blur(); }, [sel]);
 
   useEffect(() => onAction((a) => {
     const s = useStore.getState();
@@ -60,11 +54,10 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
       SFX.move();
       setSel(n);
     } else if (a === "a") {
-      // Entrée dans le champ = valider
       if (items[sel] === "field" && document.activeElement === field.current) submit(value);
       else act(items[sel]!);
-    } // B (retour à la liste) est géré par l'App.
-  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    }
+  }), []);
 
   const cls = (it: Item) => `qi${items[sel] === it ? " sel" : ""}`;
   const hover = (it: Item) => () => { const i = items.indexOf(it); if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } };

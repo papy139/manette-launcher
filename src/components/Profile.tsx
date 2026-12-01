@@ -1,7 +1,3 @@
-/**
- * Panneau « Profil » des paramètres : le pseudo (champ texte) et l'avatar : une photo importée,
- * l'initiale, ou la jaquette d'un des jeux les plus joués. Tout est enregistré tout de suite (réglages locaux).
- */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { currentDevice, onAction } from "../input";
 import { artUrl } from "../art";
@@ -14,7 +10,6 @@ import { Glyph } from "./Glyph";
 const COLS = 5;
 const MAX_NAME = 20;
 
-/** Avatar : photo importée ("photo"), image d'un jeu (appid) ou, sans avatar, l'initiale du pseudo. */
 export function Avatar({ appid, name, className }: { appid: string | null; name: string; className?: string }) {
   const photo = useStore((s) => s.settings.photo);
   const src = appid === "photo" ? photo : appid ? artUrl(appid, "library_capsule") : null;
@@ -23,7 +18,6 @@ export function Avatar({ appid, name, className }: { appid: string | null; name:
     : <i className={`av ${className ?? ""}`}>{[...name.trim()][0]?.toUpperCase() ?? "?"}</i>;
 }
 
-/** Photo choisie → carré centré de 256 px en JPEG (data URL, quelques dizaines de Ko). */
 async function squarePhoto(file: File): Promise<string> {
   const img = await createImageBitmap(file);
   const side = Math.min(img.width, img.height), size = 256;
@@ -36,7 +30,6 @@ async function squarePhoto(file: File): Promise<string> {
 export function Profile() {
   const games = useStore((s) => s.games);
   const { name, avatar, photo } = useStore((s) => s.settings);
-  // « importer », la photo importée s'il y en a une, l'initiale (null), puis les jeux les plus joués
   const choices = useMemo(() => {
     const head: (string | null)[] = ["import", ...(photo ? ["photo"] : []), null];
     const top = games.filter((g) => g.steamAppId && g.playtime > 0).sort((a, b) => b.playtime - a.playtime);
@@ -50,7 +43,7 @@ export function Profile() {
       () => { SFX.edge(); useStore.getState().showToast("Cette image est illisible"); },
     );
   };
-  const [sel, setSel] = useState(-1); // -1 = le champ du pseudo, sinon une case de la grille
+  const [sel, setSel] = useState(-1);
   const field = useRef<HTMLInputElement>(null);
   const latest = useRef({ sel, choices });
   latest.current = { sel, choices };
@@ -60,7 +53,7 @@ export function Profile() {
   const pick = (i: number) => {
     setSel(i);
     const c = choices[i] ?? null;
-    if (c === "import") { SFX.ok(); file.current?.click(); return; } // sélecteur de fichiers de Windows
+    if (c === "import") { SFX.ok(); file.current?.click(); return; }
     SFX.toggle();
     useStore.getState().setProfile({ avatar: c });
   };
@@ -84,7 +77,7 @@ export function Profile() {
     if (n === null) return SFX.edge();
     SFX.move();
     setSel(n);
-  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  }), []);
 
   const hover = (i: number) => () => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } };
   return (

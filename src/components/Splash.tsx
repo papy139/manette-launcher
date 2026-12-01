@@ -1,8 +1,3 @@
-/**
- * Écran de chargement au lancement, au choix dans les paramètres (Néon, Blocs, Jaquettes, Aucun).
- * Animé en CSS, il dure ~2 s puis s'efface et lance l'entrée de l'accueil (classe `intro`).
- * Changer le choix dans les paramètres le rejoue en aperçu (`splashReplay`).
- */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { artUrl } from "../art";
 import { useStore, type SplashKind } from "../store";
@@ -21,14 +16,13 @@ export function Splash() {
   const replay = useStore((s) => s.splashReplay);
   const [phase, setPhase] = useState<"on" | "out" | "off">(kind === "aucun" ? "off" : "on");
 
-  // (re)démarrage : au lancement, puis à chaque aperçu demandé depuis les paramètres
-  useEffect(() => { if (replay) setPhase(kind === "aucun" ? "off" : "on"); }, [replay]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (replay) setPhase(kind === "aucun" ? "off" : "on"); }, [replay]);
   useEffect(() => {
     if (phase === "on") { const t = setTimeout(() => setPhase("out"), DURATION[kind]); return () => clearTimeout(t); }
     if (phase === "out") {
       const t = setTimeout(() => {
         setPhase("off");
-        document.body.classList.add("intro"); // l'accueil entre en glissant
+        document.body.classList.add("intro");
         setTimeout(() => document.body.classList.remove("intro"), 1000);
       }, 450);
       return () => clearTimeout(t);
@@ -45,7 +39,6 @@ export function Splash() {
   );
 }
 
-/** Les lettres s'allument une à une en grésillant, puis un trait de lumière passe dessous. */
 function Neon() {
   return (
     <div className="spNeon">
@@ -56,7 +49,6 @@ function Neon() {
   );
 }
 
-/** « Bonjour, pseudo » et une barre de blocs qui se remplit, comme un démarrage de console. */
 function Blocs() {
   const name = useStore((s) => s.settings.name) || "Joueur";
   const count = useStore((s) => s.games.length);
@@ -69,7 +61,6 @@ function Blocs() {
   );
 }
 
-/** Mur incliné des jeux les plus joués qui défile, avatar et pseudo au centre. */
 function Wall() {
   const games = useStore((s) => s.games);
   const { name, avatar } = useStore((s) => s.settings);

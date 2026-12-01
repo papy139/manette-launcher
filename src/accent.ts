@@ -1,8 +1,3 @@
-/**
- * Couleur d'accent tirée de la jaquette du jeu (docs/DA.md, « Couleurs »).
- * La partie calcul est pure et testée (accent.test.ts) ; l'extraction lit les pixels d'une image.
- */
-
 export interface Accent { css: string; on: "#0a0a0a" | "#ffffff" }
 export const NEUTRAL: Accent = { css: "#e8e2d6", on: "#0a0a0a" };
 
@@ -17,17 +12,12 @@ function rgbOf(h: number, s: number, l: number): [number, number, number] {
   const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
   return [f(0), f(8), f(4)];
 }
-/** Luminance relative (WCAG) d'une couleur HSL, entre 0 et 1. */
 export function hslLum(h: number, s: number, l: number): number {
   const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const [r, g, b] = rgbOf(h, s, l);
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/**
- * Rend une teinte utilisable : saturation ≥ 72 %, luminosité 50-62 %, puis éclaircie jusqu'à une
- * luminance ≥ 0,2 (contraste ≥ 4,5:1 sur le fond). Texte posé dessus : noir ou blanc, le plus lisible.
- */
 export function clampAccent(h: number, s: number, l: number): Accent {
   s = Math.max(s, 0.72);
   l = Math.min(Math.max(l, 0.5), 0.62);
@@ -39,7 +29,6 @@ export function clampAccent(h: number, s: number, l: number): Accent {
   };
 }
 
-/** Teinte la plus « vivante » de la jaquette (18 tranches de teinte, pondérées par la saturation). */
 export function extractAccent(img: HTMLImageElement): Accent | null {
   const c = document.createElement("canvas");
   c.width = 30; c.height = 45;
@@ -59,7 +48,6 @@ export function extractAccent(img: HTMLImageElement): Accent | null {
   return clampAccent(...hslOf(best.r / best.w, best.g / best.w, best.b / best.w));
 }
 
-/** Logo illisible sur fond sombre ? Seulement s'il n'a presque aucun pixel clair (il passera en blanc). */
 export function isDark(img: HTMLImageElement): boolean {
   const c = document.createElement("canvas");
   c.width = 48; c.height = 24;
@@ -81,5 +69,4 @@ export function applyAccent(a: Accent): void {
   document.documentElement.style.setProperty("--on-accent", a.on);
 }
 
-/** Accents déjà calculés, par appid Steam (une jaquette n'est analysée qu'une fois). */
 export const ACCENTS = new Map<string, Accent | null>();

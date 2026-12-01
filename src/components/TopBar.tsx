@@ -1,4 +1,3 @@
-/** Barre du haut : profil (avatar + pseudo), sections (LB / RB), manette branchée, son, heure. */
 import { useEffect, useState } from "react";
 import { ICONS } from "../icons";
 import { padConnected } from "../input";

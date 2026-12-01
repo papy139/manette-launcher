@@ -1,7 +1,3 @@
-/**
- * Paramètres (bouton Menu ≡ / touche M) : son des bandes-annonces, sons d'interface, effets,
- * volume (10 crans), plein écran, et deux panneaux : Profil et clé API Steam (SteamKey). Panneau qui glisse depuis la droite.
- */
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
@@ -33,7 +29,7 @@ export function QuickMenu() {
   const [hasKey, setHasKey] = useState(false);
   const settings = useStore((s) => s.settings);
   const [sel, setSel] = useState(0);
-  const selRef = useRef(0); // les actions lisent la sélection ici (pas d'effet de bord dans setSel)
+  const selRef = useRef(0);
   selRef.current = sel;
   const [full, setFull] = useState(false);
 
@@ -70,8 +66,8 @@ export function QuickMenu() {
       if (k === "volume" || k === "splash") change(cur, a === "left" ? -1 : 1);
     } else if (a === "a") {
       change(cur, 1);
-    } // B (fermer) est géré par l'App, qui reçoit les actions après ce menu.
-  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    }
+  }), []);
 
   return (
     <>

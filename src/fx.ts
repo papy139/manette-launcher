@@ -1,14 +1,7 @@
-/**
- * Effets d'ambiance (docs/DA.md, « Effets d'ambiance ») : une petite bibliothèque d'effets réglables,
- * et un effet choisi à la main pour chaque jeu. Un jeu sans effet garde un fond calme.
- * Dessin dans un <canvas> plein écran, une image sur deux n'est pas sautée : simple boucle rAF.
- */
-
 type Fx = string | [string, string[]];
 const AUTUMN = ["#e08a3c", "#c9572b", "#e8b04a"];
 const NEON = ["#ff2bd6", "#2bf0ff"];
 
-/** Effet de chaque jeu, par appid Steam : "type" ou ["type", couleurs propres]. Sinon : couleur du jeu. */
 export const FX_BY_APPID: Record<string, Fx> = {
   219150: ["glitch", NEON], 4125930: ["sparks", ["#ff4d6d"]], 289650: "embers", 383180: "rain", 3513350: ["petals", ["#cfe8ff", "#ffffff"]],
   3564740: "petals", 1367080: "stars", 1872550: ["stars", ["#9dff6b", "#ffffff"]], 1172620: "bubbles", 1510860: ["leaves", ["#8fd14f", "#b6e36a"]],
@@ -32,21 +25,17 @@ export const FX_BY_APPID: Record<string, Fx> = {
   242760: ["leaves", ["#6fbf3a", "#4e8f2e"]], 264710: "bubbles", 346110: ["leaves", ["#6fbf3a", "#8fd14f"]], 648800: "bubbles", 526870: ["fireflies", ["#7fe7ff"]],
 };
 
-/** Effet d'un jeu : [type, couleurs propres éventuelles]. Sans entrée (ou sans appid) : fond calme. */
 export function fxOf(appid: string | null): [string, string[]?] {
   const v = appid ? FX_BY_APPID[appid] : undefined;
   return !v ? ["none"] : Array.isArray(v) ? [v[0], v[1]] : [v];
 }
 
-// ---------------------------------------------------------------------------------------------
-// Moteur de particules
-// ---------------------------------------------------------------------------------------------
-interface P { [k: string]: any } // particule : champs propres à chaque effet
+interface P { [k: string]: any }
 interface Effect {
-  n: number; // nombre de particules
-  cols?: string[] | null; // couleurs par défaut (null = couleur du jeu)
+  n: number;
+  cols?: string[] | null;
   spawn?: (p: P, init: boolean) => P;
-  move?: (p: P, t: number) => boolean; // false = la particule renaît
+  move?: (p: P, t: number) => boolean;
   draw?: (p: P, t: number) => void;
   tick?: (t: number) => void;
 }
@@ -103,7 +92,7 @@ const EFFECTS: Record<string, Effect> = {
   streaks: { n: 40, cols: null, spawn: (p, i) => Object.assign(p, { x: i ? R() * W : W + R() * W * 0.3, y: R() * H, len: 80 + R() * 160, vx: (12 + R() * 16) * K, c: col(), a: 0.12 + R() * 0.3 }),
     move: (p) => { p.x -= p.vx; return p.x > -p.len * K; },
     draw: (p) => { const c = ctx(), g = c.createLinearGradient(p.x, 0, p.x + p.len * K, 0); g.addColorStop(0, p.c); g.addColorStop(1, "transparent"); c.strokeStyle = g; c.lineWidth = 1.5 * K; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + p.len * K, p.y); c.stroke(); } },
-  sparks: { n: 64, cols: null, // gerbes d'étincelles à des endroits au hasard (impacts)
+  sparks: { n: 64, cols: null,
     spawn: (p) => Object.assign(p, { life: 0, a: 0 }),
     tick: (t) => {
       if (t < fxT) return;
@@ -122,7 +111,7 @@ const EFFECTS: Record<string, Effect> = {
   pixels: { n: 50, cols: null, spawn: (p, i) => Object.assign(rise(p, i, 0.3 + R() * 0.6), { r: 2 + Math.floor(R() * 4), a: 0.6 }),
     move: (p, t) => { p.y += p.vy; p.a = Math.sin(t / 250 + p.ph) > -0.3 ? 0.65 : 0.1; return p.y > -20 * K; },
     draw: (p) => { const c = ctx(), s = p.r * 2 * K; c.fillStyle = p.c; c.fillRect(Math.round(p.x / s) * s, Math.round(p.y / s) * s, s, s); } },
-  glitch: { n: 7, cols: null, // barres horizontales qui clignotent, comme un signal vidéo abîmé
+  glitch: { n: 7, cols: null,
     spawn: (p) => Object.assign(p, { on: 0, next: R() * 2500, y: R() * H, h: (2 + R() * 10) * K, x: R() * W * 0.6, w: W * (0.1 + R() * 0.5), c: col(), a: 0 }),
     move: (p, t) => { if (t > p.next) Object.assign(p, { on: t + 60 + R() * 120, next: t + 600 + R() * 2600, y: R() * H, x: R() * W * 0.6, w: W * (0.1 + R() * 0.5), c: col() }); p.a = t < p.on ? 0.22 : 0; return true; },
     draw: (p) => { if (!p.a) return; const c = ctx(); c.fillStyle = p.c; c.fillRect(p.x, p.y, p.w, p.h); c.fillRect(p.x + 8 * K, p.y + p.h + 3 * K, p.w * 0.4, 2 * K); } },
@@ -138,7 +127,6 @@ function resize(canvas: HTMLCanvasElement) {
   H = canvas.height = innerHeight * K;
 }
 
-/** Démarre la boucle de dessin sur le canvas plein écran. Renvoie de quoi l'arrêter. */
 export function startFx(canvas: HTMLCanvasElement): () => void {
   c2 = canvas.getContext("2d");
   resize(canvas);
@@ -163,7 +151,6 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
   return () => { cancelAnimationFrame(raf); removeEventListener("resize", onResize); };
 }
 
-/** Change d'effet (fondu de 200 ms géré par la classe CSS `off` du canvas). */
 export function setFx(appid: string | null, accentCss: string, canvas: HTMLCanvasElement | null): void {
   const [next, own] = fxOf(appid);
   const nextCols = own ?? EFFECTS[next]?.cols ?? [accentCss];
@@ -177,7 +164,6 @@ export function setFx(appid: string | null, accentCss: string, canvas: HTMLCanva
   }, 200);
 }
 
-/** Effets activés ou non (menu rapide). */
 export function setFxEnabled(on: boolean, canvas: HTMLCanvasElement | null): void {
   enabled = on;
   canvas?.classList.toggle("off", !on);

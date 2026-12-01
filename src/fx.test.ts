@@ -1,4 +1,3 @@
-// Effet d'ambiance de chaque jeu : un effet choisi à la main, sinon un fond calme.
 import { expect, test } from "bun:test";
 import { fxOf } from "./fx";
 

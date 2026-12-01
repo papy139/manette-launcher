@@ -1,4 +1,3 @@
-/** Lancer un jeu : Rust choisit la source et construit l'URI (le front n'envoie que l'id). */
 import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "./store";
 import type { Game } from "./types";

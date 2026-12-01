@@ -1,12 +1,7 @@
-/**
- * Sons d'interface générés (Web Audio), aucun fichier.
- * Courts (20-140 ms), doux : aigus pour avancer, graves pour reculer (comme sur les consoles).
- */
 import { useStore } from "./store";
 
 let ctx: AudioContext | null = null;
 
-/** Crée le contexte audio (à la première action de l'utilisateur). */
 export function unlockAudio(): void {
   ctx ??= new AudioContext();
   if (ctx.state === "suspended") void ctx.resume();

@@ -1,8 +1,3 @@
-/**
- * Fiche d'un jeu : logo, « Pourquoi y jouer » (ton accroche), description Steam, infos, boutons ;
- * à droite le cadre 16:9 (bande-annonce, puis les captures) et les chiffres ; en bas les captures.
- * Référence : maquettes/v3.html et docs/DA.md (« Fiche »).
- */
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { focusGame } from "../ambience";
@@ -29,7 +24,6 @@ export function Page() {
   const [zone, setZone] = useState<"btn" | "shot">("btn");
   const [idx, setIdx] = useState(0);
 
-  // Infos Steam : la fiche s'affiche tout de suite, puis se complète (ou reste sans, hors ligne).
   useEffect(() => {
     setMeta(null);
     let alive = true;
@@ -37,20 +31,18 @@ export function Page() {
     return () => { alive = false; };
   }, [game?.id, game?.steamAppId]);
 
-  // Ouverture : sélection sur « Jouer », bande-annonce tout de suite, son à 85 %.
   useEffect(() => {
     if (visible && game) { setZone("btn"); setIdx(0); focusGame(game, "page"); }
     if (!visible) { setFrameShot(null); setVolumeTarget("home", 600); }
-  }, [visible, game?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, game?.id]);
 
-  // Une capture sélectionnée s'affiche dans le cadre ; le son baisse à 20 % mais continue.
   const shots = meta?.shots ?? [];
   useEffect(() => {
     if (!visible) return;
     const shot = zone === "shot" ? shots[idx] ?? null : null;
     setFrameShot(shot);
     setVolumeTarget(shot ? "shot" : "page", shot ? 500 : 600);
-  }, [visible, zone, idx, meta]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, zone, idx, meta]);
 
   const act = (i: number, g: Game) => {
     const { showToast, setFinished } = useStore.getState();
@@ -95,7 +87,7 @@ export function Page() {
 
   if (!game) return <section id="page" className="screen off" />;
   const year = meta?.date.match(/\d{4}/)?.[0];
-  const credit = [meta?.dev.split(",")[0]?.trim(), year].filter(Boolean).join(" · "); // le premier studio seulement
+  const credit = [meta?.dev.split(",")[0]?.trim(), year].filter(Boolean).join(" · ");
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const stats: [string, string, boolean][] = [
     [game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h", game.playtime ? "Jouées" : "Jamais lancé", true],

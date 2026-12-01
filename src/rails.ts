@@ -1,18 +1,10 @@
-/**
- * Rangées de l'accueil et filtres de la bibliothèque, en fonctions pures (testées dans rails.test.ts).
- */
 import type { Game } from "./types";
 
 export interface Item { game: Game | null; why: string; dice?: true }
 export interface Row { title: string; sub: string; items: Item[] }
 
-/** Graine du jour, AAAAMMJJ : le tirage « Pour ce soir » reste le même jusqu'au lendemain. */
 export const daySeed = (d: Date): number => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 
-/**
- * Générateur pseudo-aléatoire « mulberry32 » : à graine égale, même suite de nombres.
- * (Math.random ne se laisse pas initialiser, d'où ces quelques lignes.)
- */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -27,14 +19,12 @@ const has = (g: Game, mode: string) => (g.modes ?? "").includes(mode);
 const byName = new Intl.Collator("fr", { sensitivity: "base" });
 
 export function buildRows(games: Game[], seed: number): Row[] {
-  // Reprendre : jeux déjà joués, le dernier lancé d'abord (date inconnue à la fin), puis le plus joué.
   const resume = games
     .filter((g) => g.playtime > 0)
     .sort((a, b) => (b.lastPlayed ?? -1) - (a.lastPlayed ?? -1) || b.playtime - a.playtime)
     .slice(0, 12)
     .map((game) => ({ game, why: "" }));
 
-  // Pour ce soir : tirage parmi les jeux annotés, sans doublon, chaque carte dit pourquoi elle est là.
   const rand = mulberry32(seed);
   const pool = games.filter((g) => g.pad !== null);
   const taken = new Set<number>();
@@ -57,7 +47,6 @@ export function buildRows(games: Game[], seed: number): Row[] {
   ];
   if (tonight.length) tonight.push({ game: null, why: "Le dé a choisi", dice: true });
 
-  // Nouvel utilisateur (aucun temps de jeu connu) : on montre au moins ses jeux installés.
   const installed = resume.length ? [] : games
     .filter((g) => g.installed)
     .sort((a, b) => byName.compare(a.name, b.name))
@@ -70,7 +59,6 @@ export function buildRows(games: Game[], seed: number): Row[] {
   ].filter((r) => r.items.length);
 }
 
-/** Filtres de la bibliothèque, dans l'ordre d'affichage. « Ma collection » est celui par défaut. */
 export const FILTERS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Ma collection", test: (g) => g.playtime > 0 || g.installed || g.pad !== null },
   { label: "Installés", test: (g) => g.installed },
@@ -83,7 +71,6 @@ export const FILTERS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Tout", test: () => true },
 ];
 
-/** Jeux d'un filtre, triés par nom (sans tenir compte des accents ni de la casse). */
 export function libraryList(games: Game[], filter: number): Game[] {
   const test = FILTERS[filter]?.test ?? (() => true);
   return games.filter(test).sort((a, b) => byName.compare(a.name, b.name));

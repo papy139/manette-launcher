@@ -1,7 +1,3 @@
-/**
- * Glyphe de commande qui suit le dernier appareil utilisé (docs/DA.md, « Glyphes de commande ») :
- * boutons de manette (A, B… en cercles ; LB, RB, View, Menu en rectangles), touches du clavier, souris.
- */
 import type { Device } from "../input";
 import { useStore } from "../store";
 

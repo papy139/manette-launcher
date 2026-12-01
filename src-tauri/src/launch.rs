@@ -1,20 +1,14 @@
-//! Lancement des jeux : les URI sont construites ici, jamais côté front,
-//! et seulement à partir d'identifiants validés (ils viennent de la base).
 
-/// Steam : 1 à 10 chiffres.
 fn valid_steam(id: &str) -> bool {
     (1..=10).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Epic : 1 à 64 caractères parmi lettres, chiffres, `.`, `_`, `-`.
-/// ".." est refusé en plus pour éviter toute remontée de chemin.
 fn valid_epic(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && !id.contains("..")
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
-/// URI de lancement d'un jeu.
 pub fn launch_uri(store: &str, id: &str) -> Result<String, String> {
     match store {
         "Steam" if valid_steam(id) => Ok(format!("steam://rungameid/{id}")),
@@ -25,7 +19,6 @@ pub fn launch_uri(store: &str, id: &str) -> Result<String, String> {
     }
 }
 
-/// Page magasin (Steam seulement : Epic n'a pas d'URL fiable depuis l'AppName).
 pub fn store_url(store: &str, id: &str) -> Result<String, String> {
     match store {
         "Steam" if valid_steam(id) => Ok(format!("https://store.steampowered.com/app/{id}")),
@@ -33,8 +26,6 @@ pub fn store_url(store: &str, id: &str) -> Result<String, String> {
     }
 }
 
-/// Choisit la source à utiliser : (magasin, id, installé) -> (magasin, id).
-/// Préfère une source installée, puis Steam, puis Epic.
 pub fn pick_source(sources: &[(String, String, bool)]) -> Option<(String, String)> {
     let installed: Vec<_> = sources.iter().filter(|s| s.2).collect();
     let pool: Vec<_> = if installed.is_empty() { sources.iter().collect() } else { installed };

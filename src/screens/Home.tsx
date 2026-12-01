@@ -1,7 +1,3 @@
-/**
- * Accueil : un jeu en vedette + deux rangées (Reprendre, Pour ce soir) qui se termine par le dé.
- * Référence : maquettes/v3.html et docs/DA.md (« Mise en page », « Accueil »).
- */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { focusGame } from "../ambience";
 import { Capsule } from "../components/Capsule";
@@ -25,9 +21,9 @@ export function Home() {
   const visible = useStore((s) => s.screen === "home");
   const rows = useMemo(() => buildRows(games, daySeed(new Date())), [games]);
 
-  const [hr, setHr] = useState(0); // rangée sélectionnée
-  const [hc, setHc] = useState([0, 0, 0]); // vignette sélectionnée dans chaque rangée (3 au plus)
-  const [scroll, setScroll] = useState([0, 0, 0]); // colonne qui pilote le défilement (la souris ne fait pas défiler)
+  const [hr, setHr] = useState(0);
+  const [hc, setHc] = useState([0, 0, 0]);
+  const [scroll, setScroll] = useState([0, 0, 0]);
   const [dice, setDice] = useState<Game | null>(null);
   const [rolling, setRolling] = useState(false);
   const rollingRef = useRef(false);
@@ -38,7 +34,6 @@ export function Home() {
   const item = row?.items[hc[hr] ?? 0];
   const game = item ? (item.dice ? dice : item.game) : null;
 
-  // Le dé : fait défiler des jeux dans la vedette, de plus en plus lentement, puis s'arrête.
   const roll = () => {
     const pool = shuffle(games.filter((g) => (g.pad ?? 0) >= 2));
     if (rollingRef.current || !pool.length) return;
@@ -60,10 +55,8 @@ export function Home() {
     step();
   };
 
-  // Le jeu sélectionné colore l'écran (pas de bande-annonce pendant que le dé tourne).
   useEffect(() => { if (visible) focusGame(game, rolling ? "none" : "home"); }, [game, visible, rolling]);
-  // Arriver sur le dé pour la première fois le lance.
-  useEffect(() => { if (visible && item?.dice && !dice) roll(); }, [item, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (visible && item?.dice && !dice) roll(); }, [item, visible]);
 
   const select = (ri: number, ci: number, withScroll: boolean) => {
     setHr(ri);
@@ -76,7 +69,6 @@ export function Home() {
     if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); }
   };
 
-  // Commandes (manette, clavier). On lit l'état le plus récent via une référence.
   const latest = useRef({ rows, hr, hc, item, game });
   latest.current = { rows, hr, hc, item, game };
   useEffect(() => onAction((a: Action) => {
@@ -102,9 +94,8 @@ export function Home() {
       press(document.getElementById("second"));
       openOrRoll(item, game);
     }
-  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  }), []);
 
-  // Molette : fait défiler la rangée sélectionnée.
   const wheelAt = useRef(0);
   const onWheel = (e: React.WheelEvent) => {
     if (performance.now() - wheelAt.current < 130) return;
@@ -143,7 +134,6 @@ export function Home() {
               <div
                 className="strip"
                 ref={(el) => { stripRefs.current[ri] = el; }}
-                // Défilement en CSS pur : (colonne - 1) × (largeur d'une vignette + espace).
                 style={{ transform: `translateX(calc(${-Math.max(0, (scroll[ri] ?? 0) - 1)} * (var(--rh) * 460 / 215 + 1.1rem)))` }}
               >
                 {r.items.map((it, ci) => (

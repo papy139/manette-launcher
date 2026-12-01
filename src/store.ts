@@ -1,7 +1,3 @@
-/**
- * État global de l'app (Zustand) : la bibliothèque, l'écran affiché, les réglages, les messages.
- * La navigation fine (quelle carte est sélectionnée) reste dans chaque écran.
- */
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import type { Device } from "./input";
@@ -10,10 +6,7 @@ import type { Game } from "./types";
 export type Screen = "home" | "lib" | "page";
 export interface Settings {
   music: boolean; ui: boolean; fx: boolean; volume: number;
-  /** Profil : pseudo (vide = pas encore choisi) et avatar (appid Steam d'un jeu, "photo" = photo
-   *  importée, null = initiale). La photo importée est gardée ici, carrée, 256 px, en JPEG. */
   name: string; avatar: string | null; photo: string | null;
-  /** Écran de chargement au lancement. */
   splash: SplashKind;
 }
 export type SplashKind = "neon" | "blocs" | "jaquettes" | "aucun";
@@ -26,7 +19,7 @@ function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
   } catch {
-    return DEFAULTS; // réglages illisibles : on repart des valeurs par défaut
+    return DEFAULTS;
   }
 }
 const save = (s: Settings) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
@@ -38,10 +31,8 @@ interface State {
   pageGameId: number | null;
   device: Device;
   qmOpen: boolean;
-  /** Panneau ouvert dans le menu rapide (B le ferme avant le menu). */
   qmSub: QmSub;
   settings: Settings;
-  /** Incrémenté pour rejouer l'écran de chargement (aperçu depuis les paramètres). */
   splashReplay: number;
   toast: { text: string; icon?: string; at: number } | null;
   setGames: (g: Game[]) => void;
@@ -85,5 +76,4 @@ export const useStore = create<State>((set) => ({
   setFinished: (id, v) => set((s) => ({ games: s.games.map((g) => (g.id === id ? { ...g, finished: v } : g)) })),
 }));
 
-/** (Re)charge toute la bibliothèque depuis Rust. */
 export const loadGames = (): Promise<void> => invoke<Game[]>("get_games").then(useStore.getState().setGames);

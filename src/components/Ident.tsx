@@ -1,7 +1,3 @@
-/**
- * Nom d'un jeu sous forme de son logo officiel (la typo du jeu).
- * Logo trop sombre → passé en blanc ; pas de logo (ou pas d'appid Steam) → nom en Unbounded 900.
- */
 import { useEffect, useState } from "react";
 import { isDark } from "../accent";
 import { CDN } from "../media";
