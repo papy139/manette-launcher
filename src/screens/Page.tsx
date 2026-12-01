@@ -64,7 +64,7 @@ export function Page() {
       );
     }
     if (i === 2) {
-      if (!g.steamAppId) { SFX.edge(); return showToast("Pas de page magasin pour ce jeu"); }
+      if (!g.stores.includes("Steam")) { SFX.edge(); return showToast("Pas de page magasin pour ce jeu"); }
       SFX.ok();
       invoke("open_store", { gameId: g.id }).catch(() => showToast("Impossible d'ouvrir la page du magasin"));
     }
@@ -120,7 +120,7 @@ export function Page() {
         <div id="pActions">
           {labels.map((label, i) => (
             <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}`}
-              style={i === 2 && !game.steamAppId ? { opacity: 0.4 } : undefined}
+              style={i === 2 && !game.stores.includes("Steam") ? { opacity: 0.4 } : undefined}
               onMouseEnter={() => hover("btn", i)} onClick={() => act(i, game)}>
               <span className="gl"><Glyph a="a" /></span>{label}
             </span>

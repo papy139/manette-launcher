@@ -18,6 +18,23 @@ import { Page } from "./screens/Page";
 import { SFX, unlockAudio } from "./sfx";
 import { loadGames, useStore } from "./store";
 
+// Jeux Epic & co : leur jaquette est cherchée sur le magasin Steam, par paquets, une seule fois
+// (le résultat est gardé en base). La bibliothèque se recharge quand un paquet en trouve.
+let artStarted = false; // StrictMode lance l'effet deux fois : une seule boucle
+const findArt = async () => {
+  if (artStarted) return;
+  artStarted = true;
+  try {
+    for (let left = 1; left > 0; ) {
+      const [found, rest] = await invoke<[number, number]>("art_batch");
+      if (found) await loadGames();
+      left = rest;
+    }
+  } catch (e) {
+    console.warn("Jaquettes :", e); // hors ligne : on retentera au prochain démarrage
+  }
+};
+
 export default function App() {
   const screen = useStore((s) => s.screen);
   const settings = useStore((s) => s.settings);
@@ -34,8 +51,10 @@ export default function App() {
     const stopInput = startInput();
     const offDevice = onDevice(setDevice);
     loadGames().then(
-      // clé API Steam enregistrée : la liste complète se remet à jour en arrière-plan
-      () => invoke<number | null>("steam_sync").then((n) => { if (n !== null) void loadGames(); }, (e: unknown) => console.warn("Steam :", e)),
+      // en arrière-plan : liste complète Steam (si une clé est enregistrée), puis les jaquettes
+      () => invoke<number | null>("steam_sync")
+        .then((n) => { if (n !== null) void loadGames(); }, (e: unknown) => console.warn("Steam :", e))
+        .then(findArt),
       () => showToast("Impossible de lire la bibliothèque"),
     );
     // Le son d'interface a besoin d'une première action de l'utilisateur.

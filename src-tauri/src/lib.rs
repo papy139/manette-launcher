@@ -131,6 +131,38 @@ fn open_steam_key_page(app: tauri::AppHandle) -> Result<(), String> {
     app.opener().open_url("https://steamcommunity.com/dev/apikey", None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Jeux sans source Steam (Epic, Ubisoft…) : cherche le même jeu sur le magasin Steam pour avoir
+/// sa jaquette, ses infos et sa bande-annonce. Traite un paquet (≈ 30 s, débit limité) et renvoie
+/// (jeux trouvés dans ce paquet, jeux restant à chercher). Le front rappelle tant qu'il en reste.
+#[tauri::command]
+async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), String> {
+    const PER_BATCH: usize = 20;
+    let todo: Vec<(i64, String)> = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT g.id, g.name FROM games g JOIN game_sources s ON s.game_id = g.id
+                 WHERE g.art_appid IS NULL GROUP BY g.id HAVING sum(s.store = 'Steam') = 0
+                 ORDER BY max(s.installed) DESC, sum(s.playtime) DESC LIMIT ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([PER_BATCH as i64 + 1], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+        rows.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+    };
+    let mut found = 0;
+    for (id, name) in todo.iter().take(PER_BATCH) {
+        let n = name.clone();
+        let Some(appid) = tauri::async_runtime::spawn_blocking(move || meta::search_appid(&n)).await.map_err(|e| e.to_string())? else {
+            return Err("magasin Steam injoignable".into()); // hors ligne : on retentera au prochain démarrage
+        };
+        found += appid.is_some() as usize;
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        conn.execute("UPDATE games SET art_appid = ?1 WHERE id = ?2", rusqlite::params![appid.unwrap_or_default(), id])
+            .map_err(|e| e.to_string())?;
+    }
+    Ok((found, todo.len().saturating_sub(PER_BATCH)))
+}
+
 /// Ouvre la base (dans le dossier de données de l'utilisateur).
 /// 1. Si elle est vide et qu'un export Playnite a été déposé dans `<données de l'app>\seed\`
 ///    (game.csv + data.js facultatif), il est importé (facultatif, pour garder ses notes).
@@ -176,7 +208,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, launch_game, open_store, set_finished, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

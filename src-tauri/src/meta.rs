@@ -126,8 +126,8 @@ pub fn cache_put(conn: &Connection, appid: &str, meta: &SteamMeta, now: i64) {
 /// Instant de la dernière requête, pour espacer les appels de 1,5 s.
 static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// Appel réseau bloquant. Toute erreur (hors ligne, 429, JSON) donne `None`.
-pub fn fetch(appid: &str) -> Option<SteamMeta> {
+/// GET sur le magasin Steam, au plus une requête toutes les 1,5 s (toutes fonctions confondues).
+fn get(url: &str) -> Option<String> {
     {
         let mut last = LAST_REQUEST.lock().ok()?;
         if let Some(t) = *last {
@@ -141,9 +141,43 @@ pub fn fetch(appid: &str) -> Option<SteamMeta> {
         .timeout_global(Some(Duration::from_secs(10)))
         .build()
         .into();
-    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=french");
-    let body = agent.get(&url).call().ok()?.body_mut().read_to_string().ok()?;
+    agent.get(url).call().ok()?.body_mut().read_to_string().ok()
+}
+
+/// Appel réseau bloquant. Toute erreur (hors ligne, 429, JSON) donne `None`.
+pub fn fetch(appid: &str) -> Option<SteamMeta> {
+    let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=french"))?;
     parse_appdetails(appid, &body)
+}
+
+#[derive(Deserialize)]
+struct Search {
+    items: Vec<SearchItem>,
+}
+#[derive(Deserialize)]
+struct SearchItem {
+    id: u32,
+    name: String,
+}
+
+/// Dans une réponse de `storesearch`, l'appid dont le nom normalisé est exactement `name`.
+/// `None` : JSON illisible ; `Some(None)` : aucun jeu de ce nom.
+pub fn parse_search(json: &str, name: &str) -> Option<Option<String>> {
+    let s: Search = serde_json::from_str(json).ok()?;
+    let want = crate::db::normalize(name);
+    Some(s.items.into_iter().find(|i| !want.is_empty() && crate::db::normalize(&i.name) == want).map(|i| i.id.to_string()))
+}
+
+/// Cherche sur le magasin Steam le jeu du même nom (pour la jaquette d'un jeu Epic, etc.).
+/// `None` = échec réseau (à retenter plus tard), `Some(None)` = absent de Steam.
+pub fn search_appid(name: &str) -> Option<Option<String>> {
+    let term: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
+    let mut url = String::from("https://store.steampowered.com/api/storesearch/?l=french&cc=FR&term=");
+    // encodage minimal : on n'a gardé que lettres, chiffres et espaces
+    for c in term.trim().chars() {
+        if c == ' ' { url.push_str("%20") } else if c.is_ascii() { url.push(c) } else { url.push_str(&c.to_string().bytes().map(|b| format!("%{b:02X}")).collect::<String>()) }
+    }
+    parse_search(&get(&url)?, name)
 }
 
 #[cfg(test)]
@@ -201,6 +235,16 @@ mod tests {
     fn failure_is_none() {
         assert!(parse_appdetails("620", r#"{"620":{"success":false}}"#).is_none());
         assert!(parse_appdetails("620", "pas du json").is_none());
+    }
+
+    #[test]
+    fn search_keeps_only_the_exact_same_name() {
+        let json = r#"{"total":2,"items":[{"type":"app","name":"Alba: A Wildlife Adventure Soundtrack","id":1},
+            {"type":"app","name":"Alba: A Wildlife Adventure","id":1337010}]}"#;
+        assert_eq!(parse_search(json, "Alba - A Wildlife Adventure"), Some(Some("1337010".into())));
+        assert_eq!(parse_search(json, "Alba"), Some(None)); // un nom proche ne suffit pas
+        assert_eq!(parse_search(r#"{"total":0,"items":[]}"#, "Fortnite"), Some(None));
+        assert_eq!(parse_search("pas du json", "Fortnite"), None);
     }
 
     #[test]
