@@ -9,9 +9,10 @@ export function Legend() {
   let items: [Prompt, string][] =
     confirm ? [["a", "Valider"], ["b", "Annuler"]]
     : qmOpen ? [["a", "Changer"], ["b", "Fermer"]]
+    : screen === "rand" ? [["a", "Lancer le dé"], ["menu", "Paramètres"], ["sound", "Son"]]
     : screen === "page" ? [["a", "Valider"], ["b", "Retour"], ["sound", "Son"]]
     : [["a", "Jouer"], ["y", "Fiche"], ["menu", "Paramètres"], ["sound", "Son"]];
-  if (device === "mouse" && !qmOpen && !confirm && screen !== "page") items = [["a", "Fiche"], ["b", "Retour"], ["menu", "Paramètres"], ["sound", "Son"]];
+  if (device === "mouse" && !qmOpen && !confirm && screen !== "page" && screen !== "rand") items = [["a", "Fiche"], ["b", "Retour"], ["menu", "Paramètres"], ["sound", "Son"]];
   return (
     <footer id="legend">
       {items.map(([a, label]) => <span key={a}><Glyph a={a} />{label}</span>)}
