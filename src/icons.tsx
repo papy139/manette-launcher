@@ -30,13 +30,14 @@ export const ICONS = {
   sort: <svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h7M4 18h4M17 5v14m-3-3 3 3 3-3" /></svg>,
   heart: <svg viewBox="0 0 24 24"><path d="M12 20.5s-7.8-4.7-9.3-9.6C1.6 7.4 3.9 4 7.4 4c2 0 3.6 1.1 4.6 2.7C13 5.1 14.6 4 16.6 4c3.5 0 5.8 3.4 4.7 6.9-1.5 4.9-9.3 9.6-9.3 9.6Z" /></svg>,
   search: <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>,
+  tag: <svg viewBox="0 0 24 24"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.6 8.6a1 1 0 0 1 0 1.4l-7 7a1 1 0 0 1-1.4 0z" /><circle cx="8" cy="8" r="1.4" /></svg>,
   key: <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2" /></svg>,
 } satisfies Record<string, JSX.Element>;
 export type IconName = keyof typeof ICONS;
 
 const PAD_LABEL = ["Plutôt clavier", "Jouable à la manette", "Bien à la manette", "Fait pour la manette"];
-const DURATION: Record<string, [IconName, string]> = { C: ["flag", "< 10 h"], M: ["flag", "10 à 30 h"], L: ["flag", "30 h et +"], I: ["inf", "Sans fin"] };
-const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop en ligne"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
+const DURATION: Record<string, [IconName, string]> = { C: ["flag", "<10h"], M: ["flag", "10-30h"], L: ["flag", "30h+"], I: ["inf", "Sans fin"] };
+const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
 
 export function playedLabel(seconds: number, known = true): string {
   if (seconds <= 0) return t(known ? "Jamais lancé" : "Temps inconnu");
@@ -57,18 +58,18 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
   if (pad !== null) icon(pad >= 3 ? "hl" : pad === 0 ? "dim" : "", "pad", t(PAD_LABEL[pad] ?? ""));
-  if (g.genre) icon("", "genre", g.genre);
+  if (g.genre) icon("", "tag", g.genre);
   const dur = g.duration ? DURATION[g.duration] : undefined;
   if (where !== "page" && dur) icon("", dur[0], t(dur[1]));
   for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) icon("", mode[0], t(mode[1])); }
   if (where !== "page") icon(g.playtime ? "" : "dim", "clock", playedLabel(g.playtime, knownTime(g)));
   for (const s of new Set(g.stores.split(","))) {
-    if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, LABELS[s] ?? s]);
+    if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, where === "lib" ? "" : LABELS[s] ?? s]);
   }
   const update = showUpdates && where !== "page" && g.installed && g.needsUpdate;
   if (update) icon("warn", "down", size ? `${t("Mise à jour requise")} · ${sizeLabel(size)}` : t("Mise à jour requise"));
   else if (g.installed) icon("ok", "check", size ? `${t("Installé")} · ${sizeLabel(size)}` : t("Installé"));
-  else icon("dim", "down", size ? `${t("À installer")} · ${sizeLabel(size)}` : t("À installer"));
+  else icon("no", "down", size ? `${t("Non installé")} · ${sizeLabel(size)}` : t("Non installé"));
   return (
     <>
       {f.map(([cls, svg, label], k) => (

@@ -1,4 +1,6 @@
 export const CORE: Record<string, string> = {
+  "Non installé": "Not installed",
+  "Coop": "Co-op",
   "Impossible de lire la bibliothèque": "Couldn't read the library",
   "Mise à jour {v} disponible dans les Paramètres": "Update {v} available in Settings",
   "Son des bandes-annonces activé": "Trailer sound on",

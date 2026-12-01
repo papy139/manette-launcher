@@ -149,6 +149,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
         <div id="libTitle">
           <h2>{fav ? t("Favoris") : t("Bibliothèque")}</h2>
           <span id="libCount">{list.length.toLocaleString(locale())} {list.length > 1 ? t("jeux") : t("jeu")}</span>
+          {game && <Ident game={game} id="libIdent" />}
         </div>
         <div id="filters" ref={filtersRef}>
           {FILTERS.map((f, i) => (
@@ -208,7 +209,6 @@ export function Library({ fav = false }: { fav?: boolean }) {
       ) : <div id="empty">{t("Aucun jeu dans ce filtre")}</div>)}
       {game && (
         <div id="libInfo">
-          <Ident game={game} id="libIdent" />
           <div className="facts" id="libFacts"><Facts game={game} where="lib" /></div>
         </div>
       )}

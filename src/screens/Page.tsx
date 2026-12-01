@@ -18,7 +18,7 @@ import { getMeta, type SteamMeta } from "../steam";
 import { loadGames, useStore } from "../store";
 import type { Game } from "../types";
 
-const DUR_SHORT: Record<string, [ReactNode, string]> = { C: ["< 10 h", "Pour le finir"], M: ["10-30 h", "Pour le finir"], L: ["30 h +", "Pour le finir"], I: [ICONS.inf, "Sans fin"] };
+const DUR_SHORT: Record<string, [ReactNode, string]> = { C: ["<10h", "Pour le finir"], M: ["10-30h", "Pour le finir"], L: ["30h+", "Pour le finir"], I: [ICONS.inf, "Sans fin"] };
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 
 type Btn = "play" | "dice" | "fav" | "store" | "remove" | "hide";

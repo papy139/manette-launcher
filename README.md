@@ -1,103 +1,79 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128.png" width="96" alt="" />
+
 # Manette Launcher
 
-Tous tes jeux PC au même endroit, à lancer depuis le canapé avec une manette.
+**Tous tes jeux PC. Un seul écran. Une manette.**
 
-L'app trouve toute seule tes jeux Steam, Epic, Xbox / Game Pass, Ubisoft Connect, GOG, EA app, Battle.net,
-Rockstar, Amazon Games et Riot. Pour chaque jeu, tu vois sa fiche, sa bande-annonce et ton temps de jeu.
-Tu le lances en appuyant sur A.
+[![Télécharger](https://img.shields.io/github/v/release/papy139/manette-launcher?label=T%C3%A9l%C3%A9charger&style=for-the-badge&color=ff2e88&labelColor=0b0b10)](https://github.com/papy139/manette-launcher/releases/latest)
+![Windows](https://img.shields.io/badge/Windows%2010%20%2F%2011-0b0b10?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDB2MTEuNDA4aDExLjQwOFYwem0xMi41OTQgMHYxMS40MDhIMjRWMHpNMCAxMi41OTRWMjRoMTEuNDA4VjEyLjU5NHptMTIuNTk0IDBWMjRIMjRWMTIuNTk0eiIvPjwvc3ZnPg%3D%3D)
+![Gratuit](https://img.shields.io/badge/Gratuit-0b0b10?style=for-the-badge&color=22c55e)
 
-## Installer (Windows 10 / 11)
+<img src="docs/screenshots/accueil.jpg" alt="L'accueil de Manette Launcher" width="900" />
 
-1. Va sur la page [Releases](https://github.com/papy139/manette-launcher/releases/latest) et télécharge le fichier `…_x64-setup.exe`.
-2. Lance-le. Si Windows affiche « Windows a protégé votre ordinateur », clique sur
-   « Informations complémentaires » puis « Exécuter quand même » (l'installeur n'est pas signé, une signature coûte cher).
-3. C'est tout. À partir de la 0.3.0, l'app se met à jour toute seule.
+</div>
 
-## Ce qu'il y a dedans
+## 🎮 Tes plateformes, réunies
 
-- Accueil avec les jeux en cours et quelques idées pour ce soir.
-- Bibliothèque avec tri (A→Z, dernière partie, temps de jeu…) et filtre par plateforme.
-- Favoris, et recherche avec un clavier à l'écran.
-- Onglet Random : une roulette choisit un jeu pour toi, avec des envies comme « Horreur », « Coop » ou « Une soirée ».
-- Temps de jeu repris de Steam, et compté par l'app pour les jeux Epic.
-- Avec ta clé API Steam (gratuite, optionnelle), tous tes jeux Steam, même ceux jamais lancés. La clé reste sur ton PC.
-- Un jeu qui manque ? Tu peux l'ajouter à la main.
-- Les jeux offerts en ce moment sur Epic Games et Steam, à récupérer en un appui.
-- Un jeu qui t'encombre ? Tu le masques, il disparaît partout. Une option masque aussi les jeux pour adultes.
-- Des options à activer si tu veux : jeux ajoutés récemment, pépites très bien notées, avis des joueurs, place prise sur le disque.
-- Tri par note ou par taille, et l'app repère toute seule les jeux que tu viens d'installer.
-- Thèmes de couleur, effets d'ambiance, sons, vibrations, profil avec avatar et pseudo.
-- On peut éteindre ou mettre le PC en veille sans quitter le canapé.
-- Ça marche à la manette (compatible Xbox), au clavier et à la souris.
-- En français ou en anglais (Paramètres > Affichage > Langue).
+L'app trouve **toute seule** tes jeux installés et ceux que tu possèdes :
 
-## Pour les développeurs
+![Steam](https://img.shields.io/badge/Steam-171a21?style=for-the-badge&logo=steam&logoColor=white)
+![Epic Games](https://img.shields.io/badge/Epic%20Games-313131?style=for-the-badge&logo=epicgames&logoColor=white)
+![Xbox / Game Pass](https://img.shields.io/badge/Xbox%20%2F%20Game%20Pass-107c10?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik00LjEwMiAyMS4wMzNBMTEuOTQ3IDExLjk0NyAwIDAgMCAxMiAyNGExMS45NiAxMS45NiAwIDAgMCA3LjkwMi0yLjk2N2MxLjg3Ny0xLjkxMi00LjMxNi04LjcwOS03LjkwMi0xMS40MTctMy41ODIgMi43MDgtOS43NzkgOS41MDUtNy44OTggMTEuNDE3em0xMS4xNi0xNC40MDZjMi41IDIuOTYxIDcuNDg0IDEwLjMxMyA2LjA3NiAxMi45MTJBMTEuOTQyIDExLjk0MiAwIDAgMCAyNCAxMi4wMDRhMTEuOTUgMTEuOTUgMCAwIDAtMy41Ny04LjUzNnMtLjAyNy0uMDIyLS4wODItLjA0MmEuNzg3Ljc4NyAwIDAgMC0uMjgxLS4wNDVjLS41OTIgMC0xLjk4NS40MzQtNC44MDUgMy4yNDZ6TTMuNjU0IDMuNDI2Yy0uMDU3LjAyLS4wODIuMDQxLS4wODYuMDQyQTExLjk1NiAxMS45NTYgMCAwIDAgMCAxMi4wMDRjMCAzLjM0MSAxLjM3MSA2LjM2NCAzLjU4MiA4LjUzNC0xLjI5Ny0yLjYxNiAzLjY1LTkuOTU3IDYuMTU5LTEyLjkyLTIuODItMi44MTItNC4yMTQtMy4yNDYtNC44MDUtMy4yNDZhLjY2Ni42NjYgMCAwIDAtLjI4Mi4wNTR6TTEyIDMuNTUxUzkuMDU1IDEuODI4IDYuNzU1IDEuNzQ2Yy0uOTAzLS4wMzMtMS40NTQuMjk1LTEuNTIxLjMzOUM3LjM3OS42NDYgOS42NTkgMCAxMS45ODQgMEgxMmMyLjMzNCAwIDQuNjA1LjY0NiA2Ljc2NiAyLjA4NS0uMDY4LS4wNDYtLjYxNS0uMzcyLTEuNTItLjMzOUMxNC45NDYgMS44MjggMTIgMy41NDUgMTIgMy41NDV2LjAwNnoiLz48L3N2Zz4%3D)
+![Ubisoft Connect](https://img.shields.io/badge/Ubisoft%20Connect-0070ff?style=for-the-badge&logo=ubisoft&logoColor=white)
+![GOG](https://img.shields.io/badge/GOG-86328a?style=for-the-badge&logo=gogdotcom&logoColor=white)
+![EA app](https://img.shields.io/badge/EA%20app-ff4747?style=for-the-badge&logo=ea&logoColor=white)
+![Battle.net](https://img.shields.io/badge/Battle.net-148eff?style=for-the-badge&logo=battledotnet&logoColor=white)
+![Rockstar](https://img.shields.io/badge/Rockstar-fcaf17?style=for-the-badge&logo=rockstargames&logoColor=black)
+![Amazon Games](https://img.shields.io/badge/Amazon%20Games-ff9900?style=for-the-badge&labelColor=ff9900)
+![Riot](https://img.shields.io/badge/Riot-d32936?style=for-the-badge&logo=riotgames&logoColor=white)
 
-Prérequis (Windows 11) :
-- [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), charge de travail « Développement Desktop en C++ » (nécessaire pour compiler Rust)
-- [Rust](https://rustup.rs) (toolchain MSVC, celle par défaut)
-- [Bun](https://bun.sh)
-- WebView2 : déjà présent sur Windows 11
+Et si un jeu manque, tu l'ajoutes à la main.
 
-Rien d'autre (pas de Node, de Playwright ni de base de données à installer).
+## ⬇️ Installer en 1 minute
 
-```sh
-bun install
-bun run tauri dev               # lance l'app en mode développement
-bun test                        # tests de l'interface
-cd src-tauri && cargo test      # tests Rust
-```
+1. **Télécharge** `Manette.Launcher_…_x64-setup.exe` sur la [page des versions](https://github.com/papy139/manette-launcher/releases/latest).
+2. **Lance-le.** Si Windows affiche « Windows a protégé votre ordinateur », clique sur *Informations complémentaires* puis *Exécuter quand même*.
+3. **C'est prêt.** L'app se met ensuite à jour toute seule.
 
-La base est créée dans `%APPDATA%\dev.local.manettelauncher\library.db`.
+## ✨ Ce que ça fait
 
-**Import Playnite (optionnel).** L'app peut aussi importer un export CSV de Playnite.
-Dépose `game.csv` (et en option `data.js`, des notes perso) dans `%APPDATA%\dev.local.manettelauncher\seed\`,
-puis supprime `library.db` pour relancer l'import.
+| | |
+|---|---|
+| 🛋️ **Pensé pour le canapé** | Tout se fait à la manette, de loin, sur la télé. Clavier et souris marchent aussi. |
+| 🎬 **Bandes-annonces** | Chaque jeu a sa fiche, sa bande-annonce et un effet d'ambiance à lui. |
+| 🎲 **Random** | Pas d'idée ? Une roulette choisit un jeu pour toi : horreur, coop, une soirée… |
+| ⭐ **Avis des joueurs** | La note Steam de chaque jeu, et une rangée « Pépites » de jeux très bien notés. |
+| 🎁 **Jeux gratuits** | Les jeux offerts en ce moment sur Epic Games et Steam, à récupérer en un appui. |
+| ⏱️ **Temps de jeu** | Combien d'heures tu as passé sur chaque jeu, et quand tu y as joué. |
+| 💾 **Place sur le disque** | La taille de chaque jeu, même avant de l'installer. |
+| 🙈 **Masquer** | Un jeu t'encombre ? Il disparaît. Une option masque aussi les jeux pour adultes. |
+| 🎨 **À ton goût** | Thèmes de couleur, sons, pseudo, photo, français ou anglais. |
+| 🌙 **Veille et arrêt** | Mets le PC en veille ou éteins-le sans quitter le canapé. |
 
-## Commandes
+## 📸 En images
+
+| Bibliothèque | Fiche d'un jeu |
+|---|---|
+| <img src="docs/screenshots/bibliotheque.jpg" alt="La bibliothèque" /> | <img src="docs/screenshots/fiche.jpg" alt="La fiche d'un jeu" /> |
+
+<p align="center"><img src="docs/screenshots/random.jpg" alt="L'onglet Random" width="640" /></p>
+
+## 🕹️ Commandes
 
 | Manette | Clavier | Action |
-|---|---|---|
-| Croix / stick gauche | Flèches | Naviguer |
-| A | Entrée | Valider / jouer |
-| B | Échap, Retour arrière | Retour |
-| Y | F | Fiche du jeu / filtres |
-| X | / | Rechercher |
-| LB / RB | Q / E | Onglet précédent / suivant |
-| Start | M | Paramètres |
-| Select / View | S | Couper le son |
+|:---:|:---:|---|
+| Croix / stick | Flèches | Se déplacer |
+| **A** | Entrée | Jouer / valider |
+| **B** | Échap | Retour |
+| **Y** | F | Fiche du jeu |
+| **X** | / | Rechercher |
+| **LB / RB** | Q / E | Changer d'onglet |
+| **Start** | M | Paramètres |
 
-## Architecture
+---
 
-| Fichier | Rôle |
-|---|---|
-| `src-tauri/src/db.rs` | Schéma SQLite, normalisation des noms, import, tests |
-| `src-tauri/src/lib.rs` | Démarrage, commandes appelées par l'interface |
-| `src-tauri/src/launch.rs` | URI de lancement Steam / Epic, construites et validées côté Rust |
-| `src-tauri/src/scan.rs`, `src-tauri/src/stores.rs` | Détection des jeux Steam / Epic et des autres magasins |
-| `src-tauri/src/track.rs` | Temps de jeu mesuré pour les jeux sans compteur |
-| `src-tauri/src/meta.rs` | Infos Steam (description, captures, bande-annonce), cache et limite de débit |
-| `src/input.ts` | Manette + clavier → actions (`a`, `b`, `y`, `lb`…), appareil utilisé |
-| `src/rails.ts` | Rangées de l'accueil et filtres (testés) |
-| `src/screens/` | Accueil, Bibliothèque, Random, Fiche |
-| `src/ambience.ts`, `src/media.ts`, `src/fx.ts` | Couleur du jeu, fond, bande-annonce, effets d'ambiance |
-| `docs/DA.md` | Charte graphique : couleurs, polices, formes, mouvement, composants |
-| `docs/sources-de-jeux.md` | Où chaque launcher range ses jeux, et l'ordre de travail |
+<sub>In English: Manette Launcher puts all your PC games (Steam, Epic, Xbox / Game Pass, Ubisoft, GOG, EA, Battle.net, Rockstar, Amazon, Riot) on one controller-friendly screen. The app is available in English (Settings › Display › Language).</sub>
 
-**Données.** Seul le backend Rust accède à SQLite (`rusqlite`). L'interface appelle des commandes précises
-(`get_games`) : aucun accès SQL depuis la webview.
-
-**Fusion des doublons.** Deux entrées ne deviennent un seul jeu que si leur nom normalisé (minuscules,
-sans accents, `[a-z0-9]`) est identique et non vide **et** qu'elles viennent de magasins différents.
-Deux jeux Steam ne sont jamais fusionnés (« !Dream » ≠ « DREAM »).
-
-## Sécurité
-
-- CSP stricte, permissions Tauri réduites au minimum (`core:default`).
-- Les clés API (SteamGridDB, Steam Web) restent côté Rust, dans le dossier de config de l'utilisateur, jamais dans le dépôt.
-- Aucune commande n'est construite à partir de données externes (noms de jeux, fichiers importés).
-- Les notes perso sont lues comme du JSON, jamais exécutées.
-
-## Licence
-
-[MIT](LICENSE)
+<sub>Développeurs : voir [README_DEV.md](README_DEV.md) · Licence [MIT](LICENSE)</sub>

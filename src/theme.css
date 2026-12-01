@@ -179,6 +179,7 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .fact svg, .qi svg { width: 1.3em; height: 1.3em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .fact.hl { color: var(--accent); }
 .fact.dim { color: var(--ink-2); }
+.fact.no { color: #f87171; }
 .fact.ok { color: #22c55e; }
 .fact.ok svg circle { fill: #22c55e; stroke: #22c55e; }
 .fact.ok svg path { stroke: #fff; stroke-width: 2.6; }
@@ -202,7 +203,7 @@ body[data-input="mouse"] .btn:not(.primary):not(.sel):hover { background: rgba(2
 .sortReset.sel b { color: var(--accent); }
 .sortReset.idle { opacity: .5; }
 .rowArrow.libUp { top: auto; bottom: -2.4rem; }
-#libTitle { display: flex; align-items: baseline; gap: 1.6rem; }
+#libTitle { display: flex; align-items: center; gap: 1.6rem; height: 3.6rem; }
 #libHead h2 { font-family: var(--f-display); font-weight: 900; font-size: 1.9rem; text-transform: uppercase; }
 #libCount { color: var(--ink-2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: .95rem; }
 #filters { display: flex; flex-wrap: wrap; gap: .4rem 1.3rem; margin-top: 1rem; }
@@ -236,9 +237,9 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #grid .card { height: var(--gh); --dim: .4; }
 #libFacts { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
 #libInfo { flex: none; margin-top: 1rem; display: flex; align-items: center; gap: 2.2rem; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
-#libIdent { height: 6.5vh; width: 18vw; flex: none; contain: strict; }
+#libIdent { height: 3.6rem; width: 22vw; flex: none; contain: strict; margin-left: 1rem; }
 #libIdent img { max-width: 100%; height: calc(100% * min(1, sqrt(3 / var(--r, 3)))); }
-#libIdent h1 { font-size: clamp(.95rem, calc(1.3rem * 22 / var(--len, 22)), 1.3rem); -webkit-line-clamp: 1; }
+#libIdent h1 { font-size: clamp(.95rem, calc(1.3rem * 22 / var(--len, 22)), 1.3rem); -webkit-line-clamp: 1; color: var(--ink-2); }
 #empty { position: absolute; left: 50%; top: 45%; translate: -50% 0; color: var(--ink-2); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
 
 #pMain { position: absolute; left: var(--safe-x); top: 12vh; bottom: calc(var(--safe-y) + 3rem + 10vh + 3.6rem); width: 42vw; display: flex; flex-direction: column; gap: .9rem; overflow: hidden; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
