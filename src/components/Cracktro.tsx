@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { audioCtx } from "../sfx";
 import { useStore } from "../store";
+import { locale, t } from "../i18n";
 
 export const EGG_APPID = "480";
 
@@ -50,6 +51,7 @@ export function Cracktro() {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    const scroll = t(SCROLL);
     const c = canvas.current!, g = c.getContext("2d")!;
     const fit = () => { c.width = Math.round(innerWidth / 2); c.height = Math.round(innerHeight / 2); };
     fit();
@@ -94,12 +96,12 @@ export function Cracktro() {
         g.fillText(ch, x, y);
       });
       g.font = `700 ${Math.round(H * 0.055)}px Consolas, monospace`;
-      const cw = g.measureText("M").width, off = (t * 140) % (SCROLL.length * cw);
-      for (let k = 0; k < SCROLL.length; k++) {
+      const cw = g.measureText("M").width, off = (t * 140) % (scroll.length * cw);
+      for (let k = 0; k < scroll.length; k++) {
         const x = W - off + k * cw;
         if (x < -cw || x > W) continue;
         g.fillStyle = "#c8ffd0";
-        g.fillText(SCROLL[k]!, x, H * 0.84 + Math.sin(t * 4 + x * 0.02) * H * 0.03);
+        g.fillText(scroll[k]!, x, H * 0.84 + Math.sin(t * 4 + x * 0.02) * H * 0.03);
       }
       if (Math.random() < 0.04) {
         const y = Math.random() * H, h = 4 + Math.random() * 18;
@@ -117,11 +119,11 @@ export function Cracktro() {
 
 export function EggPitch({ hours }: { hours: number }) {
   const lines = [
-    "Spacewar n'est pas vraiment un jeu.",
-    "C'est l'application de test que Valve fournit aux développeurs. Appid 480. Personne n'y joue.",
-    `Et pourtant, Steam a compté ${hours.toLocaleString("fr-FR")} heures. Sur ton compte.`,
-    "On ne posera pas de questions.",
-    "Steam, peut-être.",
+    t("Spacewar n'est pas vraiment un jeu."),
+    t("C'est l'application de test que Valve fournit aux développeurs. Appid 480. Personne n'y joue."),
+    t("Et pourtant, Steam a compté {h} heures. Sur ton compte.", { h: hours.toLocaleString(locale()) }),
+    t("On ne posera pas de questions."),
+    t("Steam, peut-être."),
   ];
   return (
     <div id="eggPitch">

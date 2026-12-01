@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import type { Device } from "./input";
+import { defaultLang, setLang, type Lang } from "./i18n";
 import { isAdult } from "./rails";
 import type { Game } from "./types";
 
@@ -23,6 +24,7 @@ export interface Settings {
   hideAdult: boolean;
   showEpicFree: boolean;
   optsV: number;
+  lang: Lang;
   autostart: boolean;
   bgm: boolean;
   volTrailer: number;
@@ -53,12 +55,13 @@ const split = (all: Game[], hideAdult: boolean) => ({
   games: all.filter((g) => !g.hidden && !(hideAdult && isAdult(g))),
   hiddenGames: all.filter((g) => g.hidden),
 });
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], vibration: true, theme: "auto", autostart: false, showUpdates: true, showRecent: true, showGems: true, showSizes: true, showReviews: true, onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1 };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], vibration: true, theme: "auto", autostart: false, showUpdates: true, showRecent: true, showGems: true, showSizes: true, showReviews: true, onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1, lang: defaultLang() };
 function loadSettings(): Settings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
     const s: Settings = { ...DEFAULTS, onboarded: saved !== null, ...JSON.parse(saved ?? "{}") };
     if (s.optsV !== 1) Object.assign(s, { showRecent: true, showGems: true, showReviews: true, showSizes: true, showUpdates: true, optsV: 1 });
+    setLang(s.lang);
     return s;
   } catch {
     return DEFAULTS;
@@ -155,6 +158,7 @@ export const useStore = create<State>((set) => ({
   setOpt: (p) => set((s) => {
     const settings = { ...s.settings, ...p };
     save(settings);
+    if (p.lang) setLang(p.lang);
     return "hideAdult" in p ? { settings, ...split(s.allGames, settings.hideAdult) } : { settings };
   }),
   setSplash: (splash) => set((s) => { const settings = { ...s.settings, splash }; save(settings); return { settings, splashReplay: s.splashReplay + 1 }; }),

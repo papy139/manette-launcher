@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getLang } from "./i18n";
 
 export interface SteamMeta {
   desc: string;
@@ -15,19 +16,21 @@ const cache = new Map<string, Promise<SteamMeta | null>>();
 
 export function getMeta(appid: string | null): Promise<SteamMeta | null> {
   if (!appid) return Promise.resolve(null);
-  let p = cache.get(appid);
+  const key = `${appid}:${getLang()}`;
+  let p = cache.get(key);
   if (!p) {
-    p = invoke<SteamMeta | null>("get_meta", { appId: appid }).catch(() => { cache.delete(appid); return null; });
-    cache.set(appid, p);
+    p = invoke<SteamMeta | null>("get_meta", { appId: appid, lang: getLang() }).catch(() => { cache.delete(key); return null; });
+    cache.set(key, p);
   }
   return p;
 }
 
 export function peekMeta(appid: string): Promise<SteamMeta | null> {
-  const p = cache.get(appid);
+  const key = `${appid}:${getLang()}`;
+  const p = cache.get(key);
   if (p) return p;
-  return invoke<SteamMeta | null>("get_meta", { appId: appid, cachedOnly: true }).then((m) => {
-    if (m && !cache.has(appid)) cache.set(appid, Promise.resolve(m));
+  return invoke<SteamMeta | null>("get_meta", { appId: appid, cachedOnly: true, lang: getLang() }).then((m) => {
+    if (m && !cache.has(key)) cache.set(key, Promise.resolve(m));
     return m;
   }, () => null);
 }

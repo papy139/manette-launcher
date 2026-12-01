@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Game } from "../types";
+import { t } from "../i18n";
 
 export function DefaultArt({ game }: { game: Game }) {
   const hue = [...game.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
@@ -15,7 +16,7 @@ export function DefaultArt({ game }: { game: Game }) {
       <span className="ph egg">
         <i className="ph-mono" aria-hidden>480</i>
         <b>Spacewar</b>
-        <small>appid de test · aucune question</small>
+        <small>{t("appid de test · aucune question")}</small>
       </span>
     );
   }

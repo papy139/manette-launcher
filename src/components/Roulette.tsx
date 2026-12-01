@@ -6,6 +6,7 @@ import { SFX } from "../sfx";
 import type { Game } from "../types";
 import { GameArt } from "./Cover";
 import { Stores } from "./Stores";
+import { locale, t } from "../i18n";
 
 const SPIN_MS = 8200;
 
@@ -66,7 +67,7 @@ export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: nu
 
   return createPortal(
     <div id="roulette" className={won ? "won" : ""} onClick={() => { if (wonRef.current) doneRef.current(); }}>
-      <div className="rlHead">{won ? "Le dé a choisi" : `Le dé cherche parmi ${total.toLocaleString("fr-FR")} jeux…`}</div>
+      <div className="rlHead">{won ? t("Le dé a choisi") : t("Le dé cherche parmi {n} jeux…", { n: total.toLocaleString(locale()) })}</div>
       <div className="rlBox" ref={box}>
         <div className="rlTrack" ref={track}>
           {strip.map((g, i) => (

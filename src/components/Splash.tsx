@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { gameArt } from "../art";
 import { useStore, type SplashKind } from "../store";
 import { Avatar } from "./Profile";
+import { locale, t } from "../i18n";
 
 export const SPLASHES: { k: SplashKind; label: string }[] = [
   { k: "neon", label: "Néon" },
@@ -51,13 +52,13 @@ function Neon() {
 }
 
 function Blocs() {
-  const name = useStore((s) => s.settings.name) || "Joueur";
+  const name = useStore((s) => s.settings.name) || t("Joueur");
   const count = useStore((s) => s.games.length);
   return (
     <div className="spBlocs">
-      <h1>Bonjour, <em>{name}</em></h1>
+      <h1>{t("Bonjour,")} <em>{name}</em></h1>
       <div className="spBar">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</div>
-      <p>{count ? `${count.toLocaleString("fr-FR")} jeux prêts` : "Chargement de la bibliothèque"}</p>
+      <p>{count ? t("{n} jeux prêts", { n: count.toLocaleString(locale()) }) : t("Chargement de la bibliothèque")}</p>
     </div>
   );
 }
@@ -95,7 +96,7 @@ function Wall() {
           </div>
         ))}
       </div>
-      <div className="spWho"><Avatar appid={avatar} name={name || "Joueur"} className="big" /><b>{name || "Joueur"}</b></div>
+      <div className="spWho"><Avatar appid={avatar} name={name || t("Joueur")} className="big" /><b>{name || t("Joueur")}</b></div>
     </div>
   );
 }

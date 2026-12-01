@@ -2,8 +2,8 @@
 
 Tous tes jeux PC au même endroit, à lancer depuis le canapé avec une manette.
 
-L'app trouve toute seule tes jeux Steam, Epic, Ubisoft Connect, GOG, EA app, Battle.net, Rockstar,
-Amazon Games et Riot. Pour chaque jeu, tu vois sa fiche, sa bande-annonce et ton temps de jeu.
+L'app trouve toute seule tes jeux Steam, Epic, Xbox / Game Pass, Ubisoft Connect, GOG, EA app, Battle.net,
+Rockstar, Amazon Games et Riot. Pour chaque jeu, tu vois sa fiche, sa bande-annonce et ton temps de jeu.
 Tu le lances en appuyant sur A.
 
 ## Installer (Windows 10 / 11)
@@ -29,6 +29,7 @@ Tu le lances en appuyant sur A.
 - Thèmes de couleur, effets d'ambiance, sons, vibrations, profil avec avatar et pseudo.
 - On peut éteindre ou mettre le PC en veille sans quitter le canapé.
 - Ça marche à la manette (compatible Xbox), au clavier et à la souris.
+- En français ou en anglais (Paramètres > Affichage > Langue).
 
 ## Pour les développeurs
 

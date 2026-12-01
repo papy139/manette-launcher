@@ -1,5 +1,6 @@
 import { useStore } from "../store";
 import { Glyph, type Prompt } from "./Glyph";
+import { t } from "../i18n";
 
 export function Legend() {
   const screen = useStore((s) => s.screen);
@@ -15,7 +16,7 @@ export function Legend() {
   if (device === "mouse" && !qmOpen && !confirm && screen !== "page" && screen !== "rand") items = [["a", "Fiche"], ["b", "Retour"], ["menu", "Paramètres"], ["sound", "Son"]];
   return (
     <footer id="legend">
-      {items.map(([a, label]) => <span key={a}><Glyph a={a} />{label}</span>)}
+      {items.map(([a, label]) => <span key={a}><Glyph a={a} />{t(label)}</span>)}
     </footer>
   );
 }

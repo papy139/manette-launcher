@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef } from "react";
 import { setTheme } from "./accent";
+import { t } from "./i18n";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
@@ -104,13 +105,13 @@ export default function App() {
         .then(() => { void findSizes(); })
         .then(findInfo)
         .then(findArt),
-      () => showToast("Impossible de lire la bibliothèque"),
+      () => showToast(t("Impossible de lire la bibliothèque")),
     );
     window.setTimeout(() => {
       invoke<string | null>("check_update").then((v) => {
         if (!v) return;
         useStore.getState().setUpdate(v);
-        showToast(`Mise à jour ${v} disponible dans les Paramètres`);
+        showToast(t("Mise à jour {v} disponible dans les Paramètres", { v }));
       }, () => {});
     }, 4000);
     addEventListener("focus", rescan);
@@ -140,7 +141,7 @@ export default function App() {
       SFX.toggle();
       s.toggleSetting("music");
       const on = useStore.getState().settings.music;
-      return s.showToast(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé", on ? "vol" : "mute");
+      return s.showToast(t(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé"), on ? "vol" : "mute");
     }
     if (s.wheel) return;
     if (s.reader) { if (a === "b") { SFX.back(); s.setReader(false); } return; }

@@ -4,6 +4,7 @@ import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 import { Glyph } from "./Glyph";
+import { t } from "../i18n";
 
 const ROWS = ["1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn-'.!", "⇧⎵⌫✓"];
 const LABEL: Record<string, string> = { "⇧": "Maj", "⎵": "Espace", "⌫": "Effacer", "✓": "Valider" };
@@ -64,7 +65,7 @@ export function PadKeyboard() {
   if (!req) return null;
   return (
     <div id="padKb">
-      <div className="label">{req.title}</div>
+      <div className="label">{t(req.title)}</div>
       <div className="pkValue">{value}<i className="pkCaret" /></div>
       <div className="srKb">
         {ROWS.map((row, i) => (
@@ -72,13 +73,13 @@ export function PadKeyboard() {
             {[...row].map((k, j) => (
               <span key={k} className={`srKey${LABEL[k] ? " wide" : ""}${k === "⇧" && caps ? " on" : ""}${r === i && c === j ? " sel" : ""}`}
                 onMouseEnter={() => { setR(i); setC(j); }} onClick={() => type(k)}>
-                {LABEL[k] ?? (caps ? k.toUpperCase() : k)}
+                {LABEL[k] ? t(LABEL[k]!) : (caps ? k.toUpperCase() : k)}
               </span>
             ))}
           </div>
         ))}
       </div>
-      <p className="srHint"><Glyph a="a" /> taper · <Glyph a="x" /> effacer · <Glyph a="y" /> espace · <Glyph a="b" /> valider</p>
+      <p className="srHint"><Glyph a="a" /> {t("taper")} · <Glyph a="x" /> {t("effacer")} · <Glyph a="y" /> {t("espace")} · <Glyph a="b" /> {t("valider")}</p>
     </div>
   );
 }

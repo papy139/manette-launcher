@@ -1,6 +1,7 @@
 import type { CSSProperties, JSX } from "react";
 import { LABELS, LOGOS } from "./components/Stores";
 import { knownTime, padLevel } from "./rails";
+import { t } from "./i18n";
 import { useStore } from "./store";
 import type { Game } from "./types";
 
@@ -38,15 +39,15 @@ const DURATION: Record<string, [IconName, string]> = { C: ["flag", "< 10 h"], M:
 const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop en ligne"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
 
 export function playedLabel(seconds: number, known = true): string {
-  if (seconds <= 0) return known ? "Jamais lancé" : "Temps inconnu";
-  return seconds < 3600 ? "Moins d'1 h jouée" : `${Math.round(seconds / 3600)} h jouées`;
+  if (seconds <= 0) return t(known ? "Jamais lancé" : "Temps inconnu");
+  return seconds < 3600 ? t("Moins d'1 h jouée") : t("{n} h jouées", { n: Math.round(seconds / 3600) });
 }
 
 export function sizeLabel(bytes: number): string {
   const go = bytes / 1024 ** 3;
-  if (go >= 100) return `${Math.round(go)} Go`;
-  if (go >= 1) return `${go.toFixed(1).replace(".", ",").replace(",0", "")} Go`;
-  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} Mo`;
+  if (go >= 100) return `${Math.round(go)} ${t("Go")}`;
+  if (go >= 1) return `${go.toFixed(1).replace(/\.0$/, "").replace(".", t(","))} ${t("Go")}`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t("Mo")}`;
 }
 
 export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
@@ -55,18 +56,18 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   const pad = padLevel(g);
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
-  if (pad !== null) icon(pad >= 3 ? "hl" : pad === 0 ? "dim" : "", "pad", PAD_LABEL[pad] ?? "");
+  if (pad !== null) icon(pad >= 3 ? "hl" : pad === 0 ? "dim" : "", "pad", t(PAD_LABEL[pad] ?? ""));
   if (g.genre) icon("", "genre", g.genre);
   const dur = g.duration ? DURATION[g.duration] : undefined;
-  if (where !== "page" && dur) icon("", ...dur);
-  for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) icon("", ...mode); }
+  if (where !== "page" && dur) icon("", dur[0], t(dur[1]));
+  for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) icon("", mode[0], t(mode[1])); }
   if (where !== "page") icon(g.playtime ? "" : "dim", "clock", playedLabel(g.playtime, knownTime(g)));
   for (const s of new Set(g.stores.split(","))) {
     if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, LABELS[s] ?? s]);
   }
-  if (g.installed) icon("ok", "check", size ? `Installé · ${sizeLabel(size)}` : "Installé");
-  else icon("dim", "down", size ? `À installer · ${sizeLabel(size)}` : "À installer");
-  if (showUpdates && where !== "page" && g.installed && g.needsUpdate) icon("warn", "down", "Mise à jour requise");
+  if (g.installed) icon("ok", "check", size ? `${t("Installé")} · ${sizeLabel(size)}` : t("Installé"));
+  else icon("dim", "down", size ? `${t("À installer")} · ${sizeLabel(size)}` : t("À installer"));
+  if (showUpdates && where !== "page" && g.installed && g.needsUpdate) icon("warn", "down", t("Mise à jour requise"));
   return (
     <>
       {f.map(([cls, svg, label], k) => (

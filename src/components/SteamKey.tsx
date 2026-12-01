@@ -5,6 +5,7 @@ import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { loadGames, useStore } from "../store";
 import { Glyph } from "./Glyph";
+import { locale, t } from "../i18n";
 
 type Item = "open" | "field" | "ok" | "clear" | "later";
 
@@ -23,26 +24,26 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
     if (running.current || !key.trim()) return;
     running.current = true;
     setBusy(true);
-    setMsg({ text: "Steam cherche vos jeux…", err: false });
+    setMsg({ text: t("Steam cherche vos jeux…"), err: false });
     invoke<number>("steam_key_set", { key }).then(
       (added) => {
         SFX.win();
         setValue("");
         onKeyChange(true);
-        setMsg({ text: added ? `${added.toLocaleString("fr-FR")} jeux ajoutés à la bibliothèque` : "Clé enregistrée : la bibliothèque était déjà complète", err: false });
+        setMsg({ text: added ? t("{n} jeux ajoutés à la bibliothèque", { n: added.toLocaleString(locale()) }) : t("Clé enregistrée : la bibliothèque était déjà complète"), err: false });
         void loadGames();
       },
-      (e: unknown) => { SFX.edge(); setMsg({ text: String(e), err: true }); },
+      (e: unknown) => { SFX.edge(); setMsg({ text: t(String(e)), err: true }); },
     ).finally(() => { running.current = false; setBusy(false); });
   };
 
   const act = (it: Item) => {
     const { value } = latest.current;
-    if (it === "open") { SFX.ok(); invoke("open_steam_key_page").catch(() => setMsg({ text: "Impossible d'ouvrir le navigateur", err: true })); }
+    if (it === "open") { SFX.ok(); invoke("open_steam_key_page").catch(() => setMsg({ text: t("Impossible d'ouvrir le navigateur"), err: true })); }
     else if (it === "field") { SFX.ok(); field.current?.focus(); }
     else if (it === "ok") submit(value);
     else if (it === "later") { SFX.back(); onLater?.(); }
-    else if (it === "clear") { SFX.back(); invoke("steam_key_clear").then(() => { setSel(2); onKeyChange(false); setMsg({ text: "Clé retirée (les jeux ajoutés restent)", err: false }); }); }
+    else if (it === "clear") { SFX.back(); invoke("steam_key_clear").then(() => { setSel(2); onKeyChange(false); setMsg({ text: t("Clé retirée (les jeux ajoutés restent)"), err: false }); }); }
   };
 
   useEffect(() => { if (items[sel] !== "field") field.current?.blur(); }, [sel]);
@@ -67,28 +68,26 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
   return (
     <div id="steamKey">
       <p className="qmText">
-        Steam ne garde sur ce PC que les jeux <b>déjà lancés</b>. Avec votre clé API Steam (gratuite), l'app récupère
-        aussi <b>tous les jeux que vous possédez</b>, même ceux jamais lancés : de quoi retrouver des idées dans votre
-        propre bibliothèque.
+        {t("Steam ne garde sur ce PC que les jeux")} <b>{t("déjà lancés")}</b>. {t("Avec votre clé API Steam (gratuite), l'app récupère aussi")} <b>{t("tous les jeux que vous possédez")}</b>{t(", même ceux jamais lancés : de quoi retrouver des idées dans votre propre bibliothèque.")}
       </p>
       <ol className="qmSteps">
-        <li><span>Ouvrez la page Steam ci-dessous et connectez-vous.</span></li>
-        <li><span>Nom de domaine : écrivez <b>localhost</b>, puis acceptez.</span></li>
-        <li><span>Copiez la clé et collez-la ici (Ctrl+V).</span></li>
+        <li><span>{t("Ouvrez la page Steam ci-dessous et connectez-vous.")}</span></li>
+        <li><span>{t("Nom de domaine : écrivez")} <b>localhost</b>{t(", puis acceptez.")}</span></li>
+        <li><span>{t("Copiez la clé et collez-la ici (Ctrl+V).")}</span></li>
       </ol>
-      <div className={cls("open")} onMouseEnter={hover("open")} onClick={() => act("open")}><span>Ouvrir la page Steam</span></div>
+      <div className={cls("open")} onMouseEnter={hover("open")} onClick={() => act("open")}><span>{t("Ouvrir la page Steam")}</span></div>
       <div className={cls("field")} onMouseEnter={hover("field")} onClick={() => { setSel(1); field.current?.focus(); }}>
         <input ref={field} id="keyField" type="password" spellCheck={false} autoComplete="off" maxLength={64}
-          placeholder={hasKey ? "Clé enregistrée · coller une nouvelle clé" : "Clé (32 caractères)"}
+          placeholder={t(hasKey ? "Clé enregistrée · coller une nouvelle clé" : "Clé (32 caractères)")}
           value={value} onChange={(e) => setValue(e.target.value)} onFocus={() => setSel(1)} />
       </div>
       <div className={cls("ok")} onMouseEnter={hover("ok")} onClick={() => act("ok")}>
-        <span>{busy ? "Recherche…" : "Valider"}</span>
+        <span>{t(busy ? "Recherche…" : "Valider")}</span>
       </div>
-      {hasKey && <div className={cls("clear")} onMouseEnter={hover("clear")} onClick={() => act("clear")}><span>Retirer la clé</span></div>}
-      {onLater && <div className={`${cls("later")} later`} onMouseEnter={hover("later")} onClick={() => act("later")}><span>Plus tard</span></div>}
+      {hasKey && <div className={cls("clear")} onMouseEnter={hover("clear")} onClick={() => act("clear")}><span>{t("Retirer la clé")}</span></div>}
+      {onLater && <div className={`${cls("later")} later`} onMouseEnter={hover("later")} onClick={() => act("later")}><span>{t("Plus tard")}</span></div>}
       {msg && <p className={`qmMsg${msg.err ? " err" : ""}`}>{msg.text}</p>}
-      <p className="qmText dim">La clé reste sur ce PC et ne sert qu'à lire la liste de vos jeux.{!onLater && <> <Glyph a="b" /> pour revenir.</>}</p>
+      <p className="qmText dim">{t("La clé reste sur ce PC et ne sert qu'à lire la liste de vos jeux.")}{!onLater && <> <Glyph a="b" /> {t("pour revenir.")}</>}</p>
     </div>
   );
 }

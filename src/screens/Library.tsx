@@ -6,6 +6,7 @@ import { bump, press } from "../feedback";
 import { Facts, ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
+import { locale, t } from "../i18n";
 import { moveInGrid, moveInRow, visibleRange } from "../nav";
 import { FILTERS, libraryList, MOODS, PLATFORMS, SORTS, PADS } from "../rails";
 import { SFX } from "../sfx";
@@ -63,7 +64,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
   latest.current = { list, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow };
   const SORT_ROWS = [{ key: "libSort", title: "Trier par", opts: SORTS }, { key: "libPlatform", title: "Plateforme", opts: PLATFORMS }, { key: "libMood", title: "Envie de", opts: MOODS }, { key: "libPad", title: "Manette", opts: PADS }] as const;
   const RESET = SORT_ROWS.length;
-  const reset = () => { SFX.toggle(); useStore.getState().setOpt({ libSort: 0, libPlatform: 0, libMood: 0, libPad: 0 }); useStore.getState().showToast("Filtres réinitialisés"); };
+  const reset = () => { SFX.toggle(); useStore.getState().setOpt({ libSort: 0, libPlatform: 0, libMood: 0, libPad: 0 }); useStore.getState().showToast(t("Filtres réinitialisés")); };
   const choose = (row: number, v: number) => { SFX.toggle(); useStore.getState().setOpt({ [SORT_ROWS[row]!.key]: v }); };
 
   useEffect(() => onAction((a: Action) => {
@@ -146,35 +147,35 @@ export function Library({ fav = false }: { fav?: boolean }) {
     <section id={me} className={`screen libScreen${visible ? "" : " off"}`} onWheel={onWheel}>
       <div id="libHead">
         <div id="libTitle">
-          <h2>{fav ? "Favoris" : "Bibliothèque"}</h2>
-          <span id="libCount">{list.length.toLocaleString("fr-FR")} jeu{list.length > 1 ? "x" : ""}</span>
+          <h2>{fav ? t("Favoris") : t("Bibliothèque")}</h2>
+          <span id="libCount">{list.length.toLocaleString(locale())} {list.length > 1 ? t("jeux") : t("jeu")}</span>
         </div>
         <div id="filters" ref={filtersRef}>
           {FILTERS.map((f, i) => (
             <span key={f.label} className={`flt${i === filter ? " on" : ""}${zone === "filter" && i === filter ? " focus" : ""}`}
               onClick={() => { SFX.move(); setZone("grid"); setFilterTo(i); }}>
-              {f.label}
+              {t(f.label)}
             </span>
           ))}
           <span id="sortBtn" className={`${zone === "sort" ? "focus" : ""}${sortOpen ? " open" : ""}${sort || platform || mood || pad ? " on" : ""}`}
             onClick={() => { SFX.ok(); setZone("sort"); setSortRow(0); setSortOpen(!sortOpen); }}>
             {ICONS.sort}
-            {SORTS[sort]?.label}{platform ? ` · ${PLATFORMS[platform]?.label}` : ""}{mood ? ` · ${MOODS[mood]?.label}` : ""}{pad ? ` · ${PADS[pad]?.label}` : ""}
+            {t(SORTS[sort]?.label ?? "")}{platform ? ` · ${t(PLATFORMS[platform]?.label ?? "")}` : ""}{mood ? ` · ${t(MOODS[mood]?.label ?? "")}` : ""}{pad ? ` · ${t(PADS[pad]?.label ?? "")}` : ""}
           </span>
           {sortOpen && (
             <div id="sortPop">
               {SORT_ROWS.map((row, r) => (
                 <div key={row.key} className={`sortRow${sortRow === r ? " sel" : ""}`} onMouseEnter={() => setSortRow(r)}>
-                  <b>{row.title}</b>
+                  <b>{t(row.title)}</b>
                   <div className="chips">
                     {row.opts.map((o, i) => (
-                      <span key={o.label} className={`chip${[sort, platform, mood, pad][r] === i ? " on" : ""}`} onClick={() => choose(r, i)}>{o.label}</span>
+                      <span key={o.label} className={`chip${[sort, platform, mood, pad][r] === i ? " on" : ""}`} onClick={() => choose(r, i)}>{t(o.label)}</span>
                     ))}
                   </div>
                 </div>
               ))}
               <div className={`sortRow sortReset${sortRow === RESET ? " sel" : ""}${sort || platform || mood || pad ? "" : " idle"}`} onMouseEnter={() => setSortRow(RESET)} onClick={reset}>
-                <b>Réinitialiser les filtres</b>
+                <b>{t("Réinitialiser les filtres")}</b>
               </div>
             </div>
           )}
@@ -201,10 +202,10 @@ export function Library({ fav = false }: { fav?: boolean }) {
       {!list.length && (fav && !games.length ? (
         <div id="empty" className="noFav">
           {ICONS.heart}
-          <b>Vous n'avez pas encore de favori</b>
-          <span>Ouvrez la fiche d'un jeu et touchez le cœur pour l'ajouter ici.</span>
+          <b>{t("Vous n'avez pas encore de favori")}</b>
+          <span>{t("Ouvrez la fiche d'un jeu et touchez le cœur pour l'ajouter ici.")}</span>
         </div>
-      ) : <div id="empty">Aucun jeu dans ce filtre</div>)}
+      ) : <div id="empty">{t("Aucun jeu dans ce filtre")}</div>)}
       {game && (
         <div id="libInfo">
           <Ident game={game} id="libIdent" />

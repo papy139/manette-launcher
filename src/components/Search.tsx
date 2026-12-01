@@ -8,6 +8,7 @@ import type { Game } from "../types";
 import { GameArt } from "./Cover";
 import { Glyph } from "./Glyph";
 import { Stores } from "./Stores";
+import { t } from "../i18n";
 
 const ROWS = ["1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN-'", "⎵⌫"];
 const MAX = 10;
@@ -100,9 +101,9 @@ export function Search() {
     <div id="search">
       <div className="srBar">
         {ICONS.search}
-        <input ref={field} value={q} placeholder="Rechercher un jeu" spellCheck={false} autoComplete="off" maxLength={40}
+        <input ref={field} value={q} placeholder={t("Rechercher un jeu")} spellCheck={false} autoComplete="off" maxLength={40}
           onChange={(e) => setQ(e.target.value)} />
-        <span className="srCount">{q ? `${results.length === MAX ? `${MAX}+` : results.length} résultat${results.length > 1 ? "s" : ""}` : ""}</span>
+        <span className="srCount">{q ? t(results.length > 1 ? "{n} résultats" : "{n} résultat", { n: results.length === MAX ? `${MAX}+` : results.length }) : ""}</span>
       </div>
       <div className="srKb">
         {ROWS.map((row, i) => (
@@ -111,7 +112,7 @@ export function Search() {
               <span key={k} className={`srKey${k === "⎵" ? " wide" : ""}${zone === "kb" && r === i && c === j ? " sel" : ""}`}
                 onMouseEnter={() => { if (currentDevice() === "mouse") { setZone("kb"); setR(i); setC(j); } }}
                 onClick={() => type(k)}>
-                {k === "⎵" ? "Espace" : k === "⌫" ? "Effacer" : k}
+                {k === "⎵" ? t("Espace") : k === "⌫" ? t("Effacer") : k}
               </span>
             ))}
           </div>
@@ -126,9 +127,9 @@ export function Search() {
             <Stores game={g} />
           </div>
         ))}
-        {q && !results.length && <p className="srNone">Aucun jeu ne correspond à « {q} »</p>}
+        {q && !results.length && <p className="srNone">{t("Aucun jeu ne correspond à « {q} »", { q })}</p>}
       </div>
-      <p className="srHint"><Glyph a="a" /> taper · <Glyph a="x" /> effacer · <Glyph a="y" /> espace · <Glyph a="b" /> fermer</p>
+      <p className="srHint"><Glyph a="a" /> {t("taper")} · <Glyph a="x" /> {t("effacer")} · <Glyph a="y" /> {t("espace")} · <Glyph a="b" /> {t("fermer")}</p>
     </div>
   );
 }

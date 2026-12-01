@@ -1,5 +1,6 @@
 import type { Device } from "../input";
 import { useStore } from "../store";
+import { t } from "../i18n";
 
 export type Prompt = "a" | "b" | "x" | "y" | "lb" | "rb" | "menu" | "sound";
 
@@ -12,5 +13,5 @@ const PROMPTS: Record<Device, Record<Prompt, [string, boolean]>> = {
 export function Glyph({ a }: { a: Prompt }) {
   const device = useStore((s) => s.device);
   const [label, square] = PROMPTS[device][a];
-  return <i className={`g${square ? " sq" : ""}${device !== "pad" ? " key" : ""}`}>{label}</i>;
+  return <i className={`g${square ? " sq" : ""}${device !== "pad" ? " key" : ""}`}>{t(label)}</i>;
 }

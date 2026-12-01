@@ -8,6 +8,7 @@ import { Glyph } from "./Glyph";
 import { AvatarPicker } from "./Profile";
 import { advancedRows, hiddenRows, mainRows, Panel, PANELS } from "./Settings";
 import { SteamKey } from "./SteamKey";
+import { t } from "../i18n";
 
 const TITLES: Record<NonNullable<QmSub>, string> = {
   profile: "Profil", avatar: "Avatar", sound: "Son", display: "Affichage", advanced: "Avancé", steam: "Tous mes jeux Steam",
@@ -32,7 +33,7 @@ export function QuickMenu() {
     <>
       <div id="qmDim" onClick={() => { SFX.back(); useStore.getState().setQm(false); }} />
       <aside id="qm">
-        <h3>{sub ? TITLES[sub] : "Paramètres"}</h3>
+        <h3>{t(sub ? TITLES[sub] : "Paramètres")}</h3>
         {open && sub === null && <Panel key="main" id={null} rows={mainRows(full, setFull, hasKey, update)} />}
         {sub === "profile" && <Panel key="profile" id="profile" rows={PANELS.profile} />}
         {sub === "sound" && <Panel key="sound" id="sound" rows={PANELS.sound} />}
@@ -43,7 +44,7 @@ export function QuickMenu() {
         {sub === "hidden" && <Panel key="hidden" id="hidden" rows={hiddenRows(hiddenGames)} />}
         {sub === "avatar" && <AvatarPicker />}
         {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
-        <p id="qmHint"><Glyph a="b" /> {sub ? "pour revenir" : "pour fermer"} · <Glyph a="sound" /> coupe le son à tout moment</p>
+        <p id="qmHint"><Glyph a="b" /> {t(sub ? "pour revenir" : "pour fermer")} · <Glyph a="sound" /> {t("coupe le son à tout moment")}</p>
       </aside>
     </>
   );

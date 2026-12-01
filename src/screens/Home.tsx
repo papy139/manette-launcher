@@ -9,13 +9,14 @@ import { Facts } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
 import { moveInRow } from "../nav";
+import { locale, t } from "../i18n";
 import { buildRows, daySeed } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 import type { FreeGame, Game } from "../types";
 
 const flat = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
-const day = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 const asGame = (f: FreeGame, i: number): Game => ({
   id: -1 - i, name: f.title, norm: flat(f.title), tags: "", pad: null, genre: null, modes: null, duration: null, pitch: null,
   stores: f.store, installed: false, playtime: 0, steamAppId: f.store === "Steam" ? f.slug : null, epicAppName: null, lastPlayed: null, favorite: false,
@@ -24,10 +25,10 @@ const asGame = (f: FreeGame, i: number): Game => ({
 });
 const claim = (g: Game) => {
   SFX.ok();
-  invoke("open_free", { store: g.free!.store, id: g.free!.slug }).catch(() => useStore.getState().showToast("Impossible d'ouvrir la page du magasin"));
+  invoke("open_free", { store: g.free!.store, id: g.free!.slug }).catch(() => useStore.getState().showToast(t("Impossible d'ouvrir la page du magasin")));
 };
 
-const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 
 export function Home() {
   const games = useStore((s) => s.games);
@@ -42,7 +43,7 @@ export function Home() {
     const owned = new Set(games.flatMap((g) => [g.norm, g.steamAppId ?? ""]));
     const items = free
       .filter((f) => !owned.has(flat(f.title)) && !(f.store === "Steam" && owned.has(f.slug)))
-      .map((f, i) => ({ game: asGame(f, i), why: f.store === "Steam" ? "Temps limité" : f.now ? `Jusqu'au ${day(f.until)}` : `Dès le ${day(f.from)}` }));
+      .map((f, i) => ({ game: asGame(f, i), why: f.store === "Steam" ? t("Temps limité") : f.now ? t("Jusqu'au {d}", { d: day(f.until) }) : t("Dès le {d}", { d: day(f.from) }) }));
     if (!showEpicFree || !items.length) return base;
     const at = base.findIndex((r) => r.title === "Pour ce soir");
     base.splice(at < 0 ? base.length : at + 1, 0, { title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
@@ -119,24 +120,24 @@ export function Home() {
   };
 
   const kicker = !item || !game ? ""
-    : row?.title === "Reprendre" ? (game.lastPlayed ? `Reprendre · dernière partie le ${shortDate(game.lastPlayed)}` : "Reprendre")
-    : game.free ? `Gratuit sur ${game.free.store === "Epic" ? "Epic Games" : "Steam"} · ${item.why.toLowerCase()}`
-    : item.why || (row?.title ?? "");
+    : row?.title === "Reprendre" ? (game.lastPlayed ? t("Reprendre · dernière partie le {d}", { d: shortDate(game.lastPlayed) }) : t("Reprendre"))
+    : game.free ? t("Gratuit sur {store} · {why}", { store: game.free.store === "Epic" ? "Epic Games" : "Steam", why: item.why.toLowerCase() })
+    : item.why || (row ? t(row.title) : "");
 
   return (
     <section id="home" className={`screen${visible ? "" : " off"}`} onWheel={onWheel}>
       {!rows.length ? (
-        <div id="spot"><div className="label">Aucun jeu pour l'instant</div></div>
+        <div id="spot"><div className="label">{t("Aucun jeu pour l'instant")}</div></div>
       ) : (
         <div id="spot" className="swap" key={game?.id ?? "vide"}>
           <div className="label" id="kicker">{kicker}</div>
           {game && <Ident game={game} id="ident" />}
           <div className="facts" id="meta">
-            {game?.free ? <span className="fact hl">{game.free.now ? `Offert par ${game.free.store === "Epic" ? "Epic Games" : "Steam"} · à toi pour toujours une fois récupéré` : `Gratuit sur Epic Games à partir du ${day(game.free.from)}`}</span> : game && <Facts game={game} where="home" />}
+            {game?.free ? <span className="fact hl">{game.free.now ? t("Offert par {store} · à toi pour toujours une fois récupéré", { store: game.free.store === "Epic" ? "Epic Games" : "Steam" }) : t("Gratuit sur Epic Games à partir du {d}", { d: day(game.free.from) })}</span> : game && <Facts game={game} where="home" />}
           </div>
           <div id="actions">
-            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? "Récupérer" : "Voir la page") : game && !game.installed ? "Installer" : "Jouer"}</span>
-            {!game?.free && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />Fiche</span>}
+            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? t("Récupérer") : t("Voir la page")) : game && !game.installed ? t("Installer") : t("Jouer")}</span>
+            {!game?.free && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />{t("Fiche")}</span>}
           </div>
         </div>
       )}
@@ -146,7 +147,7 @@ export function Home() {
         <div id="rowsIn" ref={rowsRef} style={{ transform: `translateY(${-offset}px)` }}>
         {rows.map((r, ri) => (
           <div key={r.title} className={`row${ri === hr ? " on" : ri < hr ? " past" : ""}`}>
-            <h2>{r.title}<small>{r.sub}</small></h2>
+            <h2>{t(r.title)}<small>{t(r.sub)}</small></h2>
             <div className="strip-wrap">
               <div
                 className="strip"

@@ -5,6 +5,7 @@ import { ICONS } from "../icons";
 import { moveInGrid } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
+import { t } from "../i18n";
 
 const COLS = 5;
 
@@ -38,7 +39,7 @@ export function AvatarPicker() {
     if (!f) return;
     squarePhoto(f).then(
       (data) => { SFX.win(); useStore.getState().setProfile({ photo: data, avatar: "photo" }); },
-      () => { SFX.edge(); useStore.getState().showToast("Cette image est illisible"); },
+      () => { SFX.edge(); useStore.getState().showToast(t("Cette image est illisible")); },
     );
   };
   const [sel, setSel] = useState(0);
@@ -70,14 +71,14 @@ export function AvatarPicker() {
     <div id="profile">
       <div className="profHead">
         <Avatar appid={avatar} name={name} className="big" />
-        <b>{name || "Joueur"}</b>
+        <b>{name || t("Joueur")}</b>
       </div>
-      <div className="label">Votre photo ou vos jeux les plus joués</div>
+      <div className="label">{t("Votre photo ou vos jeux les plus joués")}</div>
       <div className="avGrid">
         {choices.map((c, i) => (
           <span key={c ?? "none"} className={`avCell${sel === i ? " sel" : ""}${c === avatar ? " on" : ""}`}
             onMouseEnter={hover(i)} onClick={() => pick(i)}>
-            {c === "import" ? <i className="av add">{ICONS.photo}</i> : <Avatar appid={c} name={name || "Joueur"} />}
+            {c === "import" ? <i className="av add">{ICONS.photo}</i> : <Avatar appid={c} name={name || t("Joueur")} />}
           </span>
         ))}
       </div>

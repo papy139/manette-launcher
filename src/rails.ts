@@ -1,4 +1,5 @@
 import { fold } from "./fx";
+import { t } from "./i18n";
 import type { Game } from "./types";
 
 export interface Item { game: Game | null; why: string }
@@ -75,13 +76,13 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000):
   };
   const top = games.filter((g) => g.playtime >= 5 * 3600).sort((a, b) => b.playtime - a.playtime).slice(0, 15).map((g) => g.id);
   const tonight = [
-    ...take((g) => g.favorite && since(g) > 14 * DAY, 1, () => "Un de tes favoris"),
-    ...take((g) => g.installed && g.playtime === 0 && knownTime(g), 2, () => "Installé, jamais lancé"),
-    ...take((g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity, 2, (g) => `Pas joué depuis ${Math.max(3, Math.round(since(g) / (30 * DAY)))} mois`),
-    ...take((g) => top.includes(g.id) && since(g) > 7 * DAY, 1, () => "Valeur sûre"),
-    ...take((g) => padReady(g) && g.duration !== "I", 1, () => "Fait pour la manette"),
-    ...take((g) => has(g, "L"), 1, () => "À deux sur le canapé"),
-    ...take((g) => g.duration === "C", 1, () => "Une soirée suffit"),
+    ...take((g) => g.favorite && since(g) > 14 * DAY, 1, () => t("Un de tes favoris")),
+    ...take((g) => g.installed && g.playtime === 0 && knownTime(g), 2, () => t("Installé, jamais lancé")),
+    ...take((g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity, 2, (g) => t("Pas joué depuis {n} mois", { n: Math.max(3, Math.round(since(g) / (30 * DAY))) })),
+    ...take((g) => top.includes(g.id) && since(g) > 7 * DAY, 1, () => t("Valeur sûre")),
+    ...take((g) => padReady(g) && g.duration !== "I", 1, () => t("Fait pour la manette")),
+    ...take((g) => has(g, "L"), 1, () => t("À deux sur le canapé")),
+    ...take((g) => g.duration === "C", 1, () => t("Une soirée suffit")),
   ];
 
   const installed = resume.length ? [] : games

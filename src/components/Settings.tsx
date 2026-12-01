@@ -9,6 +9,7 @@ import { SFX, SFX_PACKS } from "../sfx";
 import { loadGames, useStore, type FontKind, type QmSub, type Section, type Settings } from "../store";
 import type { Game } from "../types";
 import { SPLASHES } from "./Splash";
+import { t } from "../i18n";
 
 export const FONTS: Record<FontKind, { label: string; display: string; text: string }> = {
   neon: { label: "Néon", display: "'Unbounded', sans-serif", text: "'Chakra Petch', sans-serif" },
@@ -58,14 +59,14 @@ const action = (label: string, icon: IconName, value: string, run: () => void): 
 const addGame = () => {
   SFX.ok();
   invoke<string | null>("add_game_exe").then(
-    (name) => { if (name) { st().showToast(`${name} ajouté à la bibliothèque`); void loadGames(); } },
-    () => st().showToast("Impossible d'ajouter ce jeu"),
+    (name) => { if (name) { st().showToast(t("{name} ajouté à la bibliothèque", { name })); void loadGames(); } },
+    () => st().showToast(t("Impossible d'ajouter ce jeu")),
   );
 };
 const installUpdate = () => {
   SFX.ok();
-  st().showToast("Téléchargement de la mise à jour…");
-  invoke("install_update").catch(() => st().showToast("Mise à jour impossible pour le moment"));
+  st().showToast(t("Téléchargement de la mise à jour…"));
+  invoke("install_update").catch(() => st().showToast(t("Mise à jour impossible pour le moment")));
 };
 
 let armed = { what: "", at: 0 };
@@ -73,12 +74,12 @@ const power = (what: string, label: string) => {
   if (armed.what !== what || Date.now() - armed.at > 4000) {
     armed = { what, at: Date.now() };
     SFX.toggle();
-    st().showToast(`Appuie encore pour ${label}`);
+    st().showToast(t("Appuie encore pour {action}", { action: t(label) }));
     return;
   }
   armed = { what: "", at: 0 };
   SFX.ok();
-  invoke("power", { action: what }).catch(() => st().showToast("Action impossible"));
+  invoke("power", { action: what }).catch(() => st().showToast(t("Action impossible")));
 };
 
 export const hiddenRows = (games: Game[]): Row[] =>
@@ -122,6 +123,7 @@ export const PANELS: Record<"profile" | "sound" | "display" | "options" | "power
     toggle("Effets d'ambiance", "fx", "spark"),
     cycle("Couleur", "theme", THEMES.map((t) => ({ v: t.v, label: t.label })), "brush"),
     cycle("Police", "font", Object.entries(FONTS).map(([v, f]) => ({ v, label: f.label })), "brush"),
+    cycle("Langue", "lang", [{ v: "fr", label: "Français" }, { v: "en", label: "English" }], "online"),
     cycle("Heure", "clock24", [{ v: true, label: "24 h" }, { v: false, label: "12 h" }], "clock"),
   ],
 };
@@ -147,7 +149,7 @@ const autostart: Row = {
     const on = !st().settings.autostart;
     invoke("set_autostart", { on }).then(
       () => { SFX.toggle(); set({ autostart: on }); },
-      () => { SFX.edge(); st().showToast("Réglage impossible"); },
+      () => { SFX.edge(); st().showToast(t("Réglage impossible")); },
     );
   },
 };
@@ -177,7 +179,7 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
     if (r.kind === "text" && currentDevice() === "pad") {
       SFX.ok();
       const key = r.key as "name" | "splashText";
-      st().openKbd({ title: r.label, value: String(st().settings[key]), max: r.max ?? 24, onChange: (v) => set({ [key]: v }) });
+      st().openKbd({ title: t(r.label), value: String(st().settings[key]), max: r.max ?? 24, onChange: (v) => set({ [key]: v }) });
       return;
     }
     if (r.kind === "text") {
@@ -214,15 +216,15 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
             onMouseEnter={() => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } }}
             onClick={() => { setSel(i); act(i, 1); }}>
             {r.icon ? ICONS[r.icon] : <i className="qiDot" />}
-            <span>{r.label}</span>
+            <span>{t(r.label)}</span>
             <span className="val">
               {r.kind === "toggle" && <span className={`sw${v ? " on" : ""}`} />}
               {r.kind === "level" && <span className="vol">{Array.from({ length: 10 }, (_, j) => <i key={j} className={j < Math.round((v as number) * 10) ? "on" : ""} />)}</span>}
-              {r.kind === "cycle" && <span className="txt">‹ {r.opts?.find((o) => o.v === v)?.label} ›</span>}
-              {(r.kind === "link" || r.kind === "action") && <span className="txt">{String(v)}{r.kind === "link" ? " ›" : ""}</span>}
+              {r.kind === "cycle" && <span className="txt">‹ {t(r.opts?.find((o) => o.v === v)?.label ?? "")} ›</span>}
+              {(r.kind === "link" || r.kind === "action") && <span className="txt">{t(String(v))}{r.kind === "link" ? " ›" : ""}</span>}
               {r.kind === "text" && (
                 <input ref={(el) => { fields.current[i] = el; }} className="qiField" type="text" spellCheck={false} autoComplete="off"
-                  maxLength={r.max} value={String(v)} placeholder={r.placeholder} onFocus={() => setSel(i)}
+                  maxLength={r.max} value={String(v)} placeholder={r.placeholder ? t(r.placeholder) : undefined} onFocus={() => setSel(i)}
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => set({ [r.key!]: e.target.value })} />
               )}

@@ -10,6 +10,7 @@ import { currentDevice, onAction, type Action } from "../input";
 import { rollDice } from "../dice";
 import { launchGame } from "../launch";
 import { setFrameShot, setVolumeTarget } from "../media";
+import { locale, t } from "../i18n";
 import { moveInRow } from "../nav";
 import { knownTime } from "../rails";
 import { SFX } from "../sfx";
@@ -18,12 +19,12 @@ import { loadGames, useStore } from "../store";
 import type { Game } from "../types";
 
 const DUR_SHORT: Record<string, [ReactNode, string]> = { C: ["< 10 h", "Pour le finir"], M: ["10-30 h", "Pour le finir"], L: ["30 h +", "Pour le finir"], I: [ICONS.inf, "Sans fin"] };
-const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 
 type Btn = "play" | "dice" | "fav" | "store" | "remove" | "hide";
 
 const REVIEW: Record<number, string> = { 9: "Extrêmement positif", 8: "Très positif", 7: "Positif", 6: "Plutôt positif", 5: "Moyen", 4: "Plutôt négatif", 3: "Négatif", 2: "Très négatif", 1: "Extrêmement négatif" };
-const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
+const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", t(","))} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 
 export function Page() {
   const visible = useStore((s) => s.screen === "page");
@@ -80,15 +81,15 @@ export function Page() {
       useStore.getState().setFavorite(g.id, v);
       setPop((p) => (v ? p + 1 : -Math.abs(p) - 1));
       invoke("set_favorite", { gameId: g.id, favorite: v }).then(
-        () => showToast(v ? "Ajouté aux favoris" : "Retiré des favoris", v ? "heart" : undefined),
-        () => { useStore.getState().setFavorite(g.id, !v); showToast("Impossible d'enregistrer"); },
+        () => showToast(v ? t("Ajouté aux favoris") : t("Retiré des favoris"), v ? "heart" : undefined),
+        () => { useStore.getState().setFavorite(g.id, !v); showToast(t("Impossible d'enregistrer")); },
       );
     }
     if (k === "remove") {
       SFX.back();
       invoke("remove_game", { gameId: g.id }).then(
-        () => { showToast(`${g.name} retiré de la bibliothèque`); useStore.getState().closePage(); void loadGames(); },
-        () => showToast("Impossible de retirer ce jeu"),
+        () => { showToast(t("{name} retiré de la bibliothèque", { name: g.name })); useStore.getState().closePage(); void loadGames(); },
+        () => showToast(t("Impossible de retirer ce jeu")),
       );
     }
     if (k === "hide") {
@@ -96,16 +97,16 @@ export function Page() {
       SFX.toggle();
       invoke("set_hidden", { gameId: g.id, hidden: v }).then(
         () => {
-          showToast(v ? `${g.name} masqué · Paramètres > Avancé > Jeux masqués pour le retrouver` : `${g.name} n'est plus masqué`);
+          showToast(v ? t("{name} masqué · Paramètres > Avancé > Jeux masqués pour le retrouver", { name: g.name }) : t("{name} n'est plus masqué", { name: g.name }));
           if (v) useStore.getState().closePage();
           void loadGames();
         },
-        () => showToast("Impossible d'enregistrer"),
+        () => showToast(t("Impossible d'enregistrer")),
       );
     }
     if (k === "store") {
       SFX.ok();
-      invoke("open_store", { gameId: g.id }).catch(() => showToast("Impossible d'ouvrir la page du magasin"));
+      invoke("open_store", { gameId: g.id }).catch(() => showToast(t("Impossible d'ouvrir la page du magasin")));
     }
   };
 
@@ -167,16 +168,16 @@ export function Page() {
         <Ident game={game} id="pIdent" />
         {credit && <div id="pCredit">{credit}</div>}
         {game.steamAppId === EGG_APPID ? <EggPitch key={game.id} hours={Math.round(game.playtime / 3600)} /> : <>
-          {why && <div className="label">Pourquoi y jouer</div>}
+          {why && <div className="label">{t("Pourquoi y jouer")}</div>}
           {why && <p id="pWhy">{why}</p>}
           {(meta?.desc || game.epicDesc) && <p id="pDesc" className={long ? "long" : ""} ref={descRef}>{meta?.desc || game.epicDesc}</p>}
-          {long && <span id="pMore" onClick={() => { SFX.ok(); useStore.getState().setReader(true); }}><Glyph a="y" /> Lire la suite</span>}
+          {long && <span id="pMore" onClick={() => { SFX.ok(); useStore.getState().setReader(true); }}><Glyph a="y" /> {t("Lire la suite")}</span>}
         </>}
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
         <div id="pActions">
           {keys.map((k, i) => (
             <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}${k === "fav" ? ` heartBtn${game.favorite ? " on" : ""}` : ""}${k === "dice" ? " diceBtn" : ""}`}
-              title={LABEL[k]} onMouseEnter={() => hover("btn", i)} onClick={() => act(i, game)}>
+              title={t(LABEL[k])} onMouseEnter={() => hover("btn", i)} onClick={() => act(i, game)}>
               <span className="gl"><Glyph a="a" /></span>
               {k === "dice" && ICONS.dice}
               {k === "fav" && (
@@ -185,24 +186,24 @@ export function Page() {
                   {pop > 0 && game.favorite && Array.from({ length: 8 }, (_, k) => <i key={k} style={{ "--k": k } as CSSProperties}>{ICONS.heart}</i>)}
                 </span>
               )}
-              {k !== "fav" && LABEL[k]}
+              {k !== "fav" && t(LABEL[k])}
             </span>
           ))}
         </div>
       </div>
       <aside id="pStats" className={stats.length + (review ? 1 : 0) >= 5 ? "many" : ""}>
         {review && (
-          <div className={`stat rev r${review.revScore}`} title={`${count(review.revCount ?? 0)} avis Steam`}>
-            <b>{review.revPct} %</b><span>{REVIEW[review.revScore!]}</span>
+          <div className={`stat rev r${review.revScore}`} title={t("{n} avis Steam", { n: count(review.revCount ?? 0) })}>
+            <b>{review.revPct} %</b><span>{t(REVIEW[review.revScore!]!)}</span>
           </div>
         )}
         {stats.map(([v, l, hl]) => (
-          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" ? " dim" : ""}${l === "Mise à jour" ? " warn" : ""}`}><b>{v}</b><span>{l}</span></div>
+          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" ? " dim" : ""}${l === "Mise à jour" ? " warn" : ""}`}><b>{v}</b><span>{t(l)}</span></div>
         ))}
       </aside>
       {shots.length > 0 && (
         <div id="pShots">
-          <div className="label">Captures</div>
+          <div className="label">{t("Captures")}</div>
           <div id="pShotsRow">
             {shots.map((u, i) => (
               <div key={u} className={`shot${zone === "shot" && idx === i ? " sel" : ""}`} style={{ backgroundImage: `url("${u}")` }}
@@ -217,7 +218,7 @@ export function Page() {
             <h2>{game.name}</h2>
             <p>{meta?.desc || game.epicDesc}</p>
           </div>
-          <p className="rdHint"><Glyph a="b" /> fermer · haut / bas pour défiler</p>
+          <p className="rdHint"><Glyph a="b" /> {t("fermer · haut / bas pour défiler")}</p>
         </div>
       )}
     </section>

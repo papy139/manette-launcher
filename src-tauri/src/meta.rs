@@ -137,8 +137,8 @@ fn get(url: &str) -> Option<String> {
     agent.get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
-pub fn fetch(appid: &str) -> Result<Option<SteamMeta>, String> {
-    let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=french")).ok_or("Steam injoignable")?;
+pub fn fetch(appid: &str, lang: &str) -> Result<Option<SteamMeta>, String> {
+    let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}")).ok_or("Steam injoignable")?;
     Ok(parse_appdetails(appid, &body))
 }
 

@@ -9,6 +9,7 @@ import { SFX } from "../sfx";
 import { useStore } from "../store";
 import { Avatar, squarePhoto } from "./Profile";
 import { SteamKey } from "./SteamKey";
+import { locale, t } from "../i18n";
 
 const SCOPE = "welcome";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -32,7 +33,7 @@ export function Welcome() {
       {step === "load" && <LoadStep next={(needKey) => (needKey ? setStep("steam") : done())} />}
       {step === "steam" && (
         <div className="wBox wSteam">
-          <h1>Tous tes jeux Steam ne sont pas encore là</h1>
+          <h1>{t("Tous tes jeux Steam ne sont pas encore là")}</h1>
           <SteamKey hasKey={false} scope={SCOPE} onLater={done} onKeyChange={(has) => { if (has) setTimeout(done, 2200); }} />
         </div>
       )}
@@ -65,7 +66,7 @@ function NameStep({ next }: { next: () => void }) {
     setSel(i);
     if (i === 0 && currentDevice() === "pad") {
       SFX.ok();
-      useStore.getState().openKbd({ title: "Ton pseudo", value: useStore.getState().settings.name, max: 20, onChange: (v) => useStore.getState().setProfile({ name: v }) });
+      useStore.getState().openKbd({ title: t("Ton pseudo"), value: useStore.getState().settings.name, max: 20, onChange: (v) => useStore.getState().setProfile({ name: v }) });
     } else if (i === 0) { SFX.ok(); if (document.activeElement === field.current) field.current?.blur(); else field.current?.focus(); }
     if (i === 1) { SFX.ok(); file.current?.click(); }
     if (i === 2) { SFX.ok(); field.current?.blur(); next(); }
@@ -74,7 +75,7 @@ function NameStep({ next }: { next: () => void }) {
     if (!f) return;
     squarePhoto(f).then(
       (data) => { SFX.win(); useStore.getState().setProfile({ photo: data, avatar: "photo" }); },
-      () => { SFX.edge(); useStore.getState().showToast("Cette image est illisible"); },
+      () => { SFX.edge(); useStore.getState().showToast(t("Cette image est illisible")); },
     );
   };
 
@@ -93,21 +94,21 @@ function NameStep({ next }: { next: () => void }) {
   const hover = (i: number) => () => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } };
   return (
     <div className="wBox">
-      <div className="label">Bienvenue</div>
-      <h1>Comment veux-tu qu'on t'appelle ?</h1>
+      <div className="label">{t("Bienvenue")}</div>
+      <h1>{t("Comment veux-tu qu'on t'appelle ?")}</h1>
       <div className={`wItem${sel === 0 ? " sel" : ""}`} onMouseEnter={hover(0)} onClick={() => act(0)}>
-        <input ref={field} className="wField" type="text" spellCheck={false} autoComplete="off" maxLength={20} placeholder="Ton pseudo"
+        <input ref={field} className="wField" type="text" spellCheck={false} autoComplete="off" maxLength={20} placeholder={t("Ton pseudo")}
           value={name} onFocus={() => setSel(0)} onChange={(e) => useStore.getState().setProfile({ name: e.target.value })} />
       </div>
       <div className={`wItem wAvatar${sel === 1 ? " sel" : ""}`} onMouseEnter={hover(1)}>
         <span className="wArrow" onClick={() => { setSel(1); cycle(-1); }}>‹</span>
-        <Avatar appid={avatar} name={name || "Joueur"} className="big" />
+        <Avatar appid={avatar} name={name || t("Joueur")} className="big" />
         <span className="wArrow" onClick={() => { setSel(1); cycle(1); }}>›</span>
-        <span className="wAvLabel" onClick={() => act(1)}>{sel === 1 && currentDevice() !== "mouse" ? "‹ › pour changer · A pour ta photo" : "Choisis ta photo de profil · clique pour importer la tienne"}</span>
+        <span className="wAvLabel" onClick={() => act(1)}>{t(sel === 1 && currentDevice() !== "mouse" ? "‹ › pour changer · A pour ta photo" : "Choisis ta photo de profil · clique pour importer la tienne")}</span>
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       </div>
-      <div className={`wItem wGo${sel === 2 ? " sel" : ""}`} onMouseEnter={hover(2)} onClick={() => act(2)}>Continuer</div>
-      <p className="wNote">Tu pourras changer ça plus tard. D'autres options de personnalisation t'attendent dans les Paramètres.</p>
+      <div className={`wItem wGo${sel === 2 ? " sel" : ""}`} onMouseEnter={hover(2)} onClick={() => act(2)}>{t("Continuer")}</div>
+      <p className="wNote">{t("Tu pourras changer ça plus tard. D'autres options de personnalisation t'attendent dans les Paramètres.")}</p>
     </div>
   );
 }
@@ -147,14 +148,14 @@ function LoadStep({ next }: { next: (needKey: boolean) => void }) {
 
   return (
     <div className="wBox">
-      <div className="label">Démarrage</div>
-      <h1>On prépare ta bibliothèque<span className="wDots"><i>.</i><i>.</i><i>.</i></span></h1>
+      <div className="label">{t("Démarrage")}</div>
+      <h1>{t("On prépare ta bibliothèque")}<span className="wDots"><i>.</i><i>.</i><i>.</i></span></h1>
       <ul className="wSteps">
         {steps.map(([label, n], i) => (
           <li key={label} className={i < doneCount ? "ok" : i === doneCount ? "now" : ""}>
             <b>{i < doneCount ? "✓" : ""}</b>
-            <span>{label}</span>
-            <em>{i < doneCount && n !== null ? (n ? `${n.toLocaleString("fr-FR")} jeux` : "aucun") : ""}</em>
+            <span>{t(label)}</span>
+            <em>{i < doneCount && n !== null ? (n ? t("{n} jeux", { n: n.toLocaleString(locale()) }) : t("aucun")) : ""}</em>
           </li>
         ))}
       </ul>

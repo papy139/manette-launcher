@@ -7,6 +7,7 @@ import { rollDice } from "../dice";
 import { press } from "../feedback";
 import { ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
+import { locale, t } from "../i18n";
 import { moveInRow } from "../nav";
 import { FILTERS, MOODS, NEVER } from "../rails";
 import { SFX } from "../sfx";
@@ -44,7 +45,7 @@ export function Random() {
   useEffect(() => { if (visible) focusGame(zone === "hist" ? recent[hi] ?? null : null, "none"); }, [visible, zone, hi, recent]);
 
   const go = () => {
-    if (!list.length) { SFX.edge(); return useStore.getState().showToast("Aucun jeu dans cette sélection"); }
+    if (!list.length) { SFX.edge(); return useStore.getState().showToast(t("Aucun jeu dans cette sélection")); }
     SFX.ok();
     press(document.getElementById("rollBtn"));
     rollDice(list);
@@ -93,19 +94,19 @@ export function Random() {
     <section id="rand" className={`screen${visible ? "" : " off"}`}>
       <div className="rdHead">
         <h2>Random</h2>
-        <span>Laisse le dé choisir ton prochain jeu</span>
+        <span>{t("Laisse le dé choisir ton prochain jeu")}</span>
       </div>
       <div className={`rdPools${zone === "pool" ? " focus" : ""}`}>
-        <b>Parmi</b>
+        <b>{t("Parmi")}</b>
         {POOLS.map((p, i) => (
-          <span key={p.label} className={`chip${i === poolIdx ? " on" : ""}`} onClick={() => setPool(i)}>{p.label}</span>
+          <span key={p.label} className={`chip${i === poolIdx ? " on" : ""}`} onClick={() => setPool(i)}>{t(p.label)}</span>
         ))}
-        <small>{list.length.toLocaleString("fr-FR")} jeu{list.length > 1 ? "x" : ""}</small>
+        <small>{list.length.toLocaleString(locale())} {list.length > 1 ? t("jeux") : t("jeu")}</small>
       </div>
       <div className={`rdPools rdMoods${zone === "mood" ? " focus" : ""}`}>
-        <b>Envie de</b>
+        <b>{t("Envie de")}</b>
         {WANTS.map((m, i) => (
-          <span key={m.label} className={`chip${i === moodIdx ? " on" : ""}`} onClick={() => setMood(i)}>{m.label}</span>
+          <span key={m.label} className={`chip${i === moodIdx ? " on" : ""}`} onClick={() => setMood(i)}>{t(m.label)}</span>
         ))}
       </div>
       <div className="rdStage">
@@ -116,12 +117,12 @@ export function Random() {
         </div>
         <span id="rollBtn" className={`btn primary cut${zone === "go" ? " sel" : ""}`} onClick={go}
           onMouseEnter={() => { if (currentDevice() === "mouse") setZone("go"); }}>
-          <span className="rdDie">{ICONS.dice}</span>Lancer le dé
+          <span className="rdDie">{ICONS.dice}</span>{t("Lancer le dé")}
           <span className="gl"><Glyph a="a" /></span>
         </span>
       </div>
       <div className="rdHist">
-        <h3>Derniers tirages</h3>
+        <h3>{t("Derniers tirages")}</h3>
         {recent.length ? (
           <div className="rdHistRow">
             {recent.map((g, i) => (
@@ -133,7 +134,7 @@ export function Random() {
               </div>
             ))}
           </div>
-        ) : <p>Tes tirages apparaîtront ici.</p>}
+        ) : <p>{t("Tes tirages apparaîtront ici.")}</p>}
       </div>
     </section>
   );

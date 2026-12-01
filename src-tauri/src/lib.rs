@@ -247,7 +247,9 @@ fn set_favorite(db: State<Db>, game_id: i64, favorite: bool) -> Result<(), Strin
 }
 
 #[tauri::command]
-async fn get_meta(db: State<'_, Db>, app_id: String, cached_only: Option<bool>) -> Result<Option<meta::SteamMeta>, String> {
+async fn get_meta(db: State<'_, Db>, app_id: String, cached_only: Option<bool>, lang: Option<String>) -> Result<Option<meta::SteamMeta>, String> {
+    let english = lang.as_deref() == Some("en");
+    let key = if english { format!("{app_id}:en") } else { app_id.clone() };
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return Err("appid invalide".into());
     }
@@ -257,7 +259,7 @@ async fn get_meta(db: State<'_, Db>, app_id: String, cached_only: Option<bool>) 
         .as_secs() as i64;
     {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
-        if let Some(m) = meta::cache_get(&conn, &app_id, now) {
+        if let Some(m) = meta::cache_get(&conn, &key, now) {
             return Ok(Some(m));
         }
     }
@@ -265,12 +267,12 @@ async fn get_meta(db: State<'_, Db>, app_id: String, cached_only: Option<bool>) 
         return Ok(None);
     }
     let id = app_id.clone();
-    let fetched = tauri::async_runtime::spawn_blocking(move || meta::fetch(&id))
+    let fetched = tauri::async_runtime::spawn_blocking(move || meta::fetch(&id, if english { "english" } else { "french" }))
         .await
         .map_err(|e| e.to_string())??;
     if let Some(m) = &fetched {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
-        meta::cache_put(&conn, &app_id, m, now);
+        meta::cache_put(&conn, &key, m, now);
     }
     Ok(fetched)
 }
