@@ -3,12 +3,13 @@ mod launch;
 mod meta;
 mod scan;
 mod steamapi;
+mod track;
 
 use std::sync::Mutex;
 use tauri::{Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-struct Db(Mutex<rusqlite::Connection>);
+pub(crate) struct Db(pub(crate) Mutex<rusqlite::Connection>);
 
 #[tauri::command]
 fn get_games(db: State<Db>) -> Result<Vec<db::GameRow>, String> {
@@ -247,6 +248,7 @@ pub fn run() {
         .setup(|app| {
             let conn = init_db(app)?;
             app.manage(Db(Mutex::new(conn)));
+            track::start(app.handle().clone(), programdata().join(r"Epic\EpicGamesLauncher\Data\Manifests"));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef } from "react";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
@@ -49,6 +50,7 @@ export default function App() {
     initMedia(frameRef.current!);
     const stopFx = startFx(fxRef.current!);
     startMusic();
+    const offGames = listen("games-changed", () => { void loadGames(); });
     const stopInput = startInput();
     const offDevice = onDevice(setDevice);
     if (!useStore.getState().settings.name) {
@@ -62,7 +64,7 @@ export default function App() {
     );
     addEventListener("keydown", unlockAudio, true);
     addEventListener("pointerdown", unlockAudio, true);
-    return () => { stopFx(); stopInput(); offDevice(); };
+    return () => { stopFx(); stopInput(); offDevice(); void offGames.then((off) => off()); };
   }, []);
 
   useEffect(() => {
