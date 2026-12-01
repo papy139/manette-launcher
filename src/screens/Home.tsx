@@ -14,7 +14,6 @@ import { useStore } from "../store";
 import type { Game } from "../types";
 
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-const shuffle = <T,>(a: T[]): T[] => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!]; } return a; };
 
 export function Home() {
   const games = useStore((s) => s.games);
@@ -35,14 +34,14 @@ export function Home() {
   const game = item ? (item.dice ? dice : item.game) : null;
 
   const roll = () => {
-    const pool = shuffle(games.filter((g) => (g.pad ?? 0) >= 2));
-    if (rollingRef.current || !pool.length) return;
+    const all = useStore.getState().games;
+    if (rollingRef.current || !all.length) return;
     rollingRef.current = true;
     setRolling(true);
     const steps = 14 + Math.floor(Math.random() * 6);
     let i = 0;
     const step = () => {
-      setDice(pool[i % pool.length]!);
+      setDice(all[Math.floor(Math.random() * all.length)]!);
       SFX.tick();
       if (++i < steps) { setTimeout(step, 45 + 300 * (i / steps) ** 3); return; }
       rollingRef.current = false;

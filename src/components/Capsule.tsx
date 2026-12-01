@@ -1,7 +1,6 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { ICONS } from "../icons";
-import { artUrl, retryArt } from "../art";
-import { DefaultArt } from "./DefaultArt";
+import { GameArt } from "./Cover";
 import { Stores } from "./Stores";
 import type { Item } from "../rails";
 import type { Game } from "../types";
@@ -17,14 +16,6 @@ interface Props {
 }
 
 export function Capsule({ item, game, index, focused, rolling, onHover, onClick }: Props) {
-  const appid = game?.steamAppId ?? null;
-  const [src, setSrc] = useState(appid ? artUrl(appid, "header") : null);
-  useEffect(() => setSrc(appid ? artUrl(appid, "header") : null), [appid]);
-  const onError = () => {
-    const failed = src;
-    setSrc(null);
-    if (appid && failed) void retryArt(appid, "header", failed).then((u) => { if (u) setSrc(u); });
-  };
   const label = item.dice ? (rolling ? "Le dé tourne…" : "Le dé a choisi") : item.why;
   return (
     <div
@@ -35,10 +26,8 @@ export function Capsule({ item, game, index, focused, rolling, onHover, onClick 
     >
       {!game ? (
         <span className="die">{ICONS.dice}Au hasard</span>
-      ) : src ? (
-        <img alt={game.name} src={src} onError={onError} />
       ) : (
-        <DefaultArt game={game} />
+        <GameArt key={game.id} game={game} kind="header" />
       )}
       {game && label && <span className="why">{label}</span>}
       {game && <Stores game={game} />}
