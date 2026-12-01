@@ -2,6 +2,7 @@
  * État global de l'app (Zustand) : la bibliothèque, l'écran affiché, les réglages, les messages.
  * La navigation fine (quelle carte est sélectionnée) reste dans chaque écran.
  */
+import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import type { Device } from "./input";
 import type { Game } from "./types";
@@ -28,6 +29,8 @@ interface State {
   pageGameId: number | null;
   device: Device;
   qmOpen: boolean;
+  /** Panneau « Tous mes jeux Steam » ouvert dans le menu rapide (B le ferme avant le menu). */
+  qmSub: boolean;
   settings: Settings;
   toast: { text: string; icon?: string; at: number } | null;
   setGames: (g: Game[]) => void;
@@ -36,6 +39,7 @@ interface State {
   closePage: () => void;
   setDevice: (d: Device) => void;
   setQm: (open: boolean) => void;
+  setQmSub: (open: boolean) => void;
   toggleSetting: (k: Toggle) => void;
   setVolume: (v: number) => void;
   showToast: (text: string, icon?: string) => void;
@@ -49,6 +53,7 @@ export const useStore = create<State>((set) => ({
   pageGameId: null,
   device: "keys",
   qmOpen: false,
+  qmSub: false,
   settings: loadSettings(),
   toast: null,
   setGames: (games) => set({ games }),
@@ -56,9 +61,13 @@ export const useStore = create<State>((set) => ({
   openPage: (id, from) => set({ screen: "page", pageGameId: id, from }),
   closePage: () => set((s) => ({ screen: s.from })),
   setDevice: (device) => set({ device }),
-  setQm: (qmOpen) => set({ qmOpen }),
+  setQm: (qmOpen) => set({ qmOpen, qmSub: false }),
+  setQmSub: (qmSub) => set({ qmSub }),
   toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),
   setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),
   showToast: (text, icon) => set({ toast: { text, icon, at: Date.now() } }),
   setFinished: (id, v) => set((s) => ({ games: s.games.map((g) => (g.id === id ? { ...g, finished: v } : g)) })),
 }));
+
+/** (Re)charge toute la bibliothèque depuis Rust. */
+export const loadGames = (): Promise<void> => invoke<Game[]>("get_games").then(useStore.getState().setGames);

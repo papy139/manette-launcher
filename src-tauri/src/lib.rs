@@ -2,6 +2,7 @@ mod db;
 mod launch;
 mod meta;
 mod scan;
+mod steamapi;
 
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -76,6 +77,60 @@ async fn get_meta(db: State<'_, Db>, app_id: String) -> Result<Option<meta::Stea
     Ok(fetched)
 }
 
+/// Liste complète des jeux Steam avec la clé `key` : interroge Steam (hors verrou) puis met la
+/// base à jour. Renvoie le nombre de jeux ajoutés.
+async fn steam_owned_sync(db: &State<'_, Db>, key: String) -> Result<usize, String> {
+    let steamid = steamapi::steam_id().ok_or("Compte Steam introuvable sur ce PC")?;
+    let (played, names) = tauri::async_runtime::spawn_blocking(move || steamapi::fetch_owned(&key, &steamid))
+        .await
+        .map_err(|e| e.to_string())??;
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    scan::sync_played(&mut conn, &played, &names).map_err(|e| e.to_string())
+}
+
+/// Enregistre la clé API Steam après l'avoir essayée (une clé refusée n'est pas gardée).
+#[tauri::command]
+async fn steam_key_set(db: State<'_, Db>, key: String) -> Result<usize, String> {
+    let key = key.trim().to_string();
+    if !steamapi::valid_key(&key) {
+        return Err("Une clé Steam fait 32 caractères (chiffres et lettres A à F)".into());
+    }
+    let added = steam_owned_sync(&db, key.clone()).await?;
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    steamapi::set_key(&conn, &key).map_err(|e| e.to_string())?;
+    Ok(added)
+}
+
+/// Oublie la clé (les jeux déjà ajoutés restent).
+#[tauri::command]
+fn steam_key_clear(db: State<Db>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    steamapi::clear_key(&conn).map_err(|e| e.to_string())
+}
+
+/// Une clé est-elle enregistrée ? (la clé elle-même ne sort jamais)
+#[tauri::command]
+fn steam_key_status(db: State<Db>) -> Result<bool, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    Ok(steamapi::get_key(&conn).is_some())
+}
+
+/// Au démarrage, si une clé est enregistrée : remet à jour la liste complète. `None` sans clé.
+#[tauri::command]
+async fn steam_sync(db: State<'_, Db>) -> Result<Option<usize>, String> {
+    let key = { steamapi::get_key(&*db.0.lock().map_err(|e| e.to_string())?) };
+    match key {
+        Some(k) => steam_owned_sync(&db, k).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Ouvre la page Steam où l'on obtient sa clé (adresse fixe).
+#[tauri::command]
+fn open_steam_key_page(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener().open_url("https://steamcommunity.com/dev/apikey", None::<&str>).map_err(|e| e.to_string())
+}
+
 /// Ouvre la base (dans le dossier de données de l'utilisateur).
 /// 1. Si elle est vide et qu'un export Playnite a été déposé dans `<données de l'app>\seed\`
 ///    (game.csv + data.js facultatif), il est importé (facultatif, pour garder ses notes).
@@ -119,7 +174,10 @@ pub fn run() {
             app.manage(Db(Mutex::new(conn)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_games, launch_game, open_store, set_finished, get_meta])
+        .invoke_handler(tauri::generate_handler![
+            get_games, launch_game, open_store, set_finished, get_meta,
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

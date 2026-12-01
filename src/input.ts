@@ -104,7 +104,8 @@ export function startInput(): () => void {
   raf = requestAnimationFrame(tick);
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement && e.key.length === 1) return; // on écrit dans un champ
+    // on écrit dans un champ : seules Entrée, Échap et haut/bas gardent leur rôle de navigation
+    if (e.target instanceof HTMLInputElement && !["Enter", "Escape", "ArrowUp", "ArrowDown"].includes(e.key)) return;
     const a = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!a || (e.repeat && !DIRS.includes(a))) return; // seules les flèches se répètent
     e.preventDefault();

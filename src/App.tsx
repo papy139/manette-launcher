@@ -16,8 +16,7 @@ import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
 import { Page } from "./screens/Page";
 import { SFX, unlockAudio } from "./sfx";
-import { useStore } from "./store";
-import type { Game } from "./types";
+import { loadGames, useStore } from "./store";
 
 export default function App() {
   const screen = useStore((s) => s.screen);
@@ -28,13 +27,17 @@ export default function App() {
 
   // Démarrage : calques, manette/clavier, effets, puis la bibliothèque.
   useEffect(() => {
-    const { setGames, setDevice, showToast } = useStore.getState();
+    const { setDevice, showToast } = useStore.getState();
     initAmbience([...bgRef.current!.children] as HTMLElement[], [...frameRef.current!.querySelectorAll<HTMLElement>(".fimg")], fxRef.current!);
     initMedia(frameRef.current!);
     const stopFx = startFx(fxRef.current!);
     const stopInput = startInput();
     const offDevice = onDevice(setDevice);
-    invoke<Game[]>("get_games").then(setGames, () => showToast("Impossible de lire la bibliothèque"));
+    loadGames().then(
+      // clé API Steam enregistrée : la liste complète se remet à jour en arrière-plan
+      () => invoke<number | null>("steam_sync").then((n) => { if (n !== null) void loadGames(); }, (e: unknown) => console.warn("Steam :", e)),
+      () => showToast("Impossible de lire la bibliothèque"),
+    );
     // Le son d'interface a besoin d'une première action de l'utilisateur.
     addEventListener("keydown", unlockAudio, true);
     addEventListener("pointerdown", unlockAudio, true);
@@ -61,7 +64,7 @@ export default function App() {
       return s.showToast(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé", on ? "vol" : "mute");
     }
     if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
-    if (s.qmOpen) { if (a === "b") { SFX.back(); s.setQm(false); } return; }
+    if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(false) : s.setQm(false); } return; }
     if (a === "x") return s.showToast("La recherche arrive bientôt");
     if ((a === "lb" || a === "rb") && s.screen !== "page") {
       const next = a === "lb" ? "home" : "lib";

@@ -40,6 +40,12 @@ CREATE TABLE IF NOT EXISTS game_sources (
     PRIMARY KEY (store, store_id)
 );
 
+-- Réglages gardés côté Rust (ex. la clé API Steam, que le front ne relit jamais).
+CREATE TABLE IF NOT EXISTS settings (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL
+);
+
 -- Cache des infos Steam (JSON de SteamMeta), valable 7 jours.
 CREATE TABLE IF NOT EXISTS steam_meta (
     appid      TEXT PRIMARY KEY,

@@ -1,0 +1,97 @@
+/**
+ * Panneau « Tous mes jeux Steam » du menu rapide : explique à quoi sert la clé API Steam et la
+ * fait coller une fois. La clé part tout de suite côté Rust (qui l'essaie puis la garde) ;
+ * l'écran ne la relit jamais.
+ */
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
+import { currentDevice, onAction } from "../input";
+import { moveInRow } from "../nav";
+import { SFX } from "../sfx";
+import { loadGames, useStore } from "../store";
+import { Glyph } from "./Glyph";
+
+type Item = "open" | "field" | "ok" | "clear";
+
+export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange: (has: boolean) => void }) {
+  const [sel, setSel] = useState(0);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const items: Item[] = hasKey ? ["open", "field", "ok", "clear"] : ["open", "field", "ok"];
+  const latest = useRef({ sel, items, value, busy });
+  latest.current = { sel, items, value, busy };
+
+  const submit = (key: string) => {
+    if (busy || !key.trim()) return;
+    setBusy(true);
+    setMsg({ text: "Steam cherche vos jeux…", err: false });
+    invoke<number>("steam_key_set", { key }).then(
+      (added) => {
+        SFX.win();
+        setValue("");
+        onKeyChange(true);
+        setMsg({ text: added ? `${added.toLocaleString("fr-FR")} jeux ajoutés à la bibliothèque` : "Clé enregistrée : la bibliothèque était déjà complète", err: false });
+        void loadGames();
+      },
+      (e: unknown) => { SFX.edge(); setMsg({ text: String(e), err: true }); },
+    ).finally(() => setBusy(false));
+  };
+
+  const act = (it: Item) => {
+    const { value } = latest.current;
+    if (it === "open") { SFX.ok(); invoke("open_steam_key_page").catch(() => setMsg({ text: "Impossible d'ouvrir le navigateur", err: true })); }
+    else if (it === "field") { SFX.ok(); field.current?.focus(); }
+    else if (it === "ok") submit(value);
+    else { SFX.back(); invoke("steam_key_clear").then(() => { onKeyChange(false); setMsg({ text: "Clé retirée (les jeux ajoutés restent)", err: false }); }); }
+  };
+
+  // Le champ n'a le focus que quand il est sélectionné.
+  useEffect(() => { if (items[sel] !== "field") field.current?.blur(); }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => onAction((a) => {
+    const s = useStore.getState();
+    if (!s.qmOpen || !s.qmSub) return;
+    const { sel, items, value } = latest.current;
+    if (a === "up" || a === "down") {
+      const n = moveInRow(sel, items.length, a === "up" ? -1 : 1);
+      if (n === null) return SFX.edge();
+      SFX.move();
+      setSel(n);
+    } else if (a === "a") {
+      // Entrée dans le champ = valider
+      if (items[sel] === "field" && document.activeElement === field.current) submit(value);
+      else act(items[sel]!);
+    } // B (retour à la liste) est géré par l'App.
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cls = (it: Item) => `qi${items[sel] === it ? " sel" : ""}`;
+  const hover = (it: Item) => () => { const i = items.indexOf(it); if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } };
+  return (
+    <div id="steamKey">
+      <p className="qmText">
+        Steam ne garde sur ce PC que les jeux <b>déjà lancés</b>. Avec votre clé API Steam (gratuite), l'app récupère
+        aussi <b>tous les jeux que vous possédez</b>, même ceux jamais lancés : de quoi retrouver des idées dans votre
+        propre bibliothèque.
+      </p>
+      <ol className="qmSteps">
+        <li><span>Ouvrez la page Steam ci-dessous et connectez-vous.</span></li>
+        <li><span>Nom de domaine : écrivez <b>localhost</b>, puis acceptez.</span></li>
+        <li><span>Copiez la clé et collez-la ici (Ctrl+V).</span></li>
+      </ol>
+      <div className={cls("open")} onMouseEnter={hover("open")} onClick={() => act("open")}><span>Ouvrir la page Steam</span></div>
+      <div className={cls("field")} onMouseEnter={hover("field")} onClick={() => { setSel(1); field.current?.focus(); }}>
+        <input ref={field} id="keyField" type="password" spellCheck={false} autoComplete="off" maxLength={64}
+          placeholder={hasKey ? "Clé enregistrée · coller une nouvelle clé" : "Clé (32 caractères)"}
+          value={value} onChange={(e) => setValue(e.target.value)} onFocus={() => setSel(1)} />
+      </div>
+      <div className={cls("ok")} onMouseEnter={hover("ok")} onClick={() => act("ok")}>
+        <span>{busy ? "Recherche…" : "Valider"}</span>
+      </div>
+      {hasKey && <div className={cls("clear")} onMouseEnter={hover("clear")} onClick={() => act("clear")}><span>Retirer la clé</span></div>}
+      {msg && <p className={`qmMsg${msg.err ? " err" : ""}`}>{msg.text}</p>}
+      <p className="qmText dim">La clé reste sur ce PC et ne sert qu'à lire la liste de vos jeux. <Glyph a="b" /> pour revenir.</p>
+    </div>
+  );
+}

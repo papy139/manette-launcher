@@ -14,13 +14,14 @@ le coup d'être lancés ce soir, et les lance.
 3. Ouvre **Manette Launcher**. Rien d'autre à installer.
 
 **Ce que fait cette version :**
-- Elle trouve toute seule tes **jeux installés Steam et Epic**.
+- Elle trouve toute seule tes **jeux installés Steam et Epic**, et tous tes **jeux Steam déjà lancés**
+  avec leur temps de jeu et ta dernière partie.
+- En option (menu rapide, « Tous mes jeux Steam ») : avec ta clé API Steam gratuite, elle ajoute aussi
+  les jeux que tu possèdes sans les avoir lancés. La clé reste sur ton PC.
 - Elle les lance, montre leurs infos et leur bande-annonce.
 - Elle se pilote à la manette (compatible Xbox), au clavier ou à la souris.
 
 **Pas encore :**
-- les jeux possédés mais non installés ;
-- le temps de jeu ;
 - la recherche ;
 - les autres launchers (Ubisoft, GOG…).
 
@@ -35,10 +36,11 @@ le coup d'être lancés ce soir, et les lance.
 - [x] Lancement des jeux Steam et Epic, page du magasin
 - [x] Utilisable à la manette, au clavier et à la souris, indications adaptées à l'appareil utilisé
 - [x] Effets d'ambiance propres à chaque jeu, sons d'interface, menu rapide
-- [x] Détection automatique des jeux **installés** (Steam, Epic)
-- [ ] Détection des jeux possédés non installés et du temps de jeu, sans export manuel ([docs/sources-de-jeux.md](docs/sources-de-jeux.md))
+- [x] Détection automatique des jeux **installés** (Steam, Epic) et des jeux Steam **déjà lancés**, avec temps de jeu et dernière partie
+- [x] Option clé API Steam : tous les jeux Steam possédés ([docs/sources-de-jeux.md](docs/sources-de-jeux.md))
+- [ ] Autres launchers (Ubisoft, GOG, Amazon…)
 - [ ] Mode console : l'app passe en plein écran quand on allume la manette ([docs/mode-console.md](docs/mode-console.md))
-- [ ] Suivi du temps de jeu, recherche, installeur Windows
+- [ ] Recherche
 
 ## Pour les développeurs
 

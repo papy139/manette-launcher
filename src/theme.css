@@ -259,6 +259,24 @@ body.qm #qm { translate: 0 0; }
 .vol { display: flex; gap: 3px; }
 .vol i { width: .45em; height: 1em; background: currentColor; opacity: .25; }
 .vol i.on { opacity: 1; background: var(--accent); }
+.qi .txt { font-size: .8rem; color: var(--ink-3); }
+.qi.sel .txt { color: var(--accent); }
+/* Panneau « Tous mes jeux Steam » */
+#steamKey { display: flex; flex-direction: column; gap: .3rem; }
+.qmText { font-size: .85rem; line-height: 1.5; color: var(--ink-2); margin-bottom: .6rem; }
+.qmText b { color: var(--ink); font-weight: 700; }
+.qmText.dim { margin-top: 1rem; font-size: .75rem; color: var(--ink-3); }
+.qmSteps { font-size: .85rem; line-height: 1.6; color: var(--ink-2); margin-bottom: 1rem; list-style: none; counter-reset: step; }
+.qmSteps li { display: flex; gap: .7rem; margin-bottom: .3rem; }
+.qmSteps li::before { counter-increment: step; content: counter(step); flex: none; width: 1.5em; height: 1.5em; display: grid; place-items: center; margin-top: .05em;
+  font: 900 .75rem var(--f-display); color: var(--on-accent); background: var(--accent); }
+.qmSteps b { color: var(--accent); }
+#keyField { flex: 1; min-width: 0; background: rgba(0,0,0,.35); border: 1px solid var(--line-2); color: var(--ink); padding: .55rem .7rem;
+  font: 600 .9rem var(--f-text); letter-spacing: .1em; outline: none; }
+#keyField:focus { border-color: var(--accent); }
+#keyField::placeholder { color: var(--ink-3); text-transform: none; letter-spacing: .02em; }
+.qmMsg { margin-top: .6rem; font-size: .85rem; font-weight: 600; color: var(--accent); }
+.qmMsg.err { color: #ff8a7a; }
 #qmHint { margin-top: 2rem; font-size: .8rem; line-height: 1.5; color: var(--ink-3); text-transform: uppercase; letter-spacing: .08em; }
 
 /* ============================== Légende et messages ============================== */
