@@ -38,17 +38,18 @@ fn epic_dirs(manifests: &Path) -> HashMap<String, String> {
 pub fn targets(conn: &Connection, manifests: &Path) -> Vec<Target> {
     let dirs = epic_dirs(manifests);
     let Ok(mut stmt) = conn.prepare(
-        "SELECT s.game_id, s.store, s.store_id FROM game_sources s
-         WHERE s.store IN ('Epic', 'Microsoft Store') AND s.installed = 1
+        "SELECT s.game_id, s.store, s.store_id, coalesce(s.dir, '') FROM game_sources s
+         WHERE s.store IN ('Epic', 'Microsoft Store', 'Xbox') AND s.installed = 1
          AND NOT EXISTS (SELECT 1 FROM game_sources t WHERE t.game_id = s.game_id AND t.store = 'Steam')",
     ) else { return vec![] };
-    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)));
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)));
     rows.into_iter()
         .flatten()
         .filter_map(Result::ok)
-        .filter_map(|(game, store, id)| {
+        .filter_map(|(game, store, id, dir)| {
             let needle = match store.as_str() {
                 "Epic" => dirs.get(&id)?.clone(),
+                "Xbox" if dir.to_lowercase().contains("\\xboxgames\\") => format!("{}\\", dir.trim_end_matches('\\').to_lowercase()),
                 _ => format!("\\windowsapps\\{}_", id.split('_').next()?.to_lowercase()),
             };
             Some(Target { game, store, needle })
@@ -59,7 +60,7 @@ pub fn targets(conn: &Connection, manifests: &Path) -> Vec<Target> {
 pub fn running(targets: &[Target], exes: &[String]) -> HashSet<(i64, String)> {
     targets
         .iter()
-        .filter(|t| exes.iter().any(|e| if t.store == "Epic" { e.starts_with(&t.needle) } else { e.contains(&t.needle) }))
+        .filter(|t| exes.iter().any(|e| if t.needle.ends_with('\\') && !t.needle.starts_with('\\') { e.starts_with(&t.needle) } else { e.contains(&t.needle) }))
         .map(|t| (t.game, t.store.clone()))
         .collect()
 }

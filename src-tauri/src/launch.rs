@@ -9,6 +9,13 @@ fn valid_epic(id: &str) -> bool {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
+pub fn xbox_ok(id: &str) -> bool {
+    let mut parts = id.split('!');
+    let (family, app) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_');
+    parts.next().is_none() && ok(family) && ok(app) && family.contains('_') && id.len() < 200
+}
+
 pub const EXE_STORES: [&str; 6] = ["GOG", "EA app", "Battle.net", "Rockstar", "Riot", "Manuel"];
 
 pub fn exe_command(store: &str, id: &str) -> Result<(std::path::PathBuf, Vec<String>), String> {

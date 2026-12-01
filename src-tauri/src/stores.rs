@@ -1,9 +1,10 @@
 use crate::scan::Found;
+use std::collections::HashMap;
 use std::path::Path;
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use winreg::RegKey;
 
-pub const DETECTED: [&str; 9] = ["Steam", "Epic", "Ubisoft Connect", "GOG", "EA app", "Battle.net", "Rockstar", "Amazon Games", "Riot"];
+pub const DETECTED: [&str; 10] = ["Steam", "Epic", "Ubisoft Connect", "GOG", "EA app", "Battle.net", "Rockstar", "Amazon Games", "Riot", "Xbox"];
 
 #[derive(Default)]
 pub struct Entry {
@@ -106,10 +107,72 @@ fn amazon() -> Vec<Found> {
     rows.into_iter().flatten().filter_map(Result::ok).collect()
 }
 
+fn between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str> {
+    let from = s.find(start)? + start.len();
+    Some(&s[from..from + s[from..].find(end)?])
+}
+
+pub fn parse_xbox(package: &str, manifest: &str, fallback_name: Option<&str>) -> Option<(String, String, String)> {
+    let parts: Vec<&str> = package.split('_').collect();
+    let (name, publisher) = (*parts.first()?, *parts.last()?);
+    let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    if parts.len() < 3 || !ok(name) || !ok(publisher) {
+        return None;
+    }
+    let app = &manifest[manifest.find("<Application ")?..];
+    let app_id = between(&app[..app.find('>')?], " Id=\"", "\"")?;
+    if !ok(app_id) {
+        return None;
+    }
+    let shown = between(manifest, "<DisplayName>", "</DisplayName>")
+        .filter(|d| !d.starts_with("ms-resource"))
+        .or(fallback_name.filter(|d| !d.starts_with("ms-resource")))
+        .unwrap_or(name)
+        .trim()
+        .to_string();
+    Some((format!("{name}_{publisher}!{app_id}"), shown, name.to_lowercase()))
+}
+
+fn xbox_content_dirs() -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    for letter in b'C'..=b'Z' {
+        let Ok(games) = std::fs::read_dir(format!("{}:\\XboxGames", letter as char)) else { continue };
+        for g in games.filter_map(Result::ok) {
+            let content = g.path().join("Content");
+            let Ok(config) = std::fs::read_to_string(content.join("MicrosoftGame.config")) else { continue };
+            if let Some(name) = between(&config, "<Identity Name=\"", "\"") {
+                out.insert(name.to_lowercase(), content.display().to_string());
+            }
+        }
+    }
+    out
+}
+
+fn xbox() -> Vec<Found> {
+    let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Root") else { return vec![] };
+    let content = xbox_content_dirs();
+    let mut out = vec![];
+    for group in root.enum_keys().filter_map(Result::ok) {
+        let Ok(gk) = root.open_subkey(&group) else { continue };
+        for p in gk.enum_keys().filter_map(Result::ok) {
+            let Ok(pk) = gk.open_subkey(&p) else { continue };
+            let (Ok(package), Ok(dir)) = (pk.get_value::<String, _>("Package"), pk.get_value::<String, _>("Root")) else { continue };
+            let dir = dir.trim_start_matches(r"\\?\").trim_end_matches('\\').to_string();
+            let Ok(manifest) = std::fs::read_to_string(Path::new(&dir).join("AppxManifest.xml")) else { continue };
+            let config = std::fs::read_to_string(Path::new(&dir).join("MicrosoftGame.config")).unwrap_or_default();
+            let Some((id, name, key)) = parse_xbox(&package, &manifest, between(&config, "DefaultDisplayName=\"", "\"")) else { continue };
+            let dir = content.get(&key).cloned().unwrap_or(dir);
+            out.push(Found { store: "Xbox", id, name, dir: Some(dir), ..Default::default() });
+        }
+    }
+    out
+}
+
 pub fn installed() -> Vec<Found> {
     let mut found: Vec<Found> = uninstall_entries().iter().filter_map(classify).collect();
     found.extend(gog());
     found.extend(amazon());
+    found.extend(xbox());
     found.sort_by(|a, b| (a.store, &a.id).cmp(&(b.store, &b.id)));
     found.dedup_by(|a, b| a.store == b.store && a.id == b.id);
     found
@@ -121,6 +184,19 @@ mod tests {
 
     fn e(key: &str, name: &str, publisher: &str, icon: &str, uninstall: &str) -> Entry {
         Entry { key: key.into(), name: name.into(), publisher: publisher.into(), icon: icon.into(), uninstall: uninstall.into(), location: String::new() }
+    }
+
+    #[test]
+    fn xbox_packages() {
+        let manifest = r#"<Package><Properties><DisplayName>Roblox</DisplayName></Properties><Applications><Application Id="Game" Executable="x.exe"></Application></Applications></Package>"#;
+        assert_eq!(
+            parse_xbox("ROBLOXCorporation.RobloxGDK_2.748.1526.0_x64__55nm5eh3cm0pr", manifest, None),
+            Some(("ROBLOXCorporation.RobloxGDK_55nm5eh3cm0pr!Game".into(), "Roblox".into(), "robloxcorporation.robloxgdk".into()))
+        );
+        let res = r#"<DisplayName>ms-resource:Title</DisplayName><Application Id="App">"#;
+        assert_eq!(parse_xbox("A.B_1.0_x64__abc", res, Some("Mon jeu")).map(|r| r.1), Some("Mon jeu".into()));
+        assert_eq!(parse_xbox("A.B_1.0_x64__abc", r#"<Application Id="a&b">"#, None), None);
+        assert_eq!(parse_xbox("bad", manifest, None), None);
     }
 
     #[test]

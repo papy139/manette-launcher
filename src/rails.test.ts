@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRows, daySeed, FILTERS, libraryList, MOODS } from "./rails";
+import { buildRows, daySeed, FILTERS, isAdult, libraryList, MOODS, PADS } from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
@@ -100,4 +100,21 @@ describe("filtres de la bibliothèque", () => {
 
 test("daySeed : AAAAMMJJ", () => {
   expect(daySeed(new Date(2026, 10, 30))).toBe(20261130);
+});
+
+describe("filtres 0.6", () => {
+  test("jeux pour adultes : descripteurs Steam ou tags", () => {
+    expect(isAdult(game(1, { descriptors: "5" } as Partial<Game>))).toBe(true);
+    expect(isAdult(game(2, { descriptors: "2,5" } as Partial<Game>))).toBe(true);
+    expect(isAdult(game(3, { descriptors: "" } as Partial<Game>))).toBe(false);
+    expect(isAdult(game(4, { descriptors: "", steamTags: "Nudité,Action" } as Partial<Game>))).toBe(true);
+  });
+
+  test("filtre manette", () => {
+    const all = [game(1, { controller: 3 }), game(2, { controller: 1 }), game(3, { controller: 0 })];
+    const by = (label: string) => libraryList(all, 2, 0, 0, 0, PADS.findIndex((p) => p.label === label)).map((g) => g.id);
+    expect(by("Fait pour la manette")).toEqual([1]);
+    expect(by("Jouable à la manette")).toEqual([1, 2]);
+    expect(by("Plutôt clavier")).toEqual([3]);
+  });
 });

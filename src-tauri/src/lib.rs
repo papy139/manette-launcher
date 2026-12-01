@@ -38,7 +38,7 @@ fn game_platforms(db: State<Db>, game_id: i64) -> Result<Vec<Platform>, String> 
     Ok(sources
         .into_iter()
         .map(|(store, id, installed)| Platform {
-            can_launch: launch::launch_uri(&store, &id).is_ok() || launch::exe_command(&store, &id).is_ok(),
+            can_launch: launch::launch_uri(&store, &id).is_ok() || launch::exe_command(&store, &id).is_ok() || (store == "Xbox" && launch::xbox_ok(&id)),
             can_install: launch::install_uri(&store, &id).is_ok() || (store == "Riot" && launch::exe_command(&store, &id).is_ok()),
             store,
             installed,
@@ -57,6 +57,12 @@ fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: String
             .map(|s| s.1)
             .ok_or("plateforme inconnue pour ce jeu")?
     };
+    if store == "Xbox" {
+        if install || !launch::xbox_ok(&id) {
+            return Err("lancement impossible".into());
+        }
+        return std::process::Command::new("explorer.exe").arg(format!("shell:AppsFolder\\{id}")).spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
     if launch::EXE_STORES.contains(&store.as_str()) {
         if install && store != "Riot" {
             return Err("installation impossible depuis l'app".into());

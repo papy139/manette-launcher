@@ -37,7 +37,7 @@ export function rating(g: Game): number {
 }
 
 const adultTags = tag(/nudit|sexuel|nsfw|hentai|erotique/);
-export const isAdult = (g: Game): boolean => /[1-5]/.test(g.descriptors ?? "") || adultTags(g);
+export const isAdult = (g: Game): boolean => /\b[1-5]\b/.test(g.descriptors ?? "") || adultTags(g);
 
 export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
 
