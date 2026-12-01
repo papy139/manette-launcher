@@ -127,15 +127,20 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .ph-mono { position: absolute; top: 22%; left: 0; right: 0; text-align: center; font-style: normal; font-size: 3rem; line-height: 1; letter-spacing: -.02em; white-space: nowrap;
   color: transparent; -webkit-text-stroke: 2px oklch(80% .16 var(--h) / .4); }
-/* Provenance : logos des magasins en bas à droite des jaquettes */
-.stores { position: absolute; right: .35rem; bottom: .35rem; z-index: 1; display: flex; gap: .25rem; pointer-events: none; }
-.stores i { width: 1.45rem; height: 1.45rem; display: grid; place-items: center; background: rgba(6,6,8,.74); color: var(--ink); font-style: normal;
-  box-shadow: 0 0 0 1px var(--line); }
-.stores svg { width: .95rem; height: .95rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.stores svg.fill { fill: currentColor; stroke: none; }
+/* Provenance et état (Stores.tsx) : pastille en bas à droite des jaquettes, vrais logos en blanc,
+   puis coche verte (installé) ou flèche grise (à installer) */
+.stores { position: absolute; right: .4rem; bottom: .4rem; z-index: 1; display: flex; align-items: center; gap: .45rem; pointer-events: none;
+  height: 1.7rem; padding: 0 .5rem; border-radius: .4rem; background: rgba(12,12,16,.55); backdrop-filter: blur(8px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 .2rem .8rem rgba(0,0,0,.35); }
+.stores i { display: grid; place-items: center; width: 1.05rem; height: 1.05rem; font-style: normal; color: #fff; }
+.stores svg { width: 100%; height: 100%; fill: currentColor; }
 .stores b { font: 900 .7rem var(--f-display); }
-.cap .stores i { width: 1.35rem; height: 1.35rem; }
-.cap .why { max-width: calc(100% - 2rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stores .st { width: 1.05rem; height: 1.05rem; border-radius: 50%; color: rgba(255,255,255,.7); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.45); }
+.stores .st svg { width: 72%; height: 72%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.stores .st.on { color: #fff; background: #22c55e; box-shadow: 0 0 .5rem rgba(34,197,94,.7); }
+.stores .st.on svg { stroke-width: 3.2; }
+.cap .stores { height: 1.4rem; }
+.cap .why { max-width: calc(100% - 4.6rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.focus { opacity: 1 !important; filter: none !important; transform: scale(1.08); box-shadow: var(--halo); z-index: 2; }
 .card.focus::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%) no-repeat; background-size: 260% 100%; animation: glint 450ms var(--ease) both; }

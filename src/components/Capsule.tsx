@@ -46,7 +46,7 @@ export function Capsule({ item, game, index, focused, rolling, onHover, onClick 
         <DefaultArt game={game} />
       )}
       {game && label && <span className="why">{label}</span>}
-      {game && <Stores stores={game.stores} />}
+      {game && <Stores game={game} />}
     </div>
   );
 }

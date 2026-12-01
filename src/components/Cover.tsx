@@ -27,7 +27,7 @@ export function Cover({ game, focused, style, onHover, onClick }: Props) {
       ) : (
         <DefaultArt game={game} />
       )}
-      <Stores stores={game.stores} />
+      <Stores game={game} />
     </div>
   );
 }
