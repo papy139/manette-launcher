@@ -501,12 +501,3 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .rdHistRow .card { height: 17vh; }
 .rdHistRow .card:not(.focus) { --dim: .35; }
 
-#pAch { display: flex; flex-direction: column; gap: .45rem; max-width: 30rem; }
-.achNote { font-size: .85rem; color: var(--ink-3); font-weight: 600; }
-.achHead { display: flex; align-items: baseline; gap: .8rem; }
-.achHead b { font-size: .75rem; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
-.achHead span { font-weight: 700; color: var(--ink); }
-.achBar { height: .4rem; background: rgba(255,255,255,.1); overflow: hidden; }
-.achBar i { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 .6rem var(--accent); transition: width 600ms var(--ease); }
-.achIcons { display: flex; gap: .4rem; }
-.achIcons img { width: 2.1rem; height: 2.1rem; box-shadow: 0 0 0 1px var(--line-2); }

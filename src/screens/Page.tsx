@@ -20,8 +20,7 @@ import type { Game } from "../types";
 const DUR_SHORT: Record<string, [string, string]> = { C: ["< 10 h", "Pour le finir"], M: ["10-30 h", "Pour le finir"], L: ["30 h +", "Pour le finir"], I: ["Sans fin", "Durée"] };
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
-type Btn = "play" | "dice" | "fav" | "done" | "store";
-interface Achievements { total: number; done: number; recent: { name: string; desc: string; icon: string; unlocked: number }[] }
+type Btn = "play" | "dice" | "fav" | "store";
 
 export function Page() {
   const visible = useStore((s) => s.screen === "page");
@@ -35,17 +34,7 @@ export function Page() {
   const readRef = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
   const pageDice = useStore((s) => s.pageDice);
-  const completion = useStore((s) => s.settings.completion);
-  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), "fav", ...(completion ? ["done" as const] : []), "store"];
-  const [ach, setAch] = useState<Achievements | string | null>(null);
-  const steamGame = !!game?.stores.split(",").includes("Steam");
-  useEffect(() => {
-    setAch(null);
-    if (!completion || !steamGame || !game) return;
-    let alive = true;
-    invoke<Achievements>("achievements", { gameId: game.id }).then((a) => { if (alive) setAch(a); }, (e: unknown) => { if (alive) setAch(String(e)); });
-    return () => { alive = false; };
-  }, [game?.id, completion, steamGame]);
+  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), "fav", "store"];
 
   useEffect(() => {
     setMeta(null);
@@ -73,7 +62,7 @@ export function Page() {
   }, [visible, zone, idx, meta]);
 
   const act = (i: number, g: Game) => {
-    const { showToast, setFinished } = useStore.getState();
+    const { showToast } = useStore.getState();
     const k = latest.current.keys[i];
     press(document.querySelectorAll("#pActions .btn")[i]);
     if (k === "play") { SFX.ok(); launchGame(g); }
@@ -86,13 +75,6 @@ export function Page() {
       invoke("set_favorite", { gameId: g.id, favorite: v }).then(
         () => showToast(v ? "Ajouté aux favoris" : "Retiré des favoris", v ? "heart" : undefined),
         () => { useStore.getState().setFavorite(g.id, !v); showToast("Impossible d'enregistrer"); },
-      );
-    }
-    if (k === "done") {
-      SFX.toggle();
-      invoke("set_finished", { gameId: g.id, finished: !g.finished }).then(
-        () => { setFinished(g.id, !g.finished); showToast(g.finished ? "Remis en cours" : "Marqué comme fini"); },
-        () => showToast("Impossible d'enregistrer"),
       );
     }
     if (k === "store") {
@@ -144,7 +126,7 @@ export function Page() {
     ...(dur ? [[dur[0], dur[1], false] as [string, string, boolean]] : []),
     ...(meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
   ];
-  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer le dé", fav: "Favori", done: game.finished ? "Fini ✓" : "Marquer fini", store: "Magasin" };
+  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer le dé", fav: "Favori", store: "Magasin" };
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };
@@ -161,23 +143,6 @@ export function Page() {
           {long && <span id="pMore" onClick={() => { SFX.ok(); useStore.getState().setReader(true); }}><Glyph a="y" /> Lire la suite</span>}
         </>}
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
-        {completion && steamGame && (
-          <div id="pAch">
-            {ach === null && <span className="achNote">Chargement des succès…</span>}
-            {ach === "nokey" && <span className="achNote">Ajoute ta clé Steam (Paramètres › Avancé) pour voir tes succès.</span>}
-            {typeof ach === "string" && ach !== "nokey" && <span className="achNote">{ach}</span>}
-            {ach && typeof ach === "object" && (<>
-              <div className="achHead">
-                <b>Succès</b>
-                <span>{ach.done} / {ach.total} · {Math.round((ach.done / Math.max(1, ach.total)) * 100)} %</span>
-              </div>
-              <div className="achBar"><i style={{ width: `${(ach.done / Math.max(1, ach.total)) * 100}%` }} /></div>
-              <div className="achIcons">
-                {ach.recent.map((r) => r.icon ? <img key={r.name} src={r.icon} alt={r.name} title={`${r.name}${r.desc ? " — " + r.desc : ""}`} /> : null)}
-              </div>
-            </>)}
-          </div>
-        )}
         <div id="pActions">
           {keys.map((k, i) => (
             <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}${k === "fav" ? ` heartBtn${game.favorite ? " on" : ""}` : ""}${k === "dice" ? " diceBtn" : ""}`}

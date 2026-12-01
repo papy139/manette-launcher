@@ -20,7 +20,6 @@ export interface Settings {
   libSort: number;
   libPlatform: number;
   libMood: number;
-  completion: boolean;
   showFps: boolean;
   randPool: number;
   randHistory: number[];
@@ -33,7 +32,7 @@ export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "extras"
 export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", steam: "advanced" };
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, completion: false, showFps: false, randPool: 0, randHistory: [] };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, showFps: false, randPool: 0, randHistory: [] };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
@@ -80,7 +79,6 @@ interface State {
   toggleSetting: (k: Toggle) => void;
   setVolume: (v: number) => void;
   showToast: (text: string, icon?: string) => void;
-  setFinished: (id: number, v: boolean) => void;
   setFavorite: (id: number, v: boolean) => void;
 }
 
@@ -121,7 +119,6 @@ export const useStore = create<State>((set) => ({
   toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),
   setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),
   showToast: (text, icon) => set({ toast: { text, icon, at: Date.now() } }),
-  setFinished: (id, v) => set((s) => ({ games: s.games.map((g) => (g.id === id ? { ...g, finished: v } : g)) })),
   setFavorite: (id, v) => set((s) => ({ games: s.games.map((g) => (g.id === id ? { ...g, favorite: v } : g)) })),
 }));
 

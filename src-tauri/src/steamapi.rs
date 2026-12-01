@@ -95,78 +95,9 @@ pub fn fetch_owned(key: &str, steamid: &str) -> Result<(Vec<Played>, HashMap<u32
     Ok((played, names))
 }
 
-#[derive(serde::Serialize, Debug, PartialEq)]
-pub struct Ach {
-    pub name: String,
-    pub desc: String,
-    pub icon: String,
-    pub unlocked: i64,
-}
-
-#[derive(serde::Serialize, Debug, PartialEq)]
-pub struct Achievements {
-    pub total: usize,
-    pub done: usize,
-    pub recent: Vec<Ach>,
-}
-
-pub fn parse_achievements(player: &str, schema: &str) -> Option<Achievements> {
-    let p: serde_json::Value = serde_json::from_str(player).ok()?;
-    let s: serde_json::Value = serde_json::from_str(schema).unwrap_or_default();
-    let list = p["playerstats"]["achievements"].as_array()?;
-    let info: HashMap<&str, &serde_json::Value> = s["game"]["availableGameStats"]["achievements"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|a| Some((a["name"].as_str()?, a)))
-        .collect();
-    let mut done: Vec<Ach> = list
-        .iter()
-        .filter(|a| a["achieved"].as_i64() == Some(1))
-        .filter_map(|a| {
-            let api = a["apiname"].as_str()?;
-            let i = info.get(api);
-            Some(Ach {
-                name: i.and_then(|i| i["displayName"].as_str()).or(a["name"].as_str()).unwrap_or(api).to_string(),
-                desc: i.and_then(|i| i["description"].as_str()).or(a["description"].as_str()).unwrap_or("").to_string(),
-                icon: i.and_then(|i| i["icon"].as_str()).filter(|u| u.starts_with("https://")).unwrap_or("").to_string(),
-                unlocked: a["unlocktime"].as_i64().unwrap_or(0),
-            })
-        })
-        .collect();
-    let count = done.len();
-    done.sort_by_key(|a| std::cmp::Reverse(a.unlocked));
-    done.truncate(6);
-    Some(Achievements { total: list.len(), done: count, recent: done })
-}
-
-pub fn fetch_achievements(key: &str, steamid: &str, appid: &str) -> Result<Achievements, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).build().into();
-    let get = |url: String| agent.get(&url).call().ok().and_then(|mut r| r.body_mut().read_to_string().ok());
-    let player = get(format!("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?key={key}&steamid={steamid}&appid={appid}&l=french"))
-        .ok_or("Succès indisponibles pour ce jeu")?;
-    let schema = get(format!("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?key={key}&appid={appid}&l=french")).unwrap_or_default();
-    parse_achievements(&player, &schema).ok_or_else(|| "Ce jeu n'a pas de succès".to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn achievements_are_counted_with_recent_first() {
-        let player = r#"{"playerstats":{"success":true,"achievements":[
-            {"apiname":"A","achieved":1,"unlocktime":100},{"apiname":"B","achieved":0,"unlocktime":0},{"apiname":"C","achieved":1,"unlocktime":300}]}}"#;
-        let schema = r#"{"game":{"availableGameStats":{"achievements":[
-            {"name":"A","displayName":"Premier pas","description":"d","icon":"https://cdn.akamai.steamstatic.com/a.jpg"},
-            {"name":"C","displayName":"Champion","icon":"javascript:alert(1)"}]}}}"#;
-        let a = parse_achievements(player, schema).unwrap();
-        assert_eq!((a.total, a.done), (3, 2));
-        assert_eq!(a.recent[0].name, "Champion");
-        assert_eq!(a.recent[0].icon, "");
-        assert_eq!(a.recent[1].icon, "https://cdn.akamai.steamstatic.com/a.jpg");
-        assert!(parse_achievements(r#"{"playerstats":{"success":true}}"#, "").is_none());
-    }
 
     #[test]
     fn key_format() {

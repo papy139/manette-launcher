@@ -74,7 +74,6 @@ export const PANELS: Record<"profile" | "sound" | "display" | "extras", Row[]> =
     cycle("Heure", "clock24", [{ v: true, label: "24 h" }, { v: false, label: "12 h" }], "clock"),
   ],
   extras: [
-    toggle("Mode complétion (succès, marquer fini)", "completion", "check"),
     toggle("Afficher les images par seconde", "showFps", "spark"),
   ],
 };

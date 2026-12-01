@@ -207,7 +207,6 @@ pub struct GameRow {
     name: String,
     norm: String,
     tags: String,
-    finished: bool,
     pad: Option<u8>,
     genre: Option<String>,
     modes: Option<String>,
@@ -245,15 +244,10 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
     Ok(())
 }
 
-pub fn set_finished(conn: &Connection, game_id: i64, finished: bool) -> rusqlite::Result<()> {
-    conn.execute("UPDATE games SET finished = ?1 WHERE id = ?2", params![finished, game_id])?;
-    Ok(())
-}
-
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
         "SELECT x.*, em.tall, em.wide, em.about FROM (
-           SELECT g.id, g.name, g.norm, g.tags, g.finished, g.pad, g.genre, g.modes, g.duration, g.pitch,
+           SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
                   coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')),
                   max(CASE WHEN s.store = 'Epic' THEN s.store_id END) AS epic, max(s.last_played), g.favorite
@@ -267,22 +261,21 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             name: r.get(1)?,
             norm: r.get(2)?,
             tags: r.get(3)?,
-            finished: r.get(4)?,
-            pad: r.get(5)?,
-            genre: r.get(6)?,
-            modes: r.get(7)?,
-            duration: r.get(8)?,
-            pitch: r.get(9)?,
-            stores: r.get(10)?,
-            installed: r.get(11)?,
-            playtime: r.get(12)?,
-            steam_app_id: r.get(13)?,
-            epic_app_name: r.get(14)?,
-            last_played: r.get(15)?,
-            favorite: r.get(16)?,
-            epic_tall: r.get(17)?,
-            epic_wide: r.get(18)?,
-            epic_desc: r.get(19)?,
+            pad: r.get(4)?,
+            genre: r.get(5)?,
+            modes: r.get(6)?,
+            duration: r.get(7)?,
+            pitch: r.get(8)?,
+            stores: r.get(9)?,
+            installed: r.get(10)?,
+            playtime: r.get(11)?,
+            steam_app_id: r.get(12)?,
+            epic_app_name: r.get(13)?,
+            last_played: r.get(14)?,
+            favorite: r.get(15)?,
+            epic_tall: r.get(16)?,
+            epic_wide: r.get(17)?,
+            epic_desc: r.get(18)?,
         })
     })?;
     rows.collect()

@@ -85,12 +85,6 @@ fn set_favorite(db: State<Db>, game_id: i64, favorite: bool) -> Result<(), Strin
 }
 
 #[tauri::command]
-fn set_finished(db: State<Db>, game_id: i64, finished: bool) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::set_finished(&conn, game_id, finished).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 async fn get_meta(db: State<'_, Db>, app_id: String) -> Result<Option<meta::SteamMeta>, String> {
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return Err("appid invalide".into());
@@ -164,19 +158,6 @@ async fn steam_assets(appids: Vec<String>) -> Result<std::collections::HashMap<S
         return Err("appids invalides".into());
     }
     tauri::async_runtime::spawn_blocking(move || meta::fetch_assets(&appids)).await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn achievements(db: State<'_, Db>, game_id: i64) -> Result<steamapi::Achievements, String> {
-    let (key, appid) = {
-        let conn = db.0.lock().map_err(|e| e.to_string())?;
-        let appid = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?.into_iter().find(|s| s.0 == "Steam").map(|s| s.1);
-        (steamapi::get_key(&conn), appid)
-    };
-    let key = key.ok_or("nokey")?;
-    let appid = appid.filter(|a| !a.is_empty() && a.len() <= 10 && a.bytes().all(|b| b.is_ascii_digit())).ok_or("Pas un jeu Steam")?;
-    let steamid = steamapi::steam_id().ok_or("Compte Steam introuvable sur ce PC")?;
-    tauri::async_runtime::spawn_blocking(move || steamapi::fetch_achievements(&key, &steamid, &appid)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -265,8 +246,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            get_games, game_platforms, game_action, open_store, set_finished, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, achievements
+            get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

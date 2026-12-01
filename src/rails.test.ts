@@ -3,7 +3,7 @@ import { buildRows, daySeed, FILTERS, libraryList } from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
-  id, name: `Jeu ${id}`, norm: `jeu${id}`, tags: "", finished: false, pad: null, genre: null, modes: null,
+  id, name: `Jeu ${id}`, norm: `jeu${id}`, tags: "", pad: null, genre: null, modes: null,
   duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null, favorite: false, epicTall: null, epicWide: null, epicDesc: null,
   ...over,
 });

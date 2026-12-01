@@ -3,7 +3,6 @@ export interface Game {
   name: string;
   norm: string;
   tags: string;
-  finished: boolean;
   pad: number | null;
   genre: string | null;
   modes: string | null;
