@@ -10,10 +10,11 @@ export const LOGOS: Record<string, string> = {
 LOGOS["Steam Shortcuts"] = LOGOS.Steam!;
 export const LABELS: Record<string, string> = { "Steam Shortcuts": "Raccourci Steam", Epic: "Epic Games" };
 
-export function Stores({ game }: { game: Pick<Game, "stores" | "installed"> }) {
+export function Stores({ game }: { game: Pick<Game, "stores" | "installed" | "favorite"> }) {
   const list = [...new Set(game.stores.split(","))].filter((s) => s && s !== "Inconnu");
   return (
     <span className="stores">
+      {game.favorite && <i className="fav" title="Favori"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.8-4.7-9.3-9.6C1.6 7.4 3.9 4 7.4 4c2 0 3.6 1.1 4.6 2.7C13 5.1 14.6 4 16.6 4c3.5 0 5.8 3.4 4.7 6.9-1.5 4.9-9.3 9.6-9.3 9.6Z" /></svg></i>}
       {list.map((s) => (
         <i key={s} title={LABELS[s] ?? s}>
           {LOGOS[s] ? <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg> : <b>{s[0]}</b>}

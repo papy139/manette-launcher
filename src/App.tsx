@@ -67,7 +67,7 @@ export default function App() {
 
   useEffect(() => {
     document.body.classList.remove("s-home", "s-lib", "s-page");
-    document.body.classList.add("s-" + screen);
+    document.body.classList.add(screen === "fav" ? "s-lib" : "s-" + screen);
   }, [screen]);
 
   useEffect(() => { setFxEnabled(settings.fx, fxRef.current); refreshVolume(); }, [settings]);
@@ -91,8 +91,9 @@ export default function App() {
     if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(QM_PARENT[s.qmSub] ?? null) : s.setQm(false); } return; }
     if (a === "x") return s.showToast("La recherche arrive bientôt");
     if ((a === "lb" || a === "rb") && s.screen !== "page") {
-      const next = a === "lb" ? "home" : "lib";
-      if (next === s.screen) return SFX.edge();
+      const order = ["home", "lib", "fav"] as const;
+      const next = order[order.indexOf(s.screen as (typeof order)[number]) + (a === "lb" ? -1 : 1)];
+      if (!next) return SFX.edge();
       SFX.rail();
       s.setScreen(next);
     }
@@ -115,6 +116,7 @@ export default function App() {
       <main id="app">
         <Home />
         <Library />
+        <Library fav />
         <Page />
       </main>
       <QuickMenu />

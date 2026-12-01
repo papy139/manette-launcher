@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS games (
     norm     TEXT NOT NULL,
     tags     TEXT NOT NULL DEFAULT '',
     finished INTEGER NOT NULL DEFAULT 0,
+    favorite INTEGER NOT NULL DEFAULT 0,
     pad      INTEGER CHECK (pad BETWEEN 0 AND 3),
     genre    TEXT,
     modes    TEXT CHECK (modes NOT GLOB '*[^SLOPV]*'),
@@ -61,7 +62,7 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch("PRAGMA foreign_keys = ON;")?;
     conn.execute_batch(SCHEMA)?;
-    for (table, col, decl) in [("game_sources", "last_played", "INTEGER"), ("games", "art_appid", "TEXT")] {
+    for (table, col, decl) in [("game_sources", "last_played", "INTEGER"), ("games", "art_appid", "TEXT"), ("games", "favorite", "INTEGER NOT NULL DEFAULT 0")] {
         let has: bool = conn.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [col], |r| r.get(0))?;
         if !has {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {decl}"))?;
@@ -218,6 +219,7 @@ pub struct GameRow {
     steam_app_id: Option<String>,
     epic_app_name: Option<String>,
     last_played: Option<i64>,
+    favorite: bool,
     epic_tall: Option<String>,
     epic_wide: Option<String>,
     epic_desc: Option<String>,
@@ -238,6 +240,11 @@ pub fn game_sources(conn: &Connection, game_id: i64) -> rusqlite::Result<Vec<(St
     rows.collect()
 }
 
+pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite::Result<()> {
+    conn.execute("UPDATE games SET favorite = ?1 WHERE id = ?2", params![favorite, game_id])?;
+    Ok(())
+}
+
 pub fn set_finished(conn: &Connection, game_id: i64, finished: bool) -> rusqlite::Result<()> {
     conn.execute("UPDATE games SET finished = ?1 WHERE id = ?2", params![finished, game_id])?;
     Ok(())
@@ -249,7 +256,7 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
            SELECT g.id, g.name, g.norm, g.tags, g.finished, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
                   coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')),
-                  max(CASE WHEN s.store = 'Epic' THEN s.store_id END) AS epic, max(s.last_played)
+                  max(CASE WHEN s.store = 'Epic' THEN s.store_id END) AS epic, max(s.last_played), g.favorite
            FROM games g JOIN game_sources s ON s.game_id = g.id
            GROUP BY g.id
          ) x LEFT JOIN epic_meta em ON em.app = x.epic",
@@ -272,9 +279,10 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             steam_app_id: r.get(13)?,
             epic_app_name: r.get(14)?,
             last_played: r.get(15)?,
-            epic_tall: r.get(16)?,
-            epic_wide: r.get(17)?,
-            epic_desc: r.get(18)?,
+            favorite: r.get(16)?,
+            epic_tall: r.get(17)?,
+            epic_wide: r.get(18)?,
+            epic_desc: r.get(19)?,
         })
     })?;
     rows.collect()

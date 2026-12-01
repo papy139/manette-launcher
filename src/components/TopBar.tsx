@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ICONS } from "../icons";
 import { padConnected } from "../input";
 import { SFX } from "../sfx";
-import { useStore } from "../store";
+import { useStore, type Section } from "../store";
 import { Glyph } from "./Glyph";
 import { Avatar } from "./Profile";
 
@@ -25,7 +25,7 @@ export function TopBar() {
     return () => clearInterval(t);
   }, [h24]);
   const section = screen === "page" ? from : screen;
-  const go = (s: "home" | "lib") => { if (screen !== s) { SFX.rail(); useStore.getState().setScreen(s); } };
+  const go = (s: Section) => { if (screen !== s) { SFX.rail(); useStore.getState().setScreen(s); } };
   return (
     <header id="top">
       <div id="brand" title="Profil (menu rapide)" onClick={() => { SFX.ok(); useStore.getState().setQm(true); useStore.getState().setQmSub("profile"); }}>
@@ -35,6 +35,7 @@ export function TopBar() {
         <span className="lbrb"><Glyph a="lb" /></span>
         <b className={section === "home" ? "on" : ""} onClick={() => go("home")}>Accueil</b>
         <b className={section === "lib" ? "on" : ""} onClick={() => go("lib")}>Bibliothèque</b>
+        <b className={section === "fav" ? "on" : ""} onClick={() => go("fav")}>Favoris</b>
         <span className="lbrb"><Glyph a="rb" /></span>
       </nav>
       <div id="status">

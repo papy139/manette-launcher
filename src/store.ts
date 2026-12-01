@@ -3,7 +3,8 @@ import { create } from "zustand";
 import type { Device } from "./input";
 import type { Game } from "./types";
 
-export type Screen = "home" | "lib" | "page";
+export type Section = "home" | "lib" | "fav";
+export type Screen = Section | "page";
 export interface Settings {
   music: boolean; ui: boolean; fx: boolean; volume: number;
   name: string; avatar: string | null; photo: string | null;
@@ -41,7 +42,7 @@ const save = (s: Settings) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(
 interface State {
   games: Game[];
   screen: Screen;
-  from: "home" | "lib";
+  from: Section;
   pageGameId: number | null;
   device: Device;
   qmOpen: boolean;
@@ -52,8 +53,8 @@ interface State {
   splashReplay: number;
   toast: { text: string; icon?: string; at: number } | null;
   setGames: (g: Game[]) => void;
-  setScreen: (s: "home" | "lib") => void;
-  openPage: (id: number, from: "home" | "lib") => void;
+  setScreen: (s: Section) => void;
+  openPage: (id: number, from: Section) => void;
   closePage: () => void;
   setDevice: (d: Device) => void;
   setQm: (open: boolean) => void;
@@ -67,6 +68,7 @@ interface State {
   setVolume: (v: number) => void;
   showToast: (text: string, icon?: string) => void;
   setFinished: (id: number, v: boolean) => void;
+  setFavorite: (id: number, v: boolean) => void;
 }
 
 export const useStore = create<State>((set) => ({
@@ -98,6 +100,7 @@ export const useStore = create<State>((set) => ({
   setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),
   showToast: (text, icon) => set({ toast: { text, icon, at: Date.now() } }),
   setFinished: (id, v) => set((s) => ({ games: s.games.map((g) => (g.id === id ? { ...g, finished: v } : g)) })),
+  setFavorite: (id, v) => set((s) => ({ games: s.games.map((g) => (g.id === id ? { ...g, favorite: v } : g)) })),
 }));
 
 export const loadGames = (): Promise<void> => invoke<Game[]>("get_games").then(useStore.getState().setGames);

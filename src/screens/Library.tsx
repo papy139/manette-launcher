@@ -20,9 +20,12 @@ function metrics(w: number, h: number) {
   return { cardH, cardW, gapX, rowH: cardH + gapY, cols, fullRows, rowsVisible: Math.max(1, Math.ceil(h / (cardH + gapY))) };
 }
 
-export function Library() {
-  const games = useStore((s) => s.games);
-  const visible = useStore((s) => s.screen === "lib");
+export function Library({ fav = false }: { fav?: boolean }) {
+  const me = fav ? "fav" : "lib";
+  const all = useStore((s) => s.games);
+  const games = useMemo(() => (fav ? all.filter((g) => g.favorite) : all), [all, fav]);
+  const visible = useStore((s) => s.screen === me);
+  const filtersRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState(0);
   const [sel, setSel] = useState(0);
   const [scrollSel, setScrollSel] = useState(0);
@@ -59,9 +62,9 @@ export function Library() {
 
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== "lib" || s.qmOpen || s.confirm) return;
+    if (s.screen !== me || s.qmOpen || s.confirm) return;
     const { list, sel, zone, filter, cols, game, sortOpen, sortRow } = latest.current;
-    const filtersEl = document.getElementById("filters");
+    const filtersEl = filtersRef.current;
     if (sortOpen) {
       if (a === "b" || a === "a") { SFX.back(); return setSortOpen(false); }
       if (a === "up" || a === "down") {
@@ -109,7 +112,7 @@ export function Library() {
       launchGame(game);
     } else if (a === "y" && game) {
       SFX.ok();
-      s.openPage(game.id, "lib");
+      s.openPage(game.id, me);
     }
   }), []);
 
@@ -126,13 +129,13 @@ export function Library() {
   };
 
   return (
-    <section id="lib" className={`screen${visible ? "" : " off"}`} onWheel={onWheel}>
+    <section id={me} className={`screen libScreen${visible ? "" : " off"}`} onWheel={onWheel}>
       <div id="libHead">
         <div id="libTitle">
-          <h2>Bibliothèque</h2>
+          <h2>{fav ? "Favoris" : "Bibliothèque"}</h2>
           <span id="libCount">{list.length.toLocaleString("fr-FR")} jeu{list.length > 1 ? "x" : ""}</span>
         </div>
-        <div id="filters">
+        <div id="filters" ref={filtersRef}>
           {FILTERS.map((f, i) => (
             <span key={f.label} className={`flt${i === filter ? " on" : ""}${zone === "filter" && i === filter ? " focus" : ""}`}
               onClick={() => { SFX.move(); setZone("grid"); setFilterTo(i); }}>
@@ -171,13 +174,19 @@ export function Library() {
                 focused={zone === "grid" && i === sel}
                 style={{ position: "absolute", left: offsetX + (i % m.cols) * (m.cardW + m.gapX), top: Math.floor(i / m.cols) * m.rowH, height: m.cardH, width: m.cardW }}
                 onHover={() => { if (currentDevice() === "mouse" && (i !== sel || zone !== "grid")) { SFX.move(); setZone("grid"); setSel(i); } }}
-                onClick={() => { SFX.ok(); useStore.getState().openPage(g.id, "lib"); }}
+                onClick={() => { SFX.ok(); useStore.getState().openPage(g.id, me); }}
               />
             );
           })}
         </div>
       </div>
-      {!list.length && <div id="empty">Aucun jeu dans ce filtre</div>}
+      {!list.length && (fav && !games.length ? (
+        <div id="empty" className="noFav">
+          {ICONS.heart}
+          <b>Vous n'avez pas encore de favori</b>
+          <span>Ouvrez la fiche d'un jeu et touchez le cœur pour l'ajouter ici.</span>
+        </div>
+      ) : <div id="empty">Aucun jeu dans ce filtre</div>)}
       {game && (
         <div id="libInfo">
           <Ident game={game} id="libIdent" />

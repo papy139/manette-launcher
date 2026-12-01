@@ -15,6 +15,7 @@ export interface Game {
   steamAppId: string | null;
   epicAppName: string | null;
   lastPlayed: number | null;
+  favorite: boolean;
   epicTall: string | null;
   epicWide: string | null;
   epicDesc: string | null;

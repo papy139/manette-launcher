@@ -4,7 +4,7 @@ import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
   id, name: `Jeu ${id}`, norm: `jeu${id}`, tags: "", finished: false, pad: null, genre: null, modes: null,
-  duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null, epicTall: null, epicWide: null, epicDesc: null,
+  duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null, favorite: false, epicTall: null, epicWide: null, epicDesc: null,
   ...over,
 });
 const annotated = Array.from({ length: 40 }, (_, i) =>

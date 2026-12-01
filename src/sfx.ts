@@ -35,7 +35,7 @@ function blip(b: Blip): void {
   o.stop(t + dur + 0.02);
 }
 
-export const SFX: Record<"move" | "rail" | "edge" | "ok" | "back" | "toggle" | "tick" | "win", () => void> = {
+export const SFX: Record<"move" | "rail" | "edge" | "ok" | "back" | "toggle" | "tick" | "win" | "love" | "unlove", () => void> = {
   move: () => blip({ f: 1500, f2: 1250, dur: 0.03, vol: 0.03 }),
   rail: () => blip({ f: 950, f2: 760, dur: 0.045, vol: 0.035 }),
   edge: () => blip({ f: 190, f2: 150, dur: 0.06, vol: 0.05, type: "sine" }),
@@ -43,5 +43,7 @@ export const SFX: Record<"move" | "rail" | "edge" | "ok" | "back" | "toggle" | "
   back: () => { blip({ f: 740, dur: 0.045, vol: 0.045, type: "sine" }); blip({ f: 494, dur: 0.08, vol: 0.045, type: "sine", delay: 0.05 }); },
   toggle: () => blip({ f: 1180, f2: 1480, dur: 0.05, vol: 0.04 }),
   tick: () => blip({ f: 2100, f2: 1900, dur: 0.018, vol: 0.025, type: "square" }),
+  love: () => [784, 988, 1319, 1568].forEach((f, i) => blip({ f, f2: f * 1.06, dur: 0.12, vol: 0.05, type: "sine", delay: i * 0.05 })),
+  unlove: () => blip({ f: 520, f2: 330, dur: 0.16, vol: 0.05, type: "sine" }),
   win: () => [523, 659, 784, 1047].forEach((f, i) => blip({ f, dur: 0.14, vol: 0.045, type: "sine", delay: i * 0.075 })),
 };

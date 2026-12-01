@@ -78,6 +78,12 @@ fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64) -> Result<(), 
 }
 
 #[tauri::command]
+fn set_favorite(db: State<Db>, game_id: i64, favorite: bool) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::set_favorite(&conn, game_id, favorite).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn set_finished(db: State<Db>, game_id: i64, finished: bool) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::set_finished(&conn, game_id, finished).map_err(|e| e.to_string())
@@ -244,7 +250,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            get_games, game_platforms, game_action, open_store, set_finished, get_meta,
+            get_games, game_platforms, game_action, open_store, set_finished, set_favorite, get_meta,
             steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets
         ])
         .run(tauri::generate_context!())

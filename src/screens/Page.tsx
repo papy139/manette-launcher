@@ -1,11 +1,11 @@
 import { EGG_APPID, EggPitch } from "../components/Cracktro";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { focusGame } from "../ambience";
 import { Glyph } from "../components/Glyph";
 import { Ident } from "../components/Ident";
 import { press } from "../feedback";
-import { Facts } from "../icons";
+import { Facts, ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
 import { setFrameShot, setVolumeTarget } from "../media";
@@ -25,6 +25,7 @@ export function Page() {
   const [meta, setMeta] = useState<SteamMeta | null>(null);
   const [zone, setZone] = useState<"btn" | "shot">("btn");
   const [idx, setIdx] = useState(0);
+  const [pop, setPop] = useState(0);
 
   useEffect(() => {
     setMeta(null);
@@ -51,13 +52,23 @@ export function Page() {
     press(document.querySelectorAll("#pActions .btn")[i]);
     if (i === 0) { SFX.ok(); launchGame(g); }
     if (i === 1) {
+      const v = !g.favorite;
+      v ? SFX.love() : SFX.unlove();
+      useStore.getState().setFavorite(g.id, v);
+      setPop((p) => (v ? p + 1 : -Math.abs(p) - 1));
+      invoke("set_favorite", { gameId: g.id, favorite: v }).then(
+        () => showToast(v ? "Ajouté aux favoris" : "Retiré des favoris", v ? "heart" : undefined),
+        () => { useStore.getState().setFavorite(g.id, !v); showToast("Impossible d'enregistrer"); },
+      );
+    }
+    if (i === 2) {
       SFX.toggle();
       invoke("set_finished", { gameId: g.id, finished: !g.finished }).then(
         () => { setFinished(g.id, !g.finished); showToast(g.finished ? "Remis en cours" : "Marqué comme fini"); },
         () => showToast("Impossible d'enregistrer"),
       );
     }
-    if (i === 2) {
+    if (i === 3) {
       if (!g.stores.includes("Steam")) { SFX.edge(); return showToast("Pas de page magasin pour ce jeu"); }
       SFX.ok();
       invoke("open_store", { gameId: g.id }).catch(() => showToast("Impossible d'ouvrir la page du magasin"));
@@ -72,7 +83,7 @@ export function Page() {
     const { zone, idx, shots, game } = latest.current;
     if (!game) return;
     if (a === "left" || a === "right") {
-      const n = moveInRow(idx, zone === "btn" ? 3 : shots.length, a === "left" ? -1 : 1);
+      const n = moveInRow(idx, zone === "btn" ? 4 : shots.length, a === "left" ? -1 : 1);
       if (n === null) return SFX.edge();
       SFX.move();
       setIdx(n);
@@ -97,7 +108,7 @@ export function Page() {
     ...(dur ? [[dur[0], dur[1], false] as [string, string, boolean]] : []),
     ...(meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
   ];
-  const labels = ["Jouer", game.finished ? "Fini ✓" : "Marquer fini", "Page du magasin"];
+  const labels = ["Jouer", "Favori", game.finished ? "Fini ✓" : "Marquer fini", "Page du magasin"];
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };
@@ -115,10 +126,17 @@ export function Page() {
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
         <div id="pActions">
           {labels.map((label, i) => (
-            <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}`}
-              style={i === 2 && !game.stores.includes("Steam") ? { opacity: 0.4 } : undefined}
+            <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}${i === 1 ? ` heartBtn${game.favorite ? " on" : ""}` : ""}`}
+              style={i === 3 && !game.stores.includes("Steam") ? { opacity: 0.4 } : undefined}
               onMouseEnter={() => hover("btn", i)} onClick={() => act(i, game)}>
-              <span className="gl"><Glyph a="a" /></span>{label}
+              <span className="gl"><Glyph a="a" /></span>
+              {i === 1 && (
+                <span className="heart" key={pop}>
+                  {ICONS.heart}
+                  {pop > 0 && game.favorite && Array.from({ length: 8 }, (_, k) => <i key={k} style={{ "--k": k } as CSSProperties}>{ICONS.heart}</i>)}
+                </span>
+              )}
+              {label}
             </span>
           ))}
         </div>
