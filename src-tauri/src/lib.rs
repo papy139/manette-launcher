@@ -346,6 +346,23 @@ fn apply_scan(conn: &mut rusqlite::Connection, s: ScanResult) {
 }
 
 #[tauri::command]
+fn set_autostart(on: bool) -> Result<(), String> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let (run, _) = RegKey::predef(HKEY_CURRENT_USER)
+        .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
+        .map_err(|e| e.to_string())?;
+    if on {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        run.set_value("Manette Launcher", &format!("\"{}\"", exe.display())).map_err(|e| e.to_string())
+    } else {
+        match run.delete_value("Manette Launcher") {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[tauri::command]
 async fn rescan(db: State<'_, Db>) -> Result<bool, String> {
     let result = tauri::async_runtime::spawn_blocking(collect_scan).await.map_err(|e| e.to_string())?;
     let mut conn = db.0.lock().map_err(|e| e.to_string())?;
@@ -383,7 +400,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

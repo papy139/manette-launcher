@@ -106,8 +106,20 @@ export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: b
     ...(update ? [action("Mettre à jour", "down", update, installUpdate)] : []),
   ];
 }
+const autostart: Row = {
+  label: "Démarrer avec Windows", icon: "full", kind: "toggle", get: (s) => s.autostart,
+  change: () => {
+    const on = !st().settings.autostart;
+    invoke("set_autostart", { on }).then(
+      () => { SFX.toggle(); set({ autostart: on }); },
+      () => { SFX.edge(); st().showToast("Réglage impossible"); },
+    );
+  },
+};
+
 export const advancedRows = (hasKey: boolean): Row[] => [
   link("Tous mes jeux Steam", "steam", "key", () => (hasKey ? "Activé" : "Non")),
+  autostart,
   action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),
 ];
 
