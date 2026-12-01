@@ -3,11 +3,11 @@ import { focusGame } from "../ambience";
 import { Cover } from "../components/Cover";
 import { Ident } from "../components/Ident";
 import { bump, press } from "../feedback";
-import { Facts } from "../icons";
+import { Facts, ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
 import { moveInGrid, moveInRow, visibleRange } from "../nav";
-import { FILTERS, libraryList } from "../rails";
+import { FILTERS, libraryList, PLATFORMS, SORTS } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 
@@ -26,8 +26,13 @@ export function Library() {
   const [filter, setFilter] = useState(0);
   const [sel, setSel] = useState(0);
   const [scrollSel, setScrollSel] = useState(0);
-  const [zone, setZone] = useState<"grid" | "filter">("grid");
-  const list = useMemo(() => libraryList(games, filter), [games, filter]);
+  const [zone, setZone] = useState<"grid" | "filter" | "sort">("grid");
+  const sort = useStore((s) => s.settings.libSort);
+  const platform = useStore((s) => s.settings.libPlatform);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [sortRow, setSortRow] = useState(0);
+  const list = useMemo(() => libraryList(games, filter, sort, platform), [games, filter, sort, platform]);
+  useEffect(() => { setSel(0); setScrollSel(0); }, [sort, platform]);
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -46,17 +51,41 @@ export function Library() {
   useEffect(() => { if (visible) focusGame(game, "none"); }, [game, visible]);
 
   const setFilterTo = (i: number) => { setFilter(i); setSel(0); setScrollSel(0); };
-  const latest = useRef({ list, sel, zone, filter, cols: m.cols, game });
-  latest.current = { list, sel, zone, filter, cols: m.cols, game };
+  const latest = useRef({ list, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow });
+  latest.current = { list, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow };
+  const SORT_ROWS = [{ key: "libSort", opts: SORTS }, { key: "libPlatform", opts: PLATFORMS }] as const;
+  const choose = (row: number, v: number) => { SFX.toggle(); useStore.getState().setOpt({ [SORT_ROWS[row]!.key]: v }); };
 
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
     if (s.screen !== "lib" || s.qmOpen || s.confirm) return;
-    const { list, sel, zone, filter, cols, game } = latest.current;
+    const { list, sel, zone, filter, cols, game, sortOpen, sortRow } = latest.current;
     const filtersEl = document.getElementById("filters");
+    if (sortOpen) {
+      if (a === "b" || a === "a") { SFX.back(); return setSortOpen(false); }
+      if (a === "up" || a === "down") {
+        const n = moveInRow(sortRow, 2, a === "up" ? -1 : 1);
+        if (n === null) return SFX.edge();
+        SFX.move();
+        return setSortRow(n);
+      }
+      if (a === "left" || a === "right") {
+        const row = SORT_ROWS[sortRow]!, cur = s.settings[row.key];
+        return choose(sortRow, (cur + (a === "left" ? -1 : 1) + row.opts.length) % row.opts.length);
+      }
+      return;
+    }
+    if (zone === "sort") {
+      if (a === "left") { SFX.move(); return setZone("filter"); }
+      if (a === "a") { SFX.ok(); setSortRow(0); return setSortOpen(true); }
+      if (a === "down" && list.length) { SFX.rail(); return setZone("grid"); }
+      if (a === "right" || a === "up") bump(filtersEl, a);
+      return;
+    }
     if (zone === "filter") {
       if (a === "left" || a === "right") {
         const n = moveInRow(filter, FILTERS.length, a === "left" ? -1 : 1);
+        if (n === null && a === "right") { SFX.move(); return setZone("sort"); }
         if (n === null) return bump(filtersEl, a);
         SFX.move();
         return setFilterTo(n);
@@ -109,6 +138,25 @@ export function Library() {
               {f.label}
             </span>
           ))}
+          <span id="sortBtn" className={`${zone === "sort" ? "focus" : ""}${sortOpen ? " open" : ""}${sort || platform ? " on" : ""}`}
+            onClick={() => { SFX.ok(); setZone("sort"); setSortRow(0); setSortOpen(!sortOpen); }}>
+            {ICONS.sort}
+            {SORTS[sort]?.label}{platform ? ` · ${PLATFORMS[platform]?.label}` : ""}
+          </span>
+          {sortOpen && (
+            <div id="sortPop">
+              {SORT_ROWS.map((row, r) => (
+                <div key={row.key} className={`sortRow${sortRow === r ? " sel" : ""}`} onMouseEnter={() => setSortRow(r)}>
+                  <b>{r === 0 ? "Trier par" : "Plateforme"}</b>
+                  <div className="chips">
+                    {row.opts.map((o, i) => (
+                      <span key={o.label} className={`chip${(r === 0 ? sort : platform) === i ? " on" : ""}`} onClick={() => choose(r, i)}>{o.label}</span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       <div id="gridWrap" ref={wrapRef}>

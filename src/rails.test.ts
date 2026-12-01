@@ -72,6 +72,15 @@ describe("filtres de la bibliothèque", () => {
     expect(FILTERS[8]!.label).toBe("Tout");
     expect(libraryList(all, 8).map((g) => g.name)).toEqual(["alpha", "Bravo", "Delta", "Écho"]);
   });
+  test("le tri et la plateforme s'appliquent par-dessus la catégorie", () => {
+    const mix = [game(1, { name: "A", stores: "Epic", playtime: 10, lastPlayed: 5 }), game(2, { name: "B", playtime: 99, lastPlayed: 1 }), game(3, { name: "C", stores: "Epic,Steam", installed: true })];
+    expect(libraryList(mix, 8, 1).map((g) => g.id)).toEqual([1, 2, 3]);
+    expect(libraryList(mix, 8, 2).map((g) => g.id)).toEqual([2, 1, 3]);
+    expect(libraryList(mix, 8, 3).map((g) => g.id)).toEqual([3, 1, 2]);
+    expect(libraryList(mix, 8, 0, 1).map((g) => g.id)).toEqual([2, 3]);
+    expect(libraryList(mix, 8, 0, 2).map((g) => g.id)).toEqual([1, 3]);
+    expect(libraryList(mix, 8, 0, 3)).toEqual([]);
+  });
 });
 
 test("daySeed : AAAAMMJJ", () => {

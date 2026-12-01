@@ -24,6 +24,7 @@ export const ICONS = {
   play: <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M10 9v6l5-3z" /></svg>,
   photo: <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.2" /><path d="M19 3v4M17 5h4" /></svg>,
   brush: <svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5L11 18l-5-5zM6 13l-2.5 7 7-2.5" /></svg>,
+  sort: <svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h7M4 18h4M17 5v14m-3-3 3 3 3-3" /></svg>,
   key: <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2" /></svg>,
 } satisfies Record<string, JSX.Element>;
 export type IconName = keyof typeof ICONS;

@@ -71,7 +71,23 @@ export const FILTERS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Tout", test: () => true },
 ];
 
-export function libraryList(games: Game[], filter: number): Game[] {
+const name = (a: Game, b: Game) => byName.compare(a.name, b.name);
+export const SORTS: { label: string; cmp: (a: Game, b: Game) => number }[] = [
+  { label: "A → Z", cmp: name },
+  { label: "Dernière partie", cmp: (a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0) || b.playtime - a.playtime || name(a, b) },
+  { label: "Temps de jeu", cmp: (a, b) => b.playtime - a.playtime || name(a, b) },
+  { label: "Installés d'abord", cmp: (a, b) => Number(b.installed) - Number(a.installed) || name(a, b) },
+];
+const on = (g: Game, store: string) => g.stores.split(",").includes(store);
+export const PLATFORMS: { label: string; test: (g: Game) => boolean }[] = [
+  { label: "Toutes", test: () => true },
+  { label: "Steam", test: (g) => on(g, "Steam") || on(g, "Steam Shortcuts") },
+  { label: "Epic", test: (g) => on(g, "Epic") },
+  { label: "Autres", test: (g) => !on(g, "Steam") && !on(g, "Steam Shortcuts") && !on(g, "Epic") },
+];
+
+export function libraryList(games: Game[], filter: number, sort = 0, platform = 0): Game[] {
   const test = FILTERS[filter]?.test ?? (() => true);
-  return games.filter(test).sort((a, b) => byName.compare(a.name, b.name));
+  const plat = PLATFORMS[platform]?.test ?? (() => true);
+  return games.filter((g) => test(g) && plat(g)).sort(SORTS[sort]?.cmp ?? name);
 }
