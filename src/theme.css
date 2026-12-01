@@ -98,7 +98,7 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .screen.off { opacity: 0; translate: 0 2rem; pointer-events: none; visibility: hidden; transition: opacity var(--t) linear, translate var(--t) var(--ease), visibility 0s var(--t); }
 
 .card { position: relative; flex: 0 0 auto; aspect-ratio: 2 / 3; background: linear-gradient(160deg, #1b1b22, #0c0c10); cursor: pointer;
-  transition: transform var(--t-focus) var(--ease), opacity 160ms linear, box-shadow var(--t-focus) var(--ease); }
+  transition: transform var(--t-focus) var(--ease), opacity 160ms linear; }
 .card::before { content: ""; position: absolute; inset: 0; z-index: 1; background: #050507; opacity: var(--dim, 0); transition: opacity var(--t-focus) linear; pointer-events: none; }
 .card img { width: 100%; height: 100%; object-fit: cover; }
 .card .ph { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: .8rem .8rem 2.2rem; overflow: hidden;
@@ -124,7 +124,7 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .stores .st.on svg { filter: drop-shadow(0 0 .3rem rgba(34,197,94,.75)); }
 .cap .stores { height: 1.4rem; }
 .cap .why { max-width: calc(100% - 4.6rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card.focus { --dim: 0 !important; opacity: 1 !important; transform: scale(1.08); box-shadow: var(--halo); z-index: 2; }
+.card.focus { --dim: 0 !important; opacity: 1 !important; transform: scale(1.08); box-shadow: var(--halo); z-index: 2; will-change: transform; }
 .card.focus::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%) no-repeat; background-size: 260% 100%; animation: glint 450ms var(--ease) both; }
 @keyframes glint { from { background-position: 120% 0; } to { background-position: -40% 0; } }

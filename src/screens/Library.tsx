@@ -11,8 +11,10 @@ import { FILTERS, libraryList, MOODS, PLATFORMS, SORTS } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 
+let remCache = 0;
+addEventListener("resize", () => { remCache = 0; });
 function metrics(w: number, h: number) {
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const rem = remCache ||= parseFloat(getComputedStyle(document.documentElement).fontSize);
   const cardH = Math.min(600, Math.max(140, innerHeight * 0.25));
   const cardW = (cardH * 2) / 3, gapX = 1.3 * rem, gapY = 1.8 * rem, content = w - 1.6 * rem, inner = content - 0.8 * rem;
   const cols = Math.max(1, Math.floor((inner + gapX) / (cardW + gapX)));

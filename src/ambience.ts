@@ -13,6 +13,7 @@ let canvas: HTMLCanvasElement | null = null;
 let current: Game | null = null;
 let metaTimer = 0;
 let bgTimer = 0;
+let lastFocus = 0;
 
 export function initAmbience(bgLayers: HTMLElement[], frameLayers: HTMLElement[], fxCanvas: HTMLCanvasElement): void {
   setBg = fader(bgLayers);
@@ -45,19 +46,26 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
   useStore.getState().setEgg(id === EGG_APPID);
 
   if (!same) {
-    applyAccent((key && ACCENTS.get(key)) || NEUTRAL);
     const hero = g ? gameArt(g, "library_hero") : null;
     const portrait = g ? gameArt(g, "library_capsule") : null;
     clearTimeout(bgTimer);
-    bgTimer = window.setTimeout(() => { setBg(hero); setFrame(hero); }, 140);
-    if (key && portrait) {
-      void accentFor(key, portrait, !!id).then((a) => {
-        if (current !== g) return;
-        applyAccent(a ?? NEUTRAL);
-        setFx(id, (a ?? NEUTRAL).css, canvas);
-      });
-    }
-    setFx(id, ((key && ACCENTS.get(key)) || NEUTRAL).css, canvas);
+    const settle = () => {
+      if (current !== g) return;
+      applyAccent((key && ACCENTS.get(key)) || NEUTRAL);
+      setBg(hero);
+      setFrame(hero);
+      setFx(id, ((key && ACCENTS.get(key)) || NEUTRAL).css, canvas);
+      if (key && portrait && !ACCENTS.has(key)) {
+        void accentFor(key, portrait, !!id).then((a) => {
+          if (current !== g) return;
+          applyAccent(a ?? NEUTRAL);
+          setFx(id, (a ?? NEUTRAL).css, canvas);
+        });
+      }
+    };
+    const now = performance.now();
+    bgTimer = window.setTimeout(settle, now - lastFocus > 400 ? 0 : 130);
+    lastFocus = now;
   }
 
   if (trailer === "none" || !id || id === EGG_APPID) { stopTrailer(); return; }

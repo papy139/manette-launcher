@@ -92,13 +92,13 @@ export function Page() {
     }
   };
 
-  const latest = useRef({ zone, idx, shots, game, keys, long });
-  latest.current = { zone, idx, shots, game, keys, long };
+  const latest = useRef({ zone, idx, shots, game, keys, long, visible });
+  latest.current = { zone, idx, shots, game, keys, long, visible };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
     if (s.screen !== "page" || s.qmOpen || s.confirm || s.search || s.wheel) return;
     const { zone, idx, shots, game, keys } = latest.current;
-    if (!game) return;
+    if (!game || !latest.current.visible) return;
     if (s.reader) {
       if (a === "up" || a === "down") readRef.current?.scrollBy({ top: (a === "up" ? -1 : 1) * innerHeight * 0.25, behavior: "smooth" });
       return;
