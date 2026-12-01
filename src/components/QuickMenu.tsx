@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
+import { pauseFx } from "../fx";
 import { SFX } from "../sfx";
 import { useStore, type QmSub } from "../store";
 import { Glyph } from "./Glyph";
@@ -9,7 +10,7 @@ import { advancedRows, mainRows, Panel, PANELS } from "./Settings";
 import { SteamKey } from "./SteamKey";
 
 const TITLES: Record<NonNullable<QmSub>, string> = {
-  profile: "Profil", avatar: "Avatar", sound: "Son", display: "Affichage", extras: "Extras", advanced: "Avancé", steam: "Tous mes jeux Steam",
+  profile: "Profil", avatar: "Avatar", sound: "Son", display: "Affichage", advanced: "Avancé", steam: "Tous mes jeux Steam",
 };
 
 export function QuickMenu() {
@@ -21,6 +22,7 @@ export function QuickMenu() {
 
   useEffect(() => {
     document.body.classList.toggle("qm", open);
+    pauseFx(open);
     if (open) { void getCurrentWindow().isFullscreen().then(setFull); invoke<boolean>("steam_key_status").then(setHasKey, () => {}); }
   }, [open]);
 
@@ -33,7 +35,6 @@ export function QuickMenu() {
         {sub === "profile" && <Panel key="profile" id="profile" rows={PANELS.profile} />}
         {sub === "sound" && <Panel key="sound" id="sound" rows={PANELS.sound} />}
         {sub === "display" && <Panel key="display" id="display" rows={PANELS.display} />}
-        {sub === "extras" && <Panel key="extras" id="extras" rows={PANELS.extras} />}
         {sub === "advanced" && <Panel key="advanced" id="advanced" rows={advancedRows(hasKey)} />}
         {sub === "avatar" && <AvatarPicker />}
         {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}

@@ -67,7 +67,7 @@ const installUpdate = () => {
   invoke("install_update").catch(() => st().showToast("Mise à jour impossible pour le moment"));
 };
 
-export const PANELS: Record<"profile" | "sound" | "display" | "extras", Row[]> = {
+export const PANELS: Record<"profile" | "sound" | "display", Row[]> = {
   profile: [
     text("Pseudo", "name", "Joueur", 20, "solo"),
     link("Avatar", "avatar", "photo"),
@@ -91,9 +91,6 @@ export const PANELS: Record<"profile" | "sound" | "display" | "extras", Row[]> =
     cycle("Police", "font", Object.entries(FONTS).map(([v, f]) => ({ v, label: f.label })), "brush"),
     cycle("Heure", "clock24", [{ v: true, label: "24 h" }, { v: false, label: "12 h" }], "clock"),
   ],
-  extras: [
-    toggle("Afficher les images par seconde", "showFps", "spark"),
-  ],
 };
 
 export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: boolean, update: string | null): Row[] {
@@ -102,7 +99,6 @@ export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: b
     link("Profil", "profile", "solo", (s) => s.name || "Joueur"),
     link("Son", "sound", "vol"),
     link("Affichage", "display", "brush"),
-    link("Extras", "extras", "spark"),
     {
       label: "Plein écran", icon: "full", kind: "toggle", get: () => full,
       change: () => { SFX.toggle(); const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); },

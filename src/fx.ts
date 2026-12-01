@@ -86,6 +86,10 @@ interface Effect {
 let c2: CanvasRenderingContext2D | null = null;
 let W = 0, H = 0, K = 1, fxT = 0, enabled = true, clean = false, born = 0, hold = 0;
 
+export function pauseFx(on: boolean): void {
+  hold = on ? Infinity : 0;
+}
+
 export function holdFx(ms: number): void {
   hold = Math.max(hold, performance.now() + ms);
 }

@@ -256,10 +256,10 @@ body.s-page #page > * { opacity: 1; translate: none; }
 body.s-page #page > :nth-child(2) { transition-delay: 50ms; }
 body.s-page #page > :nth-child(3) { transition-delay: 100ms; }
 
-#qmDim { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity var(--t) linear; }
+#qmDim { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; }
 body.qm #qmDim { opacity: 1; pointer-events: auto; }
 #qm { position: fixed; top: 0; right: 0; bottom: 0; z-index: 10; width: clamp(300px, 27vw, 780px); padding: calc(var(--safe-y) + .5rem) 2rem;
-  background: color-mix(in oklab, var(--tint) 84%, transparent); backdrop-filter: blur(24px); border-left: 4px solid var(--accent); translate: 100% 0; transition: translate var(--t) var(--ease-in); }
+  background: color-mix(in oklab, var(--tint) 96%, #000); border-left: 4px solid var(--accent); translate: 100% 0; transition: translate 160ms var(--ease-in); will-change: translate; }
 body.qm #qm { translate: 0 0; }
 #qm h3 { font-family: var(--f-display); font-weight: 900; font-size: 1.25rem; text-transform: uppercase; margin-bottom: 1.6rem; }
 .qi { display: flex; align-items: center; gap: 1rem; padding: .95rem 1rem; font-weight: 600; font-size: .95rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); cursor: pointer;
@@ -469,7 +469,6 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .rdBox h2 { font: 900 1.4rem var(--f-display); text-transform: uppercase; margin-bottom: 1rem; }
 .rdBox p { font-size: 1.05rem; line-height: 1.7; color: var(--ink); white-space: pre-line; }
 .rdHint { color: var(--ink-3); font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
-#fps { position: fixed; left: .6rem; bottom: .5rem; z-index: 60; padding: .2rem .5rem; font: 700 .8rem Consolas, monospace; color: #8dff6b; background: rgba(0,0,0,.65); pointer-events: none; }
 
 #rand { display: flex; flex-direction: column; gap: 1.2rem; padding: calc(var(--safe-y) + 4.2rem) var(--safe-x) calc(var(--safe-y) + 2.6rem); }
 .rdHead { display: flex; align-items: baseline; gap: 1.4rem; }

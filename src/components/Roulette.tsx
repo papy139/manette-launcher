@@ -7,7 +7,7 @@ import type { Game } from "../types";
 import { GameArt } from "./Cover";
 import { Stores } from "./Stores";
 
-const SPIN_MS = 4600;
+const SPIN_MS = 8200;
 
 export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: number; total: number; onDone: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -31,7 +31,7 @@ export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: nu
       if (started) return;
       started = true;
       void el.offsetWidth;
-      el.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.1, .7, .08, 1)`;
+      el.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.4, .02, .12, 1)`;
       el.style.transform = `translateX(${target.current}px)`;
       raf = requestAnimationFrame(loop);
     };

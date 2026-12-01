@@ -5,7 +5,6 @@ import { setTheme } from "./accent";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
-import { Fps } from "./components/Fps";
 import { Cracktro } from "./components/Cracktro";
 import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
@@ -160,7 +159,6 @@ export default function App() {
       <QuickMenu />
       <Legend />
       {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} onDone={landDice} />}
-      {settings.showFps && <Fps />}
       <Search />
       <Confirm />
       <Toast />
