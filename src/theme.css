@@ -245,10 +245,13 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #pActions .btn .gl { display: none; }
 #pActions .btn.sel { background: var(--accent); color: var(--on-accent); }
 #pActions .btn.sel .gl { display: contents; }
-#pStats { position: absolute; right: var(--safe-x); width: 46vw; top: calc(12vh + 46vw * 9 / 16 + 1.8rem); display: flex; flex-wrap: wrap; gap: 1.4rem 2.6rem; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
+#pStats { position: absolute; right: var(--safe-x); width: 46vw; top: calc(12vh + 46vw * 9 / 16 + 1.8rem); display: flex; flex-wrap: nowrap; gap: 2.6rem; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
 .stat b { display: block; font-family: var(--f-display); font-weight: 900; font-size: 1.6rem; line-height: 1; font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; }
 .stat span { display: block; margin-top: .45em; font-size: .78rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .stat.hl b { color: var(--accent); }
+#pStats.many { gap: 1.5rem; }
+#pStats.many .stat b { font-size: 1.3rem; }
+#pStats.many .stat span { font-size: .68rem; letter-spacing: .1em; }
 .stat.dim b { color: var(--ink-2); font-weight: 700; }
 .stat.rev b { color: var(--rc); text-shadow: 0 0 1rem color-mix(in oklab, var(--rc) 45%, transparent); }
 .stat.rev span { color: color-mix(in oklab, var(--rc) 70%, var(--ink-2)); }

@@ -151,7 +151,7 @@ export function Page() {
     [game.lastPlayed ? shortDate(game.lastPlayed) : game.playtime || !knownTime(game) ? "Inconnue" : "Jamais", "Dernière partie", false],
     ...(dur ? [[dur[0], dur[1], false] as [ReactNode, string, boolean]] : []),
     ...(showSizes ? [[game.size ? sizeLabel(game.size) : "?", game.installed ? "Sur le disque" : game.size ? "À prévoir" : "Taille inconnue", false] as [ReactNode, string, boolean]] : []),
-    ...(showUpdates && game.installed && game.needsUpdate ? [[ICONS.down, "Mise à jour requise", false] as [ReactNode, string, boolean]] : []),
+    ...(showUpdates && game.installed && game.needsUpdate ? [[ICONS.down, "Mise à jour", false] as [ReactNode, string, boolean]] : []),
     ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
   const review = showReviews && game.revScore && game.revPct !== null ? game : null;
@@ -189,14 +189,14 @@ export function Page() {
           ))}
         </div>
       </div>
-      <aside id="pStats">
+      <aside id="pStats" className={stats.length + (review ? 1 : 0) >= 5 ? "many" : ""}>
         {review && (
           <div className={`stat rev r${review.revScore}`} title={`${count(review.revCount ?? 0)} avis Steam`}>
             <b>{review.revPct} %</b><span>{REVIEW[review.revScore!]}</span>
           </div>
         )}
         {stats.map(([v, l, hl]) => (
-          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" || l === "Taille inconnue" ? " dim" : ""}${l === "Mise à jour requise" ? " warn" : ""}`}><b>{v}</b><span>{l}</span></div>
+          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" || l === "Taille inconnue" ? " dim" : ""}${l === "Mise à jour" ? " warn" : ""}`}><b>{v}</b><span>{l}</span></div>
         ))}
       </aside>
       {shots.length > 0 && (
