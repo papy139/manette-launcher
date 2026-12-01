@@ -21,7 +21,7 @@ const asGame = (f: FreeGame, i: number): Game => ({
   id: -1 - i, name: f.title, norm: flat(f.title), tags: "", pad: null, genre: null, modes: null, duration: null, pitch: null,
   stores: f.store, installed: false, playtime: 0, steamAppId: f.store === "Steam" ? f.slug : null, epicAppName: null, lastPlayed: null, favorite: false,
   epicTall: f.tall, epicWide: f.wide, epicDesc: null, steamTags: "", controller: null, hidden: false, recent: null, size: null,
-  needsUpdate: false, revPct: null, revCount: null, revScore: null, descriptors: "", free: f,
+  needsUpdate: false, revPct: null, revCount: null, revScore: null, descriptors: "", updateSize: null, free: f,
 });
 const claim = (g: Game) => {
   SFX.ok();

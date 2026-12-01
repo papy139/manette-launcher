@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS game_sources (
     installed_at INTEGER,
     size      INTEGER,
     needs_update INTEGER NOT NULL DEFAULT 0,
+    update_size INTEGER,
     dir       TEXT,
     PRIMARY KEY (store, store_id)
 );
@@ -88,6 +89,7 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
         ("game_sources", "size", "INTEGER"),
         ("game_sources", "needs_update", "INTEGER NOT NULL DEFAULT 0"),
         ("game_sources", "dir", "TEXT"),
+        ("game_sources", "update_size", "INTEGER"),
         ("steam_info", "rev_pct", "INTEGER"),
         ("steam_info", "rev_count", "INTEGER"),
         ("steam_info", "rev_score", "INTEGER"),
@@ -265,6 +267,7 @@ pub struct GameRow {
     rev_count: Option<i64>,
     rev_score: Option<i64>,
     descriptors: String,
+    update_size: Option<i64>,
 }
 
 pub fn steam_info_todo(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<String>> {
@@ -320,14 +323,14 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
 
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
-        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, si.rev_pct, si.rev_count, si.rev_score, coalesce(si.descriptors, '') FROM (
+        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, si.rev_pct, si.rev_count, si.rev_score, coalesce(si.descriptors, ''), x.upd FROM (
            SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
                   coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS steam,
                   max(CASE WHEN s.store = 'Epic' THEN s.store_id END) AS epic, max(s.last_played), g.favorite,
                   g.hidden, max(coalesce(g.added_at, 0), coalesce(max(s.installed_at), 0)),
                   coalesce(max(CASE WHEN s.installed = 1 THEN s.size END), max(NULLIF(s.size, 0))),
-                  max(s.installed = 1 AND s.needs_update = 1)
+                  max(s.installed = 1 AND s.needs_update = 1), max(CASE WHEN s.installed = 1 AND s.needs_update = 1 THEN s.update_size END) AS upd
            FROM games g JOIN game_sources s ON s.game_id = g.id
            GROUP BY g.id
          ) x LEFT JOIN epic_meta em ON em.app = coalesce(x.epic, (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
@@ -355,15 +358,16 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             recent: r.get::<_, i64>(17).ok().filter(|&t| t > 0),
             size: r.get(18)?,
             needs_update: r.get(19)?,
-            epic_tall: r.get(20)?,
-            epic_wide: r.get(21)?,
-            epic_desc: r.get(22)?,
-            steam_tags: r.get(23)?,
-            controller: r.get(24)?,
-            rev_pct: r.get(25)?,
-            rev_count: r.get(26)?,
-            rev_score: r.get(27)?,
-            descriptors: r.get(28)?,
+            epic_tall: r.get(21)?,
+            epic_wide: r.get(22)?,
+            epic_desc: r.get(23)?,
+            steam_tags: r.get(24)?,
+            controller: r.get(25)?,
+            rev_pct: r.get(26)?,
+            rev_count: r.get(27)?,
+            rev_score: r.get(28)?,
+            descriptors: r.get(29)?,
+            update_size: r.get(30)?,
         })
     })?;
     rows.collect()

@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { focusGame } from "../ambience";
 import { Cover } from "../components/Cover";
-import { Ident } from "../components/Ident";
 import { bump, press } from "../feedback";
 import { Facts, ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
@@ -149,7 +148,6 @@ export function Library({ fav = false }: { fav?: boolean }) {
         <div id="libTitle">
           <h2>{fav ? t("Favoris") : t("Bibliothèque")}</h2>
           <span id="libCount">{list.length.toLocaleString(locale())} {list.length > 1 ? t("jeux") : t("jeu")}</span>
-          {game && <Ident game={game} id="libIdent" />}
         </div>
         <div id="filters" ref={filtersRef}>
           {FILTERS.map((f, i) => (

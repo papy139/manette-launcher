@@ -11,6 +11,7 @@ pub struct Found {
     pub name: String,
     pub size: Option<i64>,
     pub update: bool,
+    pub update_size: Option<i64>,
     pub dir: Option<String>,
 }
 
@@ -29,6 +30,7 @@ pub fn steam_installed() -> Vec<Found> {
                 name: app.name?,
                 size: app.size_on_disk.filter(|&s| s > 0).map(|s| s as i64),
                 update: flags & 2 != 0 || flags & 4 == 0,
+                update_size: app.bytes_to_download.map(|t| t.saturating_sub(app.bytes_downloaded.unwrap_or(0)) as i64).filter(|&n| n > 0),
                 dir: None,
             })
         })
@@ -229,8 +231,8 @@ pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Resul
         let fresh = !before.contains(&(f.store.to_string(), f.id.clone()));
         tx.execute(
             "UPDATE game_sources SET size = coalesce(?3, size), needs_update = ?4, dir = coalesce(?5, dir),
-             installed_at = CASE WHEN ?6 THEN ?7 ELSE installed_at END WHERE store = ?1 AND store_id = ?2",
-            params![f.store, f.id, f.size, f.update, f.dir, fresh, now()],
+             installed_at = CASE WHEN ?6 THEN ?7 ELSE installed_at END, update_size = ?8 WHERE store = ?1 AND store_id = ?2",
+            params![f.store, f.id, f.size, f.update, f.dir, fresh, now(), f.update_size],
         )?;
     }
     tx.commit()?;

@@ -40,7 +40,7 @@ export function TopBar() {
         <span className="lbrb"><Glyph a="rb" /></span>
       </nav>
       <div id="status">
-        <span id="padState" className={pad ? "on" : ""} title={t(pad ? "Manette branchée" : "Aucune manette")}>{ICONS.pad}</span>
+        <span id="padState" className={pad ? "on" : ""}>{ICONS.pad}<em>{t(pad ? "Manette connectée" : "Non connectée")}</em></span>
         <span id="clock">{clock.date}<b>{clock.time}</b></span>
       </div>
     </header>

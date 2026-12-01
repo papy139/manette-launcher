@@ -1,4 +1,5 @@
 export const SCREENS: Record<string, string> = {
+  "Mise à jour à faire": "Update needed",
   "Impossible d'ouvrir la page du magasin": "Couldn't open the store page",
   "Temps limité": "Limited time",
   "Jusqu'au {d}": "Until {d}",

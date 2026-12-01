@@ -36,7 +36,7 @@ export const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 const PAD_LABEL = ["Plutôt clavier", "Jouable à la manette", "Bien à la manette", "Fait pour la manette"];
-const DURATION: Record<string, [IconName, string]> = { C: ["flag", "<10h"], M: ["flag", "10-30h"], L: ["flag", "30h+"], I: ["inf", "Sans fin"] };
+const DURATION: Record<string, [IconName, string]> = { C: ["flag", "<10h"], M: ["flag", "10-30h"], L: ["flag", "30h+"], };
 const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
 
 export function playedLabel(seconds: number, known = true): string {
@@ -67,7 +67,7 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
     if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, where === "lib" ? "" : LABELS[s] ?? s]);
   }
   const update = showUpdates && where !== "page" && g.installed && g.needsUpdate;
-  if (update) icon("warn", "down", size ? `${t("Mise à jour requise")} · ${sizeLabel(size)}` : t("Mise à jour requise"));
+  if (update) icon("warn", "down", g.updateSize ? t("Mise à jour : {size} à télécharger", { size: sizeLabel(g.updateSize) }) : t("Mise à jour à faire"));
   else if (g.installed) icon("ok", "check", size ? `${t("Installé")} · ${sizeLabel(size)}` : t("Installé"));
   else icon("no", "down", size ? `${t("Non installé")} · ${sizeLabel(size)}` : t("Non installé"));
   return (

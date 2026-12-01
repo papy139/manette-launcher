@@ -1,4 +1,8 @@
 export const CORE: Record<string, string> = {
+  "Mise à jour : {size} à télécharger": "Update: {size} to download",
+  "Mise à jour à faire": "Update needed",
+  "Manette connectée": "Controller connected",
+  "Non connectée": "Not connected",
   "Non installé": "Not installed",
   "Coop": "Co-op",
   "Impossible de lire la bibliothèque": "Couldn't read the library",

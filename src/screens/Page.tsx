@@ -18,7 +18,7 @@ import { getMeta, type SteamMeta } from "../steam";
 import { loadGames, useStore } from "../store";
 import type { Game } from "../types";
 
-const DUR_SHORT: Record<string, [ReactNode, string]> = { C: ["<10h", "Pour le finir"], M: ["10-30h", "Pour le finir"], L: ["30h+", "Pour le finir"], I: [ICONS.inf, "Sans fin"] };
+const DUR_SHORT: Record<string, [ReactNode, string]> = { C: ["<10h", "Pour le finir"], M: ["10-30h", "Pour le finir"], L: ["30h+", "Pour le finir"] };
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 
 type Btn = "play" | "dice" | "fav" | "store" | "remove" | "hide";
@@ -153,7 +153,7 @@ export function Page() {
     ...(game.lastPlayed ? [[shortDate(game.lastPlayed), "Dernière partie", false] as [ReactNode, string, boolean]] : []),
     ...(dur ? [[dur[0], dur[1], false] as [ReactNode, string, boolean]] : []),
     ...(showSizes && game.size ? [[sizeLabel(game.size), game.installed ? "Sur le disque" : "À prévoir", false] as [ReactNode, string, boolean]] : []),
-    ...(showUpdates && game.installed && game.needsUpdate ? [[ICONS.down, "Mise à jour", false] as [ReactNode, string, boolean]] : []),
+    ...(showUpdates && game.installed && game.needsUpdate ? [[game.updateSize ? sizeLabel(game.updateSize) : ICONS.down, game.updateSize ? "Mise à jour" : "Mise à jour à faire", false] as [ReactNode, string, boolean]] : []),
     ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
   const review = showReviews && game.revScore && game.revPct !== null ? game : null;
@@ -198,7 +198,7 @@ export function Page() {
           </div>
         )}
         {stats.map(([v, l, hl]) => (
-          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" ? " dim" : ""}${l === "Mise à jour" ? " warn" : ""}`}><b>{v}</b><span>{t(l)}</span></div>
+          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" ? " dim" : ""}${l.startsWith("Mise à jour") ? " warn" : ""}`}><b>{v}</b><span>{t(l)}</span></div>
         ))}
       </aside>
       {shots.length > 0 && (
