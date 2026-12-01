@@ -1,4 +1,5 @@
 import type { CSSProperties, JSX } from "react";
+import { LABELS, LOGOS } from "./components/Stores";
 import type { Game } from "./types";
 
 export const ICONS = {
@@ -22,6 +23,7 @@ export const ICONS = {
   full: <svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>,
   play: <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M10 9v6l5-3z" /></svg>,
   photo: <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.2" /><path d="M19 3v4M17 5h4" /></svg>,
+  brush: <svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5L11 18l-5-5zM6 13l-2.5 7 7-2.5" /></svg>,
   key: <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2" /></svg>,
 } satisfies Record<string, JSX.Element>;
 export type IconName = keyof typeof ICONS;
@@ -36,19 +38,23 @@ export function playedLabel(seconds: number): string {
 }
 
 export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
-  const f: [string, IconName, string][] = [];
-  if (g.pad !== null) f.push([g.pad >= 3 ? "hl" : g.pad <= 1 ? "dim" : "", "pad", PAD_LABEL[g.pad] ?? ""]);
-  if (g.genre) f.push(["", "genre", g.genre]);
+  const f: [string, JSX.Element, string][] = [];
+  const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
+  if (g.pad !== null) icon(g.pad >= 3 ? "hl" : g.pad <= 1 ? "dim" : "", "pad", PAD_LABEL[g.pad] ?? "");
+  if (g.genre) icon("", "genre", g.genre);
   const dur = g.duration ? DURATION[g.duration] : undefined;
-  if (where !== "page" && dur) f.push(["", ...dur]);
-  for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) f.push(["", ...mode]); }
-  if (where !== "page") f.push([g.playtime ? "" : "dim", "clock", playedLabel(g.playtime)]);
-  f.push(g.installed ? ["hl", "check", "Installé"] : ["dim", "down", "À installer"]);
+  if (where !== "page" && dur) icon("", ...dur);
+  for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) icon("", ...mode); }
+  if (where !== "page") icon(g.playtime ? "" : "dim", "clock", playedLabel(g.playtime));
+  for (const s of new Set(g.stores.split(","))) {
+    if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, LABELS[s] ?? s]);
+  }
+  if (g.installed) icon("ok", "check", "Installé"); else icon("dim", "down", "À installer");
   return (
     <>
-      {f.map(([cls, icon, label], k) => (
-        <span key={`${icon}-${k}`} className={`fact ${cls}`} style={{ "--k": k } as CSSProperties}>
-          {ICONS[icon]}
+      {f.map(([cls, svg, label], k) => (
+        <span key={`${label}-${k}`} className={`fact ${cls}`} style={{ "--k": k } as CSSProperties}>
+          {svg}
           {label}
         </span>
       ))}

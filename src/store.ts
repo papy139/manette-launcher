@@ -8,13 +8,19 @@ export interface Settings {
   music: boolean; ui: boolean; fx: boolean; volume: number;
   name: string; avatar: string | null; photo: string | null;
   splash: SplashKind;
+  splashText: string;
+  sfxPack: SfxPack;
+  font: FontKind;
+  clock24: boolean;
 }
+export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
+export type FontKind = "neon" | "sport" | "systeme" | "terminal";
 export type SplashKind = "neon" | "blocs" | "jaquettes" | "aucun";
 type Toggle = "music" | "ui" | "fx";
-export type QmSub = null | "steam" | "profile";
+export type QmSub = null | "steam" | "profile" | "custom";
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon" };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
@@ -46,6 +52,7 @@ interface State {
   setConfirm: (g: Game | null) => void;
   setProfile: (p: Partial<Pick<Settings, "name" | "avatar" | "photo">>) => void;
   setSplash: (k: SplashKind) => void;
+  setOpt: (p: Partial<Settings>) => void;
   toggleSetting: (k: Toggle) => void;
   setVolume: (v: number) => void;
   showToast: (text: string, icon?: string) => void;
@@ -73,6 +80,7 @@ export const useStore = create<State>((set) => ({
   setQmSub: (qmSub) => set({ qmSub }),
   setConfirm: (confirm) => set({ confirm }),
   setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
+  setOpt: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
   setSplash: (splash) => set((s) => { const settings = { ...s.settings, splash }; save(settings); return { settings, splashReplay: s.splashReplay + 1 }; }),
   toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),
   setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),

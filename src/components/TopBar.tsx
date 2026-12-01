@@ -6,9 +6,9 @@ import { useStore } from "../store";
 import { Glyph } from "./Glyph";
 import { Avatar } from "./Profile";
 
-const now = () => {
+const now = (h24: boolean) => {
   const d = new Date();
-  return { date: d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }), time: d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) };
+  return { date: d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }), time: d.toLocaleTimeString(h24 ? "fr-FR" : "en-US", { hour: "2-digit", minute: "2-digit", hour12: !h24 }) };
 };
 
 export function TopBar() {
@@ -16,12 +16,14 @@ export function TopBar() {
   const from = useStore((s) => s.from);
   const music = useStore((s) => s.settings.music);
   const { name, avatar } = useStore((s) => s.settings);
-  const [clock, setClock] = useState(now);
+  const h24 = useStore((s) => s.settings.clock24);
+  const [clock, setClock] = useState(() => now(h24));
   const [pad, setPad] = useState(false);
   useEffect(() => {
-    const t = setInterval(() => { setClock(now()); setPad(padConnected()); }, 1000);
+    setClock(now(h24));
+    const t = setInterval(() => { setClock(now(h24)); setPad(padConnected()); }, 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [h24]);
   const section = screen === "page" ? from : screen;
   const go = (s: "home" | "lib") => { if (screen !== s) { SFX.rail(); useStore.getState().setScreen(s); } };
   return (

@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
+import { FONTS } from "./components/Customize";
 import { QuickMenu } from "./components/QuickMenu";
 import { Splash } from "./components/Splash";
 import { Toast } from "./components/Toast";
@@ -65,6 +66,11 @@ export default function App() {
   }, [screen]);
 
   useEffect(() => { setFxEnabled(settings.fx, fxRef.current); refreshVolume(); }, [settings]);
+  useEffect(() => {
+    const f = FONTS[settings.font] ?? FONTS.neon;
+    document.documentElement.style.setProperty("--f-display", f.display);
+    document.documentElement.style.setProperty("--f-text", f.text);
+  }, [settings.font]);
 
   useEffect(() => onAction((a) => {
     unlockAudio();

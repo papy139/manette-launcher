@@ -1,4 +1,4 @@
-import { useStore } from "./store";
+import { useStore, type SfxPack } from "./store";
 
 let ctx: AudioContext | null = null;
 
@@ -8,9 +8,20 @@ export function unlockAudio(): void {
 }
 
 interface Blip { f: number; f2?: number; dur: number; vol: number; type?: OscillatorType; delay?: number }
-function blip({ f, f2 = f, dur, vol, type = "triangle", delay = 0 }: Blip): void {
-  const { ui, volume } = useStore.getState().settings;
+interface Pack { label: string; type?: OscillatorType; f: number; sweep?: number; dur: number; vol: number }
+export const SFX_PACKS: Record<SfxPack, Pack> = {
+  neon: { label: "Néon", f: 1, dur: 1, vol: 1 },
+  doux: { label: "Doux", type: "sine", f: 0.55, dur: 1.4, vol: 0.9 },
+  retro: { label: "Rétro 8 bits", type: "square", f: 0.7, dur: 1.2, vol: 0.45 },
+  cristal: { label: "Cristal", type: "sine", f: 1.8, dur: 0.8, vol: 0.8 },
+  bulle: { label: "Bulles", type: "sine", f: 0.8, sweep: 1.7, dur: 1.3, vol: 1 },
+};
+function blip(b: Blip): void {
+  const { ui, volume, sfxPack } = useStore.getState().settings;
   if (!ui || !ctx) return;
+  const p = SFX_PACKS[sfxPack] ?? SFX_PACKS.neon;
+  const f = b.f * p.f, f2 = p.sweep ? f * p.sweep : (b.f2 ?? b.f) * p.f;
+  const dur = b.dur * p.dur, vol = b.vol * p.vol, type = p.type ?? b.type ?? "triangle", delay = (b.delay ?? 0) * p.dur;
   const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(f, t);

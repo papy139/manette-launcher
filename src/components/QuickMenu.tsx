@@ -8,13 +8,13 @@ import { SFX } from "../sfx";
 import { useStore } from "../store";
 import { Glyph } from "./Glyph";
 import { Profile } from "./Profile";
-import { SPLASHES } from "./Splash";
+import { Customize } from "./Customize";
 import { SteamKey } from "./SteamKey";
 
-type Key = "profile" | "splash" | "music" | "ui" | "fx" | "volume" | "full" | "steam";
+type Key = "profile" | "custom" | "music" | "ui" | "fx" | "volume" | "full" | "steam";
 const ITEMS: { k: Key; icon: IconName; label: string }[] = [
   { k: "profile", icon: "solo", label: "Profil" },
-  { k: "splash", icon: "play", label: "Écran de chargement" },
+  { k: "custom", icon: "brush", label: "Personnalisation" },
   { k: "music", icon: "music", label: "Son des bandes-annonces" },
   { k: "ui", icon: "click", label: "Sons d'interface" },
   { k: "fx", icon: "spark", label: "Effets d'ambiance" },
@@ -42,11 +42,7 @@ export function QuickMenu() {
     const s = useStore.getState();
     const k = ITEMS[i]!.k;
     SFX.toggle();
-    if (k === "steam" || k === "profile") return s.setQmSub(k);
-    if (k === "splash") {
-      const i = SPLASHES.findIndex((x) => x.k === s.settings.splash);
-      return s.setSplash(SPLASHES[(i + dir + SPLASHES.length) % SPLASHES.length]!.k);
-    }
+    if (k === "steam" || k === "profile" || k === "custom") return s.setQmSub(k);
     if (k === "volume") return s.setVolume(s.settings.volume + dir * 0.1);
     if (k === "full") { const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); return; }
     s.toggleSetting(k);
@@ -63,7 +59,7 @@ export function QuickMenu() {
       setSel(n);
     } else if (a === "left" || a === "right") {
       const k = ITEMS[cur]!.k;
-      if (k === "volume" || k === "splash") change(cur, a === "left" ? -1 : 1);
+      if (k === "volume") change(cur, a === "left" ? -1 : 1);
     } else if (a === "a") {
       change(cur, 1);
     }
@@ -73,9 +69,10 @@ export function QuickMenu() {
     <>
       <div id="qmDim" onClick={() => { SFX.back(); useStore.getState().setQm(false); }} />
       <aside id="qm">
-        <h3>{sub === "steam" ? "Tous mes jeux Steam" : sub === "profile" ? "Profil" : "Paramètres"}</h3>
+        <h3>{sub === "steam" ? "Tous mes jeux Steam" : sub === "profile" ? "Profil" : sub === "custom" ? "Personnalisation" : "Paramètres"}</h3>
         {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
         {sub === "profile" && <Profile />}
+        {sub === "custom" && <Customize />}
         <div id="qmList" hidden={!!sub}>
           {ITEMS.map((it, i) => (
             <div key={it.k} className={`qi${i === sel ? " sel" : ""}`}
@@ -84,8 +81,8 @@ export function QuickMenu() {
               {ICONS[it.icon]}
               <span>{it.label}</span>
               <span className="val">
-                {it.k === "splash" ? (
-                  <span className="txt">‹ {SPLASHES.find((x) => x.k === settings.splash)?.label} ›</span>
+                {it.k === "custom" ? (
+                  <span className="txt">›</span>
                 ) : it.k === "profile" ? (
                   <span className="txt">{settings.name || "Joueur"}</span>
                 ) : it.k === "steam" ? (

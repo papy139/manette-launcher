@@ -40,10 +40,11 @@ export function Splash() {
 }
 
 function Neon() {
+  const text = useStore((s) => s.settings.splashText).trim() || "Manette Launcher";
   return (
     <div className="spNeon">
       <i className="spMark" />
-      <h1>{[..."Manette Launcher"].map((c, i) => <span key={i} style={{ "--i": i } as CSSProperties}>{c === " " ? " " : c}</span>)}</h1>
+      <h1>{[...text].map((c, i) => <span key={i} style={{ "--i": i } as CSSProperties}>{c === " " ? " " : c}</span>)}</h1>
       <b className="spSweep" />
     </div>
   );

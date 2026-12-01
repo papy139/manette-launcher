@@ -78,6 +78,9 @@ body.s-lib #frame { top: 0; right: 0; width: 66vw; height: 62vh; opacity: 0; }
 .profHead { display: flex; align-items: center; gap: 1rem; font: 900 1.1rem var(--f-display); text-transform: uppercase; overflow-wrap: anywhere; }
 #nameField { flex: 1; min-width: 0; background: rgba(0,0,0,.35); border: 1px solid var(--line-2); color: var(--ink); padding: .55rem .7rem; font: 600 .95rem var(--f-text); outline: none; }
 #nameField:focus { border-color: var(--accent); }
+#textField { width: 11rem; background: rgba(0,0,0,.35); border: 1px solid var(--line-2); color: var(--ink); padding: .4rem .6rem; font: 600 .85rem var(--f-text); outline: none; text-transform: none; letter-spacing: 0; }
+#textField:focus { border-color: var(--accent); }
+#custom { display: flex; flex-direction: column; gap: .2rem; }
 .avGrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
 .avCell { aspect-ratio: 1; cursor: pointer; opacity: .55; transition: opacity var(--t-focus), transform var(--t-focus) var(--ease); }
 .avCell .av { width: 100%; height: 100%; font-size: 1.4rem; }
@@ -184,6 +187,10 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .fact svg, .qi svg { width: 1.3em; height: 1.3em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .fact.hl { color: var(--accent); }
 .fact.dim { color: var(--ink-2); }
+.fact.ok { color: #22c55e; }
+.fact.ok svg circle { fill: #22c55e; stroke: #22c55e; }
+.fact.ok svg path { stroke: #fff; stroke-width: 2.6; }
+.fact.store svg { fill: currentColor; stroke: none; width: 1.15em; height: 1.15em; }
 .swap .fact, body.s-page #pFacts .fact { animation: rise var(--t) var(--ease-in) both; animation-delay: calc(var(--k) * 30ms); }
 .fact .draw { stroke-dasharray: 20; animation: draw 380ms var(--ease) both 150ms; }
 @keyframes draw { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
