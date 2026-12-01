@@ -16,7 +16,7 @@ export function Avatar({ appid, name, className }: { appid: string | null; name:
     : <i className={`av ${className ?? ""}`}>{[...name.trim()][0]?.toUpperCase() ?? "?"}</i>;
 }
 
-async function squarePhoto(file: File): Promise<string> {
+export async function squarePhoto(file: File): Promise<string> {
   const img = await createImageBitmap(file);
   const side = Math.min(img.width, img.height), size = 256;
   const c = document.createElement("canvas");

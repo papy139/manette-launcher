@@ -341,6 +341,31 @@ body.qm #qm { translate: 0 0; }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; } }
 
+#welcome { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in oklab, var(--bg) 98%, transparent); }
+.wBox { width: min(620px, 88vw); display: flex; flex-direction: column; gap: 1.1rem; animation: rise var(--t) var(--ease-in) both; }
+.wBox h1 { font-family: var(--f-display); font-weight: 900; font-size: clamp(1.4rem, 2.4vw, 2.2rem); line-height: 1.1; text-transform: uppercase; margin-bottom: .6rem; }
+.wItem { padding: .9rem 1.1rem; border: 2px solid transparent; background: rgba(255,255,255,.05); cursor: pointer; transition: border-color var(--t-focus) var(--ease); }
+.wItem.sel { border-color: var(--accent); background: rgba(255,255,255,.08); }
+.wField { width: 100%; background: none; border: 0; outline: 0; color: var(--ink); font: 700 1.3rem var(--f-text); }
+.wAvatar { display: flex; align-items: center; gap: 1.2rem; }
+.wAvatar .av.big { width: 4.5rem; height: 4.5rem; }
+.wArrow { font-size: 2rem; line-height: 1; color: var(--ink-2); padding: 0 .3rem; }
+.wAvLabel { font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.wGo { text-align: center; font-family: var(--f-display); font-weight: 900; text-transform: uppercase; letter-spacing: .06em; }
+.wGo.sel { background: var(--accent); color: var(--on-accent); }
+.wNote { font-size: .85rem; line-height: 1.5; color: var(--ink-3); }
+.wSteps { list-style: none; display: flex; flex-direction: column; gap: .9rem; }
+.wSteps li { display: grid; grid-template-columns: 1.6rem 1fr auto; align-items: center; gap: .8rem; font-weight: 700; font-size: 1.05rem; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); transition: color var(--t) var(--ease); }
+.wSteps li b { width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border: 2px solid currentColor; font-size: .9rem; }
+.wSteps li.now { color: var(--ink-2); }
+.wSteps li.now b { animation: pulse 1s var(--ease) infinite; }
+.wSteps li.ok { color: var(--ink); }
+.wSteps li.ok b { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.wSteps em { font-style: normal; font-size: .85rem; color: var(--accent); }
+.wDots i { animation: pulse 1.2s var(--ease) infinite; font-style: normal; }
+.wDots i:nth-child(2) { animation-delay: .2s; } .wDots i:nth-child(3) { animation-delay: .4s; }
+@keyframes pulse { 50% { opacity: .25; } }
+.wSteam .qi.later { justify-content: center; color: var(--ink-3); }
 #splash { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; overflow: hidden; background: var(--bg);
   --n1: #ff4fa3; --n2: #3de8ff; transition: opacity 450ms linear; }
 #splash.out { opacity: 0; pointer-events: none; }

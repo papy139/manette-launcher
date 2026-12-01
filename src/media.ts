@@ -50,7 +50,7 @@ export function initMedia(frame: HTMLElement): void {
 
 const target = () => {
   const { music, volume, volTrailer } = useStore.getState().settings;
-  return music && awake ? VOL[kind] * volume * volTrailer : 0;
+  return music && awake && useStore.getState().settings.onboarded ? VOL[kind] * volume * volTrailer : 0;
 };
 
 function ramp(p: Player, to: number, ms: number, done?: () => void) {

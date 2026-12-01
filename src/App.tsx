@@ -12,6 +12,7 @@ import { Roulette } from "./components/Roulette";
 import { Search } from "./components/Search";
 import { landDice } from "./dice";
 import { Splash } from "./components/Splash";
+import { Welcome } from "./components/Welcome";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { holdFx, setFxEnabled, startFx } from "./fx";
@@ -182,6 +183,7 @@ export default function App() {
       {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} onDone={landDice} />}
       <Search />
       <Confirm />
+      <Welcome />
       <Toast />
       <Splash />
     </>

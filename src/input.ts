@@ -3,18 +3,22 @@ export type Device = "pad" | "keys" | "mouse";
 export const DIRS: readonly Action[] = ["up", "down", "left", "right"];
 
 type Listener = (a: Action) => void;
-const listeners = new Set<Listener>();
+type Entry = { fn: Listener; scope: string | null };
+const listeners = new Set<Entry>();
+let scope: string | null = null;
+export const setInputScope = (s: string | null): void => { scope = s; };
 const deviceListeners = new Set<(d: Device) => void>();
 
-export function onAction(fn: Listener): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+export function onAction(fn: Listener, only: string | null = null): () => void {
+  const e = { fn, scope: only };
+  listeners.add(e);
+  return () => listeners.delete(e);
 }
 export function onDevice(fn: (d: Device) => void): () => void {
   deviceListeners.add(fn);
   return () => deviceListeners.delete(fn);
 }
-const emit = (a: Action) => listeners.forEach((fn) => fn(a));
+const emit = (a: Action) => listeners.forEach((e) => { if (e.scope === scope) e.fn(a); });
 
 let device: Device = "keys";
 let cursorTimer = 0;

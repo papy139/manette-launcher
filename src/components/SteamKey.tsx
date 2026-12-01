@@ -6,16 +6,16 @@ import { SFX } from "../sfx";
 import { loadGames, useStore } from "../store";
 import { Glyph } from "./Glyph";
 
-type Item = "open" | "field" | "ok" | "clear";
+type Item = "open" | "field" | "ok" | "clear" | "later";
 
-export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange: (has: boolean) => void }) {
+export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: boolean; onKeyChange: (has: boolean) => void; scope?: string; onLater?: () => void }) {
   const [sel, setSel] = useState(0);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const running = useRef(false);
-  const items: Item[] = hasKey ? ["open", "field", "ok", "clear"] : ["open", "field", "ok"];
+  const items: Item[] = [...(hasKey ? ["open", "field", "ok", "clear"] as const : ["open", "field", "ok"] as const), ...(onLater ? ["later" as const] : [])];
   const latest = useRef({ sel, items, value });
   latest.current = { sel, items, value };
 
@@ -41,6 +41,7 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
     if (it === "open") { SFX.ok(); invoke("open_steam_key_page").catch(() => setMsg({ text: "Impossible d'ouvrir le navigateur", err: true })); }
     else if (it === "field") { SFX.ok(); field.current?.focus(); }
     else if (it === "ok") submit(value);
+    else if (it === "later") { SFX.back(); onLater?.(); }
     else if (it === "clear") { SFX.back(); invoke("steam_key_clear").then(() => { setSel(2); onKeyChange(false); setMsg({ text: "Clé retirée (les jeux ajoutés restent)", err: false }); }); }
   };
 
@@ -48,7 +49,7 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
 
   useEffect(() => onAction((a) => {
     const s = useStore.getState();
-    if (!s.qmOpen || s.qmSub !== "steam") return;
+    if (!scope && (!s.qmOpen || s.qmSub !== "steam")) return;
     const { sel, items, value } = latest.current;
     if (a === "up" || a === "down") {
       const n = moveInRow(sel, items.length, a === "up" ? -1 : 1);
@@ -59,7 +60,7 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
       if (items[sel] === "field" && document.activeElement === field.current) submit(value);
       else if (items[sel]) act(items[sel]);
     }
-  }), []);
+  }, scope ?? null), []);
 
   const cls = (it: Item) => `qi${items[sel] === it ? " sel" : ""}`;
   const hover = (it: Item) => () => { const i = items.indexOf(it); if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } };
@@ -85,8 +86,9 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
         <span>{busy ? "Recherche…" : "Valider"}</span>
       </div>
       {hasKey && <div className={cls("clear")} onMouseEnter={hover("clear")} onClick={() => act("clear")}><span>Retirer la clé</span></div>}
+      {onLater && <div className={`${cls("later")} later`} onMouseEnter={hover("later")} onClick={() => act("later")}><span>Plus tard</span></div>}
       {msg && <p className={`qmMsg${msg.err ? " err" : ""}`}>{msg.text}</p>}
-      <p className="qmText dim">La clé reste sur ce PC et ne sert qu'à lire la liste de vos jeux. <Glyph a="b" /> pour revenir.</p>
+      <p className="qmText dim">La clé reste sur ce PC et ne sert qu'à lire la liste de vos jeux.{!onLater && <> <Glyph a="b" /> pour revenir.</>}</p>
     </div>
   );
 }
