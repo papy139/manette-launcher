@@ -8,11 +8,16 @@ import type { Device } from "./input";
 import type { Game } from "./types";
 
 export type Screen = "home" | "lib" | "page";
-export interface Settings { music: boolean; ui: boolean; fx: boolean; volume: number }
+export interface Settings {
+  music: boolean; ui: boolean; fx: boolean; volume: number;
+  /** Profil : pseudo (vide = pas encore choisi) et avatar (appid Steam d'un jeu, null = initiale). */
+  name: string; avatar: string | null;
+}
 type Toggle = "music" | "ui" | "fx";
+export type QmSub = null | "steam" | "profile";
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8 };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
@@ -29,8 +34,8 @@ interface State {
   pageGameId: number | null;
   device: Device;
   qmOpen: boolean;
-  /** Panneau « Tous mes jeux Steam » ouvert dans le menu rapide (B le ferme avant le menu). */
-  qmSub: boolean;
+  /** Panneau ouvert dans le menu rapide (B le ferme avant le menu). */
+  qmSub: QmSub;
   settings: Settings;
   toast: { text: string; icon?: string; at: number } | null;
   setGames: (g: Game[]) => void;
@@ -39,7 +44,8 @@ interface State {
   closePage: () => void;
   setDevice: (d: Device) => void;
   setQm: (open: boolean) => void;
-  setQmSub: (open: boolean) => void;
+  setQmSub: (sub: QmSub) => void;
+  setProfile: (p: Partial<Pick<Settings, "name" | "avatar">>) => void;
   toggleSetting: (k: Toggle) => void;
   setVolume: (v: number) => void;
   showToast: (text: string, icon?: string) => void;
@@ -53,7 +59,7 @@ export const useStore = create<State>((set) => ({
   pageGameId: null,
   device: "keys",
   qmOpen: false,
-  qmSub: false,
+  qmSub: null,
   settings: loadSettings(),
   toast: null,
   setGames: (games) => set({ games }),
@@ -61,8 +67,9 @@ export const useStore = create<State>((set) => ({
   openPage: (id, from) => set({ screen: "page", pageGameId: id, from }),
   closePage: () => set((s) => ({ screen: s.from })),
   setDevice: (device) => set({ device }),
-  setQm: (qmOpen) => set({ qmOpen, qmSub: false }),
+  setQm: (qmOpen) => set({ qmOpen, qmSub: null }),
   setQmSub: (qmSub) => set({ qmSub }),
+  setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
   toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),
   setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),
   showToast: (text, icon) => set({ toast: { text, icon, at: Date.now() } }),

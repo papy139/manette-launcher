@@ -1,6 +1,6 @@
 /**
  * Menu rapide (bouton Menu ≡ / touche M) : son des bandes-annonces, sons d'interface, effets,
- * volume (10 crans), plein écran, et la clé API Steam (panneau SteamKey). Panneau qui glisse depuis la droite.
+ * volume (10 crans), plein écran, et deux panneaux : Profil et clé API Steam (SteamKey). Panneau qui glisse depuis la droite.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -11,10 +11,12 @@ import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 import { Glyph } from "./Glyph";
+import { Profile } from "./Profile";
 import { SteamKey } from "./SteamKey";
 
-type Key = "music" | "ui" | "fx" | "volume" | "full" | "steam";
+type Key = "profile" | "music" | "ui" | "fx" | "volume" | "full" | "steam";
 const ITEMS: { k: Key; icon: IconName; label: string }[] = [
+  { k: "profile", icon: "solo", label: "Profil" },
   { k: "music", icon: "music", label: "Son des bandes-annonces" },
   { k: "ui", icon: "click", label: "Sons d'interface" },
   { k: "fx", icon: "spark", label: "Effets d'ambiance" },
@@ -42,7 +44,7 @@ export function QuickMenu() {
     const s = useStore.getState();
     const k = ITEMS[i]!.k;
     SFX.toggle();
-    if (k === "steam") return s.setQmSub(true);
+    if (k === "steam" || k === "profile") return s.setQmSub(k);
     if (k === "volume") return s.setVolume(s.settings.volume + dir * 0.1);
     if (k === "full") { const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); return; }
     s.toggleSetting(k);
@@ -68,9 +70,10 @@ export function QuickMenu() {
     <>
       <div id="qmDim" onClick={() => { SFX.back(); useStore.getState().setQm(false); }} />
       <aside id="qm">
-        <h3>{sub ? "Tous mes jeux Steam" : "Menu rapide"}</h3>
-        {sub && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
-        <div id="qmList" hidden={sub}>
+        <h3>{sub === "steam" ? "Tous mes jeux Steam" : sub === "profile" ? "Profil" : "Menu rapide"}</h3>
+        {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
+        {sub === "profile" && <Profile />}
+        <div id="qmList" hidden={!!sub}>
           {ITEMS.map((it, i) => (
             <div key={it.k} className={`qi${i === sel ? " sel" : ""}`}
               onMouseEnter={() => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } }}
@@ -78,7 +81,9 @@ export function QuickMenu() {
               {ICONS[it.icon]}
               <span>{it.label}</span>
               <span className="val">
-                {it.k === "steam" ? (
+                {it.k === "profile" ? (
+                  <span className="txt">{settings.name || "Joueur"}</span>
+                ) : it.k === "steam" ? (
                   <span className="txt">{hasKey ? "Activé" : "Non"}</span>
                 ) : it.k === "volume" ? (
                   <span className="vol">{Array.from({ length: 10 }, (_, j) => <i key={j} className={j < Math.round(settings.volume * 10) ? "on" : ""} />)}</span>
@@ -89,7 +94,7 @@ export function QuickMenu() {
             </div>
           ))}
         </div>
-        <p id="qmHint" hidden={sub}><Glyph a="b" /> pour fermer · <Glyph a="sound" /> coupe le son à tout moment</p>
+        <p id="qmHint" hidden={!!sub}><Glyph a="b" /> pour fermer · <Glyph a="sound" /> coupe le son à tout moment</p>
       </aside>
     </>
   );

@@ -1,10 +1,11 @@
-/** Barre du haut : nom, sections (LB / RB), manette branchée, son, heure. */
+/** Barre du haut : profil (avatar + pseudo), sections (LB / RB), manette branchée, son, heure. */
 import { useEffect, useState } from "react";
 import { ICONS } from "../icons";
 import { padConnected } from "../input";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 import { Glyph } from "./Glyph";
+import { Avatar } from "./Profile";
 
 const now = () => {
   const d = new Date();
@@ -15,6 +16,7 @@ export function TopBar() {
   const screen = useStore((s) => s.screen);
   const from = useStore((s) => s.from);
   const music = useStore((s) => s.settings.music);
+  const { name, avatar } = useStore((s) => s.settings);
   const [clock, setClock] = useState(now);
   const [pad, setPad] = useState(false);
   useEffect(() => {
@@ -25,7 +27,9 @@ export function TopBar() {
   const go = (s: "home" | "lib") => { if (screen !== s) { SFX.rail(); useStore.getState().setScreen(s); } };
   return (
     <header id="top">
-      <div id="brand"><i />Manette Launcher</div>
+      <div id="brand" title="Profil (menu rapide)" onClick={() => { SFX.ok(); useStore.getState().setQm(true); useStore.getState().setQmSub("profile"); }}>
+        <Avatar appid={avatar} name={name || "Joueur"} />{name || "Joueur"}
+      </div>
       <nav id="sections">
         <span className="lbrb"><Glyph a="lb" /></span>
         <b className={section === "home" ? "on" : ""} onClick={() => go("home")}>Accueil</b>

@@ -50,6 +50,10 @@ export default function App() {
     const stopFx = startFx(fxRef.current!);
     const stopInput = startInput();
     const offDevice = onDevice(setDevice);
+    // Premier lancement : le pseudo par défaut est celui du compte Steam du PC.
+    if (!useStore.getState().settings.name) {
+      invoke<string | null>("steam_persona").then((n) => { if (n) useStore.getState().setProfile({ name: n.slice(0, 20) }); }, () => {});
+    }
     loadGames().then(
       // en arrière-plan : liste complète Steam (si une clé est enregistrée), puis les jaquettes
       () => invoke<number | null>("steam_sync")
@@ -83,7 +87,7 @@ export default function App() {
       return s.showToast(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé", on ? "vol" : "mute");
     }
     if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
-    if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(false) : s.setQm(false); } return; }
+    if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(null) : s.setQm(false); } return; }
     if (a === "x") return s.showToast("La recherche arrive bientôt");
     if ((a === "lb" || a === "rb") && s.screen !== "page") {
       const next = a === "lb" ? "home" : "lib";

@@ -52,7 +52,7 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
 
   useEffect(() => onAction((a) => {
     const s = useStore.getState();
-    if (!s.qmOpen || !s.qmSub) return;
+    if (!s.qmOpen || s.qmSub !== "steam") return;
     const { sel, items, value } = latest.current;
     if (a === "up" || a === "down") {
       const n = moveInRow(sel, items.length, a === "up" ? -1 : 1);

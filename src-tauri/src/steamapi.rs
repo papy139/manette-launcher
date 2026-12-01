@@ -41,6 +41,19 @@ pub fn steam_id_from(loginusers: &str) -> Option<String> {
     toks.iter().find(|t| is_id(t)).map(|t| t.to_string())
 }
 
+/// Pseudo Steam (`PersonaName`) du même compte que `steam_id_from`.
+pub fn persona_from(loginusers: &str) -> Option<String> {
+    let id = steam_id_from(loginusers)?;
+    let toks: Vec<&str> = loginusers.split('"').skip(1).step_by(2).collect();
+    let at = toks.iter().position(|t| *t == id)?;
+    toks[at..].windows(2).find(|w| w[0].eq_ignore_ascii_case("PersonaName")).map(|w| w[1].to_string())
+}
+
+pub fn persona() -> Option<String> {
+    let steam = steamlocate::SteamDir::locate().ok()?;
+    persona_from(&std::fs::read_to_string(steam.path().join(r"config\loginusers.vdf")).ok()?)
+}
+
 pub fn steam_id() -> Option<String> {
     let steam = steamlocate::SteamDir::locate().ok()?;
     steam_id_from(&std::fs::read_to_string(steam.path().join(r"config\loginusers.vdf")).ok()?)
@@ -111,6 +124,13 @@ mod tests {
         let none = r#""users" { "76561190000000001" { "AccountName" "a" } }"#;
         assert_eq!(steam_id_from(none).as_deref(), Some("76561190000000001"));
         assert_eq!(steam_id_from("rien"), None);
+    }
+
+    #[test]
+    fn persona_of_the_chosen_account() {
+        let two = r#""users" { "76561190000000001" { "PersonaName" "Alice" "MostRecent" "0" } "76561190000000002" { "PersonaName" "Bob" "MostRecent" "1" } }"#;
+        assert_eq!(persona_from(two).as_deref(), Some("Bob"));
+        assert_eq!(persona_from(r#""users" { "76561190000000001" { "PersonaName" "Alice" } }"#).as_deref(), Some("Alice"));
     }
 
     #[test]

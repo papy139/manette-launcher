@@ -125,6 +125,12 @@ async fn steam_sync(db: State<'_, Db>) -> Result<Option<usize>, String> {
     }
 }
 
+/// Pseudo Steam du compte connecté sur ce PC (pseudo par défaut du profil), `None` sans Steam.
+#[tauri::command]
+fn steam_persona() -> Option<String> {
+    steamapi::persona()
+}
+
 /// Ouvre la page Steam où l'on obtient sa clé (adresse fixe).
 #[tauri::command]
 fn open_steam_key_page(app: tauri::AppHandle) -> Result<(), String> {
@@ -208,7 +214,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, launch_game, open_store, set_finished, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
