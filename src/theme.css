@@ -219,8 +219,8 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #grid { will-change: transform; display: grid; grid-template-columns: repeat(auto-fill, calc(var(--gh) * 2 / 3)); gap: 1.8rem 1.3rem; justify-content: center; transition: transform var(--t) var(--ease); }
 #grid .card { height: var(--gh); --dim: .4; }
 #libInfo { flex: none; margin-top: 1rem; display: flex; align-items: center; gap: 2.2rem; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
-#libIdent { height: 6.5vh; flex: none; }
-#libIdent img { max-width: 18vw; }
+#libIdent { height: 6.5vh; width: 18vw; flex: none; contain: strict; }
+#libIdent img { max-width: 100%; }
 #libIdent h1 { font-size: clamp(.95rem, calc(1.3rem * 22 / var(--len, 22)), 1.3rem); -webkit-line-clamp: 1; }
 #empty { position: absolute; left: 50%; top: 45%; translate: -50% 0; color: var(--ink-2); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
 

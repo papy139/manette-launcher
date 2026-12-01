@@ -10,7 +10,7 @@ export function rollDice(from?: Game[]): void {
   if (s.wheel || !list.length) return;
   const pick = () => list[Math.floor(Math.random() * list.length)]!;
   const win = 40 + Math.floor(Math.random() * 6);
-  s.setWheel({ strip: Array.from({ length: win + 6 }, pick), win });
+  s.setWheel({ strip: Array.from({ length: win + 6 }, pick), win, total: list.length });
 }
 
 export function landDice(): void {

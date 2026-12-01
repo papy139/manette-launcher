@@ -64,9 +64,28 @@ export function isDark(img: HTMLImageElement): boolean {
   return n > 0 && bright / n < 0.08;
 }
 
+export const THEMES: { v: string; label: string; a: Accent | null }[] = [
+  { v: "auto", label: "Selon le jeu", a: null },
+  { v: "rose", label: "Rose néon", a: { css: "#ff4fa3", on: "#0a0a0a" } },
+  { v: "cyan", label: "Cyan", a: { css: "#3de8ff", on: "#0a0a0a" } },
+  { v: "vert", label: "Vert", a: { css: "#4ade80", on: "#0a0a0a" } },
+  { v: "orange", label: "Orange", a: { css: "#ff9a3d", on: "#0a0a0a" } },
+  { v: "violet", label: "Violet", a: { css: "#a78bfa", on: "#0a0a0a" } },
+  { v: "rouge", label: "Rouge", a: { css: "#ff4d5e", on: "#0a0a0a" } },
+  { v: "blanc", label: "Blanc", a: { css: "#ece8df", on: "#0a0a0a" } },
+];
+let fixed: Accent | null = null, last: Accent = NEUTRAL;
+
+export function setTheme(v: string): void {
+  fixed = THEMES.find((t) => t.v === v)?.a ?? null;
+  applyAccent(last);
+}
+
 export function applyAccent(a: Accent): void {
-  document.documentElement.style.setProperty("--accent", a.css);
-  document.documentElement.style.setProperty("--on-accent", a.on);
+  last = a;
+  const c = fixed ?? a;
+  document.documentElement.style.setProperty("--accent", c.css);
+  document.documentElement.style.setProperty("--on-accent", c.on);
 }
 
 export const ACCENTS = new Map<string, Accent | null>();

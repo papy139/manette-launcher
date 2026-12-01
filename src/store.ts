@@ -24,6 +24,7 @@ export interface Settings {
   randPool: number;
   randMood: number;
   vibration: boolean;
+  theme: string;
   randHistory: number[];
 }
 export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
@@ -34,7 +35,7 @@ export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "extras"
 export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", steam: "advanced" };
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, showFps: false, randPool: 0, randMood: 0, randHistory: [], vibration: true };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, showFps: false, randPool: 0, randMood: 0, randHistory: [], vibration: true, theme: "auto" };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
@@ -56,7 +57,7 @@ interface State {
   egg: boolean;
   search: boolean;
   dice: Game | null;
-  wheel: { strip: Game[]; win: number } | null;
+  wheel: { strip: Game[]; win: number; total: number } | null;
   pageDice: boolean;
   reader: boolean;
   settings: Settings;
@@ -75,7 +76,7 @@ interface State {
   setEgg: (on: boolean) => void;
   setSearch: (open: boolean) => void;
   setDice: (g: Game | null) => void;
-  setWheel: (w: { strip: Game[]; win: number } | null) => void;
+  setWheel: (w: { strip: Game[]; win: number; total: number } | null) => void;
   setReader: (open: boolean) => void;
   setProfile: (p: Partial<Pick<Settings, "name" | "avatar" | "photo">>) => void;
   setSplash: (k: SplashKind) => void;

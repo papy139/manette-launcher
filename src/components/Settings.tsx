@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { THEMES } from "../accent";
 import { useEffect, useRef, useState } from "react";
 import { ICONS, type IconName } from "../icons";
 import { currentDevice, onAction } from "../input";
@@ -86,6 +87,7 @@ export const PANELS: Record<"profile" | "sound" | "display" | "extras", Row[]> =
   display: [
     cycle("Effet de lancement", "splash", SPLASHES.map((s) => ({ v: s.k, label: s.label })), "play"),
     toggle("Effets d'ambiance", "fx", "spark"),
+    cycle("Couleur", "theme", THEMES.map((t) => ({ v: t.v, label: t.label })), "brush"),
     cycle("Police", "font", Object.entries(FONTS).map(([v, f]) => ({ v, label: f.label })), "brush"),
     cycle("Heure", "clock24", [{ v: true, label: "24 h" }, { v: false, label: "12 h" }], "clock"),
   ],

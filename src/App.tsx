@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef } from "react";
+import { setTheme } from "./accent";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
@@ -60,7 +61,6 @@ export default function App() {
   const settings = useStore((s) => s.settings);
   const egg = useStore((s) => s.egg);
   const wheel = useStore((s) => s.wheel);
-  const total = useStore((s) => s.games.length);
   useEffect(() => { document.body.classList.toggle("egg480", egg); }, [egg]);
   const bgRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -104,6 +104,7 @@ export default function App() {
   }, [screen]);
 
   useEffect(() => { setFxEnabled(settings.fx, fxRef.current); refreshVolume(); }, [settings]);
+  useEffect(() => setTheme(settings.theme), [settings.theme]);
   useEffect(() => {
     const f = FONTS[settings.font] ?? FONTS.neon;
     document.documentElement.style.setProperty("--f-display", f.display);
@@ -158,7 +159,7 @@ export default function App() {
       </main>
       <QuickMenu />
       <Legend />
-      {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={total} onDone={landDice} />}
+      {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} onDone={landDice} />}
       {settings.showFps && <Fps />}
       <Search />
       <Confirm />
