@@ -109,6 +109,8 @@ export const PANELS: Record<"profile" | "sound" | "display" | "options" | "power
     toggle("Avis des joueurs sur la fiche", "showReviews", "heart"),
     toggle("Place prise par les jeux", "showSizes", "sort"),
     toggle("Mises à jour en attente (Steam)", "showUpdates", "down"),
+    toggle("Rangée « Gratuit sur Epic »", "showEpicFree", "play"),
+    toggle("Masquer les jeux pour adultes (PEGI 18, NSFW)", "hideAdult", "search"),
   ],
   power: [
     action("Mettre en veille", "clock", "", () => power("sleep", "mettre le PC en veille")),

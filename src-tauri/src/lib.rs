@@ -131,6 +131,19 @@ fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64) -> Result<(), 
 }
 
 #[tauri::command]
+async fn epic_free() -> Result<Vec<meta::FreeGame>, String> {
+    tauri::async_runtime::spawn_blocking(meta::epic_free).await.map_err(|e| e.to_string())?.ok_or_else(|| "Epic injoignable".into())
+}
+
+#[tauri::command]
+fn open_epic_page(app: tauri::AppHandle, slug: String) -> Result<(), String> {
+    if slug.is_empty() || slug.len() > 120 || !slug.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'/') || slug.contains("//") {
+        return Err("page refusée".into());
+    }
+    app.opener().open_url(format!("https://store.epicgames.com/fr/p/{slug}"), None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn set_hidden(db: State<Db>, game_id: i64, hidden: bool) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::set_hidden(&conn, game_id, hidden).map_err(|e| e.to_string())
@@ -488,7 +501,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch, epic_free, open_epic_page
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

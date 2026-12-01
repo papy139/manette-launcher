@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import type { Device } from "./input";
+import { isAdult } from "./rails";
 import type { Game } from "./types";
 
 export type Section = "home" | "lib" | "fav" | "rand";
@@ -19,6 +20,9 @@ export interface Settings {
   showSizes: boolean;
   showReviews: boolean;
   onboarded: boolean;
+  hideAdult: boolean;
+  showEpicFree: boolean;
+  optsV: number;
   autostart: boolean;
   bgm: boolean;
   volTrailer: number;
@@ -41,11 +45,18 @@ export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "advance
 export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", steam: "advanced", hidden: "advanced" };
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, randPool: 0, randMood: 0, randHistory: [], vibration: true, theme: "auto", autostart: false, showUpdates: false, showRecent: false, showGems: false, showSizes: false, showReviews: false, onboarded: false };
+const split = (all: Game[], hideAdult: boolean) => ({
+  allGames: all,
+  games: all.filter((g) => !g.hidden && !(hideAdult && isAdult(g))),
+  hiddenGames: all.filter((g) => g.hidden),
+});
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, randPool: 0, randMood: 0, randHistory: [], vibration: true, theme: "auto", autostart: false, showUpdates: true, showRecent: true, showGems: true, showSizes: true, showReviews: true, onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1 };
 function loadSettings(): Settings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
-    return { ...DEFAULTS, onboarded: saved !== null, ...JSON.parse(saved ?? "{}") };
+    const s: Settings = { ...DEFAULTS, onboarded: saved !== null, ...JSON.parse(saved ?? "{}") };
+    if (s.optsV !== 1) Object.assign(s, { showRecent: true, showGems: true, showReviews: true, showSizes: true, showUpdates: true, optsV: 1 });
+    return s;
   } catch {
     return DEFAULTS;
   }
@@ -55,6 +66,7 @@ const save = (s: Settings) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(
 interface State {
   games: Game[];
   hiddenGames: Game[];
+  allGames: Game[];
   screen: Screen;
   from: Section;
   pageGameId: number | null;
@@ -98,6 +110,7 @@ interface State {
 export const useStore = create<State>((set) => ({
   games: [],
   hiddenGames: [],
+  allGames: [],
   screen: "home",
   from: "home",
   pageGameId: null,
@@ -116,7 +129,7 @@ export const useStore = create<State>((set) => ({
   update: null,
   setUpdate: (update) => set({ update }),
   toast: null,
-  setGames: (all) => set({ games: all.filter((g) => !g.hidden), hiddenGames: all.filter((g) => g.hidden) }),
+  setGames: (all) => set((s) => split(all, s.settings.hideAdult)),
   setScreen: (screen) => set({ screen }),
   openPage: (id, from, dice = false) => set({ screen: "page", pageGameId: id, from, pageDice: dice }),
   closePage: () => set((s) => ({ screen: s.from, pageDice: false, reader: false })),
@@ -130,7 +143,11 @@ export const useStore = create<State>((set) => ({
   setReader: (reader) => set({ reader }),
   setEgg: (egg) => set((s) => (s.egg === egg ? s : { egg })),
   setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
-  setOpt: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
+  setOpt: (p) => set((s) => {
+    const settings = { ...s.settings, ...p };
+    save(settings);
+    return "hideAdult" in p ? { settings, ...split(s.allGames, settings.hideAdult) } : { settings };
+  }),
   setSplash: (splash) => set((s) => { const settings = { ...s.settings, splash }; save(settings); return { settings, splashReplay: s.splashReplay + 1 }; }),
   toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),
   setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),

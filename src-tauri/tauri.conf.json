@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://shared.akamai.steamstatic.com https://cdn1.epicgames.com; media-src 'self' blob: https://video.akamai.steamstatic.com; connect-src 'self' ipc: http://ipc.localhost https://video.akamai.steamstatic.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'"
+      "csp": "default-src 'self'; img-src 'self' data: https://shared.akamai.steamstatic.com https://cdn1.epicgames.com https://cdn2.unrealengine.com; media-src 'self' blob: https://video.akamai.steamstatic.com; connect-src 'self' ipc: http://ipc.localhost https://video.akamai.steamstatic.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'"
     }
   },
   "bundle": {

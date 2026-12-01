@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { focusGame } from "../ambience";
 import { Capsule } from "../components/Capsule";
@@ -11,7 +12,20 @@ import { moveInRow } from "../nav";
 import { buildRows, daySeed } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
-import type { Game } from "../types";
+import type { FreeGame, Game } from "../types";
+
+const flat = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+const day = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const asGame = (f: FreeGame, i: number): Game => ({
+  id: -1 - i, name: f.title, norm: flat(f.title), tags: "", pad: null, genre: null, modes: null, duration: null, pitch: null,
+  stores: "Epic", installed: false, playtime: 0, steamAppId: null, epicAppName: null, lastPlayed: null, favorite: false,
+  epicTall: f.tall, epicWide: f.wide, epicDesc: null, steamTags: "", controller: null, hidden: false, recent: null, size: null,
+  needsUpdate: false, revPct: null, revCount: null, revScore: null, descriptors: "", free: f,
+});
+const claim = (g: Game) => {
+  SFX.ok();
+  invoke("open_epic_page", { slug: g.free!.slug }).catch(() => useStore.getState().showToast("Impossible d'ouvrir la page Epic"));
+};
 
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
@@ -20,10 +34,18 @@ export function Home() {
   const visible = useStore((s) => s.screen === "home");
   const showRecent = useStore((s) => s.settings.showRecent);
   const showGems = useStore((s) => s.settings.showGems);
-  const rows = useMemo(
-    () => buildRows(games, daySeed(new Date())).filter((r) => (showRecent || r.title !== "Ajoutés récemment") && (showGems || r.title !== "Pépites")),
-    [games, showRecent, showGems],
-  );
+  const showEpicFree = useStore((s) => s.settings.showEpicFree);
+  const [free, setFree] = useState<FreeGame[]>([]);
+  useEffect(() => { if (showEpicFree) invoke<FreeGame[]>("epic_free").then(setFree, () => {}); }, [showEpicFree]);
+  const rows = useMemo(() => {
+    const base = buildRows(games, daySeed(new Date())).filter((r) => (showRecent || r.title !== "Ajoutés récemment") && (showGems || r.title !== "Pépites"));
+    const owned = new Set(games.map((g) => g.norm));
+    const items = free.filter((f) => !owned.has(flat(f.title))).map((f, i) => ({ game: asGame(f, i), why: f.now ? `Jusqu'au ${day(f.until)}` : `Dès le ${day(f.from)}` }));
+    if (!showEpicFree || !items.length) return base;
+    const at = base.findIndex((r) => r.title === "Pour ce soir");
+    base.splice(at < 0 ? base.length : at + 1, 0, { title: "Gratuit sur Epic", sub: "Offert cette semaine, à récupérer sur Epic Games", items });
+    return base;
+  }, [games, showRecent, showGems, showEpicFree, free]);
 
   const [hr, setHr] = useState(0);
   const [hc, setHc] = useState([0, 0, 0]);
@@ -48,7 +70,7 @@ export function Home() {
     setHc((h) => h.map((c, k) => (k === ri ? ci : c)));
     if (withScroll) setScroll((s) => s.map((c, k) => (k === ri ? ci : c)));
   };
-  const openPage = (g: Game | null) => { if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); } };
+  const openPage = (g: Game | null) => { if (g?.free) return claim(g); if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); } };
 
   const latest = useRef({ rows, hr, hc, item, game });
   latest.current = { rows, hr, hc, item, game };
@@ -74,7 +96,8 @@ export function Home() {
       setHr(n);
     } else if (a === "a") {
       press(document.getElementById("play"));
-      if (game) { SFX.ok(); launchGame(game); }
+      if (game?.free) claim(game);
+      else if (game) { SFX.ok(); launchGame(game); }
     } else if (a === "y") {
       press(document.getElementById("second"));
       openPage(game);
@@ -94,6 +117,7 @@ export function Home() {
 
   const kicker = !item || !game ? ""
     : row?.title === "Reprendre" ? (game.lastPlayed ? `Reprendre · dernière partie le ${shortDate(game.lastPlayed)}` : "Reprendre")
+    : game.free ? `Gratuit sur Epic · ${item.why.toLowerCase()}`
     : item.why || (row?.title ?? "");
 
   return (
@@ -104,10 +128,12 @@ export function Home() {
         <div id="spot" className="swap" key={game?.id ?? "vide"}>
           <div className="label" id="kicker">{kicker}</div>
           {game && <Ident game={game} id="ident" />}
-          <div className="facts" id="meta">{game && <Facts game={game} where="home" />}</div>
+          <div className="facts" id="meta">
+            {game?.free ? <span className="fact hl">{game.free.now ? "Offert par Epic Games · à toi pour toujours une fois récupéré" : `Gratuit sur Epic Games à partir du ${day(game.free.from)}`}</span> : game && <Facts game={game} where="home" />}
+          </div>
           <div id="actions">
-            <span className="btn primary cut" id="play" onClick={() => game && launchGame(game)}><Glyph a="a" />Jouer</span>
-            <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />Fiche</span>
+            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? "Récupérer" : "Voir la page") : "Jouer"}</span>
+            {!game?.free && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />Fiche</span>}
           </div>
         </div>
       )}

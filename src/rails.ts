@@ -36,6 +36,9 @@ export function rating(g: Game): number {
   return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / (1 + (z * z) / n);
 }
 
+const adultTags = tag(/nudit|sexuel|nsfw|hentai|erotique/);
+export const isAdult = (g: Game): boolean => /[1-5]/.test(g.descriptors ?? "") || adultTags(g);
+
 export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
 
 export function buildRows(games: Game[], seed: number, now = Date.now() / 1000): Row[] {

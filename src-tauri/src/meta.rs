@@ -181,6 +181,7 @@ pub fn fetch_assets(appids: &[String]) -> HashMap<String, HashMap<String, String
 pub struct SteamInfo {
     pub tags: String,
     pub controller: u8,
+    pub descriptors: String,
     pub rev_pct: Option<i64>,
     pub rev_count: Option<i64>,
     pub rev_score: Option<i64>,
@@ -217,6 +218,7 @@ pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> Option<HashMap<St
         out.insert(appid.to_string(), SteamInfo {
             tags: tags.join(","),
             controller,
+            descriptors: it["content_descriptorids"].as_array().into_iter().flatten().filter_map(|d| d.as_u64()).map(|d| d.to_string()).collect::<Vec<_>>().join(","),
             rev_pct: rev["percent_positive"].as_i64(),
             rev_count: rev["review_count"].as_i64(),
             rev_score: rev["review_score"].as_i64(),
@@ -229,6 +231,63 @@ pub fn fetch_info(appids: &[String]) -> Option<HashMap<String, SteamInfo>> {
     let names = tag_names()?;
     let body = get_items(appids, r#"{"include_tag_count":12,"include_basic_info":true,"include_reviews":true}"#)?;
     parse_info(&body, &names)
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FreeGame {
+    pub title: String,
+    pub slug: String,
+    pub wide: Option<String>,
+    pub tall: Option<String>,
+    pub from: String,
+    pub until: String,
+    pub now: bool,
+}
+
+pub fn parse_epic_free(json: &str) -> Option<Vec<FreeGame>> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let mut out = vec![];
+    for e in v["data"]["Catalog"]["searchStore"]["elements"].as_array()? {
+        let offer = |key: &str| {
+            e["promotions"][key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|g| g["promotionalOffers"].as_array().into_iter().flatten())
+                .find(|o| o["discountSetting"]["discountPercentage"].as_i64() == Some(0))
+                .cloned()
+        };
+        let (o, now) = match (offer("promotionalOffers"), offer("upcomingPromotionalOffers")) {
+            (Some(o), _) => (o, true),
+            (None, Some(o)) => (o, false),
+            _ => continue,
+        };
+        let slug = e["catalogNs"]["mappings"]
+            .as_array()
+            .and_then(|m| m.first())
+            .and_then(|m| m["pageSlug"].as_str())
+            .or_else(|| e["productSlug"].as_str())
+            .unwrap_or("")
+            .trim_end_matches("/home")
+            .to_string();
+        let img = |t: &str| e["keyImages"].as_array().and_then(|a| a.iter().find(|i| i["type"] == t)).and_then(|i| i["url"].as_str()).map(String::from);
+        let Some(title) = e["title"].as_str() else { continue };
+        out.push(FreeGame {
+            title: title.to_string(),
+            slug,
+            wide: img("OfferImageWide"),
+            tall: img("OfferImageTall"),
+            from: o["startDate"].as_str().unwrap_or_default().to_string(),
+            until: o["endDate"].as_str().unwrap_or_default().to_string(),
+            now,
+        });
+    }
+    Some(out)
+}
+
+pub fn epic_free() -> Option<Vec<FreeGame>> {
+    parse_epic_free(&fetch_plain("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=fr&country=FR&allowCountries=FR")?)
 }
 
 #[derive(Deserialize)]
@@ -276,6 +335,23 @@ mod info_tests {
         assert_eq!(m["620"].controller, 3);
         assert_eq!((m["1"].tags.as_str(), m["1"].controller), ("", 0));
         assert!(!m.contains_key("2"));
+    }
+
+    #[test]
+    fn epic_free_games() {
+        let json = r#"{"data":{"Catalog":{"searchStore":{"elements":[
+          {"title":"Libre","catalogNs":{"mappings":[{"pageSlug":"libre-1"}]},"keyImages":[{"type":"OfferImageWide","url":"https://cdn1.epicgames.com/w.jpg"}],
+           "promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"A","endDate":"B","discountSetting":{"discountPercentage":0}}]}],"upcomingPromotionalOffers":[]}},
+          {"title":"Promo","catalogNs":{"mappings":[]},"productSlug":"promo/home","keyImages":[],
+           "promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"A","endDate":"B","discountSetting":{"discountPercentage":70}}]}],"upcomingPromotionalOffers":[]}},
+          {"title":"Bientot","catalogNs":{"mappings":null},"productSlug":"bientot/home","keyImages":[],
+           "promotions":{"promotionalOffers":[],"upcomingPromotionalOffers":[{"promotionalOffers":[{"startDate":"C","endDate":"D","discountSetting":{"discountPercentage":0}}]}]}},
+          {"title":"Sans promo","promotions":null}
+        ]}}}}"#;
+        let f = parse_epic_free(json).unwrap();
+        let got: Vec<_> = f.iter().map(|g| (g.title.as_str(), g.slug.as_str(), g.now)).collect();
+        assert_eq!(got, vec![("Libre", "libre-1", true), ("Bientot", "bientot", false)]);
+        assert_eq!(f[0].wide.as_deref(), Some("https://cdn1.epicgames.com/w.jpg"));
     }
 }
 

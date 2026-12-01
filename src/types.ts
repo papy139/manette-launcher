@@ -27,4 +27,16 @@ export interface Game {
   revPct: number | null;
   revCount: number | null;
   revScore: number | null;
+  descriptors: string;
+  free?: FreeGame;
+}
+
+export interface FreeGame {
+  title: string;
+  slug: string;
+  wide: string | null;
+  tall: string | null;
+  from: string;
+  until: string;
+  now: boolean;
 }

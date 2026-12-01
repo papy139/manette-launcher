@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS steam_info (
     controller INTEGER,
     rev_pct    INTEGER,
     rev_count  INTEGER,
-    rev_score  INTEGER
+    rev_score  INTEGER,
+    descriptors TEXT
 );
 
 CREATE TABLE IF NOT EXISTS steam_meta (
@@ -90,11 +91,12 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
         ("steam_info", "rev_pct", "INTEGER"),
         ("steam_info", "rev_count", "INTEGER"),
         ("steam_info", "rev_score", "INTEGER"),
+        ("steam_info", "descriptors", "TEXT"),
     ] {
         let has: bool = conn.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [col], |r| r.get(0))?;
         if !has {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {decl}"))?;
-            if col == "rev_score" {
+            if col == "rev_score" || col == "descriptors" {
                 conn.execute_batch("DELETE FROM steam_info")?;
             }
         }
@@ -262,6 +264,7 @@ pub struct GameRow {
     rev_pct: Option<i64>,
     rev_count: Option<i64>,
     rev_score: Option<i64>,
+    descriptors: String,
 }
 
 pub fn steam_info_todo(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<String>> {
@@ -280,8 +283,8 @@ pub fn set_steam_info(conn: &mut Connection, appids: &[String], info: &HashMap<S
     for a in appids {
         let i = info.get(a);
         tx.execute(
-            "INSERT OR REPLACE INTO steam_info (appid, tags, controller, rev_pct, rev_count, rev_score) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![a, i.map_or("", |i| i.tags.as_str()), i.map(|i| i.controller), i.and_then(|i| i.rev_pct), i.and_then(|i| i.rev_count), i.and_then(|i| i.rev_score)],
+            "INSERT OR REPLACE INTO steam_info (appid, tags, controller, rev_pct, rev_count, rev_score, descriptors) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![a, i.map_or("", |i| i.tags.as_str()), i.map(|i| i.controller), i.and_then(|i| i.rev_pct), i.and_then(|i| i.rev_count), i.and_then(|i| i.rev_score), i.map_or("", |i| i.descriptors.as_str())],
         )?;
     }
     tx.commit()
@@ -317,7 +320,7 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
 
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
-        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, si.rev_pct, si.rev_count, si.rev_score FROM (
+        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, si.rev_pct, si.rev_count, si.rev_score, coalesce(si.descriptors, '') FROM (
            SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
                   coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS steam,
@@ -359,6 +362,7 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             rev_pct: r.get(25)?,
             rev_count: r.get(26)?,
             rev_score: r.get(27)?,
+            descriptors: r.get(28)?,
         })
     })?;
     rows.collect()
