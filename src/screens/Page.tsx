@@ -146,11 +146,12 @@ export function Page() {
   const credit = [meta?.dev.split(",")[0]?.trim(), year].filter(Boolean).join(" · ");
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const why = game.pitch && !/clavier|souris/i.test(game.pitch) ? game.pitch : null;
+  const known = knownTime(game);
   const stats: [ReactNode, string, boolean][] = [
-    [game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : knownTime(game) ? "0 h" : "?", game.playtime ? "Jouées" : knownTime(game) ? "Jamais lancé" : "Temps inconnu", true],
-    [game.lastPlayed ? shortDate(game.lastPlayed) : game.playtime || !knownTime(game) ? "Inconnue" : "Jamais", "Dernière partie", false],
+    ...(game.playtime > 0 || known ? [[game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h", game.playtime ? "Jouées" : "Jamais lancé", true] as [ReactNode, string, boolean]] : []),
+    ...(game.lastPlayed ? [[shortDate(game.lastPlayed), "Dernière partie", false] as [ReactNode, string, boolean]] : []),
     ...(dur ? [[dur[0], dur[1], false] as [ReactNode, string, boolean]] : []),
-    ...(showSizes ? [[game.size ? sizeLabel(game.size) : "?", game.installed ? "Sur le disque" : game.size ? "À prévoir" : "Taille inconnue", false] as [ReactNode, string, boolean]] : []),
+    ...(showSizes && game.size ? [[sizeLabel(game.size), game.installed ? "Sur le disque" : "À prévoir", false] as [ReactNode, string, boolean]] : []),
     ...(showUpdates && game.installed && game.needsUpdate ? [[ICONS.down, "Mise à jour", false] as [ReactNode, string, boolean]] : []),
     ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
@@ -196,7 +197,7 @@ export function Page() {
           </div>
         )}
         {stats.map(([v, l, hl]) => (
-          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" || l === "Taille inconnue" ? " dim" : ""}${l === "Mise à jour" ? " warn" : ""}`}><b>{v}</b><span>{l}</span></div>
+          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" ? " dim" : ""}${l === "Mise à jour" ? " warn" : ""}`}><b>{v}</b><span>{l}</span></div>
         ))}
       </aside>
       {shots.length > 0 && (
