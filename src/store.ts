@@ -49,6 +49,7 @@ interface State {
   qmSub: QmSub;
   confirm: Game | null;
   egg: boolean;
+  search: boolean;
   settings: Settings;
   splashReplay: number;
   toast: { text: string; icon?: string; at: number } | null;
@@ -61,6 +62,7 @@ interface State {
   setQmSub: (sub: QmSub) => void;
   setConfirm: (g: Game | null) => void;
   setEgg: (on: boolean) => void;
+  setSearch: (open: boolean) => void;
   setProfile: (p: Partial<Pick<Settings, "name" | "avatar" | "photo">>) => void;
   setSplash: (k: SplashKind) => void;
   setOpt: (p: Partial<Settings>) => void;
@@ -81,6 +83,7 @@ export const useStore = create<State>((set) => ({
   qmSub: null,
   confirm: null,
   egg: false,
+  search: false,
   settings: loadSettings(),
   splashReplay: 0,
   toast: null,
@@ -92,6 +95,7 @@ export const useStore = create<State>((set) => ({
   setQm: (qmOpen) => set({ qmOpen, qmSub: null }),
   setQmSub: (qmSub) => set({ qmSub }),
   setConfirm: (confirm) => set({ confirm }),
+  setSearch: (search) => set({ search }),
   setEgg: (egg) => set((s) => (s.egg === egg ? s : { egg })),
   setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
   setOpt: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),

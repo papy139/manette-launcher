@@ -73,7 +73,7 @@ export function Home() {
   latest.current = { rows, hr, hc, item, game };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== "home" || s.qmOpen || s.confirm || rollingRef.current) return;
+    if (s.screen !== "home" || s.qmOpen || s.confirm || s.search || rollingRef.current) return;
     const { rows, hr, hc, item, game } = latest.current;
     const count = rows[hr]?.items.length ?? 0;
     if (a === "left" || a === "right") {

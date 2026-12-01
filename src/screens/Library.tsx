@@ -62,7 +62,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
 
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== me || s.qmOpen || s.confirm) return;
+    if (s.screen !== me || s.qmOpen || s.confirm || s.search) return;
     const { list, sel, zone, filter, cols, game, sortOpen, sortRow } = latest.current;
     const filtersEl = filtersRef.current;
     if (sortOpen) {

@@ -7,6 +7,7 @@ import { Confirm } from "./components/Confirm";
 import { Cracktro } from "./components/Cracktro";
 import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
+import { Search } from "./components/Search";
 import { Splash } from "./components/Splash";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
@@ -88,10 +89,11 @@ export default function App() {
       const on = useStore.getState().settings.music;
       return s.showToast(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé", on ? "vol" : "mute");
     }
+    if (s.search) { if (a === "b") { SFX.back(); s.setSearch(false); } return; }
     if (s.confirm) { if (a === "b") { SFX.back(); s.setConfirm(null); } return; }
     if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
     if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(QM_PARENT[s.qmSub] ?? null) : s.setQm(false); } return; }
-    if (a === "x") return s.showToast("La recherche arrive bientôt");
+    if (a === "x") { SFX.ok(); return s.setSearch(true); }
     if ((a === "lb" || a === "rb") && s.screen !== "page") {
       const order = ["home", "lib", "fav"] as const;
       const next = order[order.indexOf(s.screen as (typeof order)[number]) + (a === "lb" ? -1 : 1)];
@@ -123,6 +125,7 @@ export default function App() {
       </main>
       <QuickMenu />
       <Legend />
+      <Search />
       <Confirm />
       <Toast />
       <Splash />
