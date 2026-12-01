@@ -21,10 +21,9 @@ describe("buildRows", () => {
     expect(ids(annotated, 20261130)).not.toEqual(ids(annotated, 20261201));
   });
 
-  test("Pour ce soir : sans doublon, sans le dé", () => {
+  test("Pour ce soir : sans doublon", () => {
     const row = buildRows(annotated, 20261130).find((r) => r.title === "Pour ce soir")!;
     expect(new Set(row.items.map((it) => it.game!.id)).size).toBe(row.items.length);
-    expect(row.items.some((it) => it.dice)).toBe(false);
     expect(row.items.map((it) => it.why)).toContain("Fait pour la manette");
   });
 

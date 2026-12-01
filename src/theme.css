@@ -172,10 +172,6 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .cap .ph-mono { font-size: 2.6rem; top: auto; bottom: .3rem; left: auto; right: .8rem; }
 .cap .why { position: absolute; z-index: 2; left: 0; bottom: 0; padding: .25rem .55rem; background: rgba(6,6,8,.78); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink);
   border-left: 3px solid var(--accent); }
-.cap.dice { display: grid; place-items: center; background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 22%, #17171d), #0b0b0e); border: 1px solid var(--line-2); }
-.cap.dice .die { display: flex; align-items: center; gap: .7rem; font-family: var(--f-display); font-weight: 900; font-size: 1rem; text-transform: uppercase; }
-.cap.dice .die svg { width: 2.2rem; height: 2.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.cap.dice.rolled { display: block; border: none; }
 
 .facts { display: flex; flex-wrap: wrap; gap: .6rem 1.6rem; }
 .fact { display: inline-flex; align-items: center; gap: .5em; font-size: .95rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
@@ -478,3 +474,29 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .rdBox p { font-size: 1.05rem; line-height: 1.7; color: var(--ink); white-space: pre-line; }
 .rdHint { color: var(--ink-3); font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
 #fps { position: fixed; left: .6rem; bottom: .5rem; z-index: 60; padding: .2rem .5rem; font: 700 .8rem Consolas, monospace; color: #8dff6b; background: rgba(0,0,0,.65); pointer-events: none; }
+
+#rand { display: flex; flex-direction: column; gap: 1.2rem; padding: calc(var(--safe-y) + 4.2rem) var(--safe-x) calc(var(--safe-y) + 2.6rem); }
+.rdHead { display: flex; align-items: baseline; gap: 1.4rem; }
+.rdHead h2 { font: 900 1.9rem var(--f-display); text-transform: uppercase; }
+.rdHead span { color: var(--ink-2); font-weight: 600; letter-spacing: .06em; }
+.rdPools { display: flex; align-items: center; gap: .5rem; padding: .4rem .6rem; align-self: flex-start; }
+.rdPools.focus { background: rgba(255,255,255,.05); box-shadow: inset 3px 0 0 var(--accent); }
+.rdPools b { margin-right: .6rem; font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.rdPools small { margin-left: .8rem; color: var(--ink-3); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.rdStage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.rdParade { position: absolute; left: 0; top: 50%; display: flex; gap: 1.1rem; translate: 0 -50%; animation: parade calc(var(--n) * 5s) linear infinite; opacity: .45; }
+.rdParade .card { height: 26vh; flex: none; }
+.screen.off .rdParade { animation-play-state: paused; }
+@keyframes parade { to { transform: translateX(-50%); } }
+#rollBtn { position: relative; z-index: 2; font-size: 1.25rem; padding: 1.1em 2.2em 1.1em 1.6em; gap: .9em; box-shadow: 0 0 3rem -.6rem var(--accent); }
+#rollBtn .gl { display: none; }
+#rollBtn.sel .gl { display: contents; }
+#rollBtn.sel { transform: scale(1.06); }
+.rdDie svg { width: 1.6em; height: 1.6em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; animation: dieWiggle 2.4s var(--ease) infinite; }
+@keyframes dieWiggle { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(-18deg); } 84% { transform: rotate(14deg); } 92% { transform: rotate(-6deg); } }
+.rdHist h3 { font: 700 .95rem var(--f-display); text-transform: uppercase; color: var(--ink-3); margin-bottom: .8rem; }
+.rdHist p { color: var(--ink-3); font-weight: 600; }
+.rdHistRow { display: flex; gap: 1rem; }
+.rdHistRow .card { height: 17vh; }
+.rdHistRow .card:not(.focus) { --dim: .35; }

@@ -1,6 +1,6 @@
 import type { Game } from "./types";
 
-export interface Item { game: Game | null; why: string; dice?: true }
+export interface Item { game: Game | null; why: string }
 export interface Row { title: string; sub: string; items: Item[] }
 
 export const daySeed = (d: Date): number => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();

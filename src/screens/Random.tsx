@@ -1,0 +1,121 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { focusGame } from "../ambience";
+import { GameArt } from "../components/Cover";
+import { Glyph } from "../components/Glyph";
+import { Stores } from "../components/Stores";
+import { rollDice } from "../dice";
+import { press } from "../feedback";
+import { ICONS } from "../icons";
+import { currentDevice, onAction, type Action } from "../input";
+import { moveInRow } from "../nav";
+import { FILTERS, MOODS } from "../rails";
+import { SFX } from "../sfx";
+import { useStore } from "../store";
+import type { Game } from "../types";
+
+const POOLS: { label: string; test: (g: Game) => boolean }[] = [
+  { label: "Tout", test: () => true },
+  { label: "Ma collection", test: FILTERS[0]!.test },
+  { label: "Installés", test: (g) => g.installed },
+  { label: "Favoris", test: (g) => g.favorite },
+  { label: "Jamais lancés", test: MOODS[6]!.test },
+];
+
+export function Random() {
+  const visible = useStore((s) => s.screen === "rand");
+  const games = useStore((s) => s.games);
+  const poolIdx = useStore((s) => s.settings.randPool);
+  const history = useStore((s) => s.settings.randHistory);
+  const list = useMemo(() => games.filter(POOLS[poolIdx]?.test ?? (() => true)), [games, poolIdx]);
+  const recent = useMemo(() => history.map((id) => games.find((g) => g.id === id)).filter((g): g is Game => !!g), [history, games]);
+  const parade = useMemo(() => {
+    const withArt = list.filter((g) => g.steamAppId || g.epicTall);
+    const src = withArt.length >= 8 ? withArt : list;
+    return Array.from({ length: Math.min(14, src.length) }, (_, i) => src[(i * 7919 + list.length) % src.length]!);
+  }, [list]);
+  const [zone, setZone] = useState<"pool" | "go" | "hist">("go");
+  const [hi, setHi] = useState(0);
+
+  useEffect(() => { if (visible) focusGame(zone === "hist" ? recent[hi] ?? null : null, "none"); }, [visible, zone, hi, recent]);
+
+  const go = () => {
+    if (!list.length) { SFX.edge(); return useStore.getState().showToast("Aucun jeu dans cette sélection"); }
+    SFX.ok();
+    press(document.getElementById("rollBtn"));
+    rollDice(list);
+  };
+  const setPool = (i: number) => { SFX.move(); useStore.getState().setOpt({ randPool: i }); };
+
+  const latest = useRef({ zone, hi, poolIdx, recent, go });
+  latest.current = { zone, hi, poolIdx, recent, go };
+  useEffect(() => onAction((a: Action) => {
+    const s = useStore.getState();
+    if (s.screen !== "rand" || s.qmOpen || s.confirm || s.search || s.wheel) return;
+    const { zone, hi, poolIdx, recent, go } = latest.current;
+    if (zone === "pool") {
+      if (a === "left" || a === "right") {
+        const n = moveInRow(poolIdx, POOLS.length, a === "left" ? -1 : 1);
+        return n === null ? SFX.edge() : setPool(n);
+      }
+      if (a === "down" || a === "a") { SFX.rail(); return setZone("go"); }
+      return a === "up" ? SFX.edge() : undefined;
+    }
+    if (zone === "go") {
+      if (a === "a") return go();
+      if (a === "up") { SFX.rail(); return setZone("pool"); }
+      if (a === "down") { if (!recent.length) return SFX.edge(); SFX.rail(); setHi(0); return setZone("hist"); }
+      return;
+    }
+    if (a === "up") { SFX.rail(); return setZone("go"); }
+    if (a === "left" || a === "right") {
+      const n = moveInRow(hi, recent.length, a === "left" ? -1 : 1);
+      if (n === null) return SFX.edge();
+      SFX.move();
+      return setHi(n);
+    }
+    if ((a === "a" || a === "y") && recent[hi]) { SFX.ok(); s.openPage(recent[hi]!.id, "rand", true); }
+  }), []);
+
+  return (
+    <section id="rand" className={`screen${visible ? "" : " off"}`}>
+      <div className="rdHead">
+        <h2>Hasard</h2>
+        <span>Laisse le dé choisir ton prochain jeu</span>
+      </div>
+      <div className={`rdPools${zone === "pool" ? " focus" : ""}`}>
+        <b>Parmi</b>
+        {POOLS.map((p, i) => (
+          <span key={p.label} className={`chip${i === poolIdx ? " on" : ""}`} onClick={() => setPool(i)}>{p.label}</span>
+        ))}
+        <small>{list.length.toLocaleString("fr-FR")} jeu{list.length > 1 ? "x" : ""}</small>
+      </div>
+      <div className="rdStage">
+        <div className="rdParade" style={{ "--n": parade.length } as CSSProperties}>
+          {[...parade, ...parade].map((g, i) => (
+            <div key={i} className="card"><GameArt game={g} kind="library_capsule" /></div>
+          ))}
+        </div>
+        <span id="rollBtn" className={`btn primary cut${zone === "go" ? " sel" : ""}`} onClick={go}
+          onMouseEnter={() => { if (currentDevice() === "mouse") setZone("go"); }}>
+          <span className="rdDie">{ICONS.dice}</span>Lancer le dé
+          <span className="gl"><Glyph a="a" /></span>
+        </span>
+      </div>
+      <div className="rdHist">
+        <h3>Derniers tirages</h3>
+        {recent.length ? (
+          <div className="rdHistRow">
+            {recent.map((g, i) => (
+              <div key={g.id} className={`card${zone === "hist" && hi === i ? " focus" : ""}`}
+                onMouseEnter={() => { if (currentDevice() === "mouse") { setZone("hist"); setHi(i); } }}
+                onClick={() => { SFX.ok(); useStore.getState().openPage(g.id, "rand", true); }}>
+                <GameArt game={g} kind="library_capsule" />
+                <Stores game={g} />
+              </div>
+            ))}
+          </div>
+        ) : <p>Tes tirages apparaîtront ici.</p>}
+      </div>
+    </section>
+  );
+}

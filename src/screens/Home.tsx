@@ -3,7 +3,6 @@ import { focusGame } from "../ambience";
 import { Capsule } from "../components/Capsule";
 import { Glyph } from "../components/Glyph";
 import { Ident } from "../components/Ident";
-import { pickGame, rollDice } from "../dice";
 import { bump, press } from "../feedback";
 import { Facts } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
@@ -12,6 +11,7 @@ import { moveInRow } from "../nav";
 import { buildRows, daySeed } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
+import type { Game } from "../types";
 
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
@@ -23,37 +23,28 @@ export function Home() {
   const [hr, setHr] = useState(0);
   const [hc, setHc] = useState([0, 0, 0]);
   const [scroll, setScroll] = useState([0, 0, 0]);
-  const dice = useStore((s) => s.dice);
-  const rolling = useStore((s) => s.wheel !== null);
   const stripRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rowsRef = useRef<HTMLDivElement>(null);
 
   const row = rows[hr];
   const item = row?.items[hc[hr] ?? 0];
-  const game = item ? (item.dice ? dice : item.game) : null;
+  const game = item?.game ?? null;
 
-  const roll = rollDice;
-
-  useEffect(() => { if (visible) focusGame(game, rolling ? "none" : "home"); }, [game, visible, rolling]);
-  useEffect(() => { if (visible && item?.dice && !dice) useStore.getState().setDice(pickGame()); }, [item, visible]);
+  useEffect(() => { if (visible) focusGame(game, "home"); }, [game, visible]);
 
   const select = (ri: number, ci: number, withScroll: boolean) => {
     setHr(ri);
     setHc((h) => h.map((c, k) => (k === ri ? ci : c)));
     if (withScroll) setScroll((s) => s.map((c, k) => (k === ri ? ci : c)));
   };
-  const openOrRoll = (it = item, g = game) => {
-    if (!it) return;
-    if (it.dice) return roll();
-    if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); }
-  };
+  const openPage = (g: Game | null) => { if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); } };
 
   const latest = useRef({ rows, hr, hc, item, game });
   latest.current = { rows, hr, hc, item, game };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
     if (s.screen !== "home" || s.qmOpen || s.confirm || s.search || s.wheel) return;
-    const { rows, hr, hc, item, game } = latest.current;
+    const { rows, hr, hc, game } = latest.current;
     const count = rows[hr]?.items.length ?? 0;
     if (a === "left" || a === "right") {
       const n = moveInRow(hc[hr] ?? 0, count, a === "left" ? -1 : 1);
@@ -67,11 +58,10 @@ export function Home() {
       setHr(n);
     } else if (a === "a") {
       press(document.getElementById("play"));
-      if (item?.dice && !game) return roll();
       if (game) { SFX.ok(); launchGame(game); }
     } else if (a === "y") {
       press(document.getElementById("second"));
-      openOrRoll(item, game);
+      openPage(game);
     }
   }), []);
 
@@ -86,7 +76,7 @@ export function Home() {
     select(hr, n, true);
   };
 
-  const kicker = !item || !game ? "" : item.dice ? (rolling ? "Le dé tourne…" : "Au hasard · le dé a choisi")
+  const kicker = !item || !game ? ""
     : row?.title === "Reprendre" ? (game.lastPlayed ? `Reprendre · dernière partie le ${shortDate(game.lastPlayed)}` : "Reprendre")
     : item.why || (row?.title ?? "");
 
@@ -95,13 +85,13 @@ export function Home() {
       {!rows.length ? (
         <div id="spot"><div className="label">Aucun jeu pour l'instant</div></div>
       ) : (
-        <div id="spot" className={rolling ? "" : "swap"} key={rolling ? "rolling" : game?.id ?? "vide"}>
+        <div id="spot" className="swap" key={game?.id ?? "vide"}>
           <div className="label" id="kicker">{kicker}</div>
           {game && <Ident game={game} id="ident" />}
           <div className="facts" id="meta">{game && <Facts game={game} where="home" />}</div>
           <div id="actions">
             <span className="btn primary cut" id="play" onClick={() => game && launchGame(game)}><Glyph a="a" />Jouer</span>
-            <span className="btn cut" id="second" onClick={() => openOrRoll()}><Glyph a="y" />{item?.dice ? "Relancer" : "Fiche"}</span>
+            <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />Fiche</span>
           </div>
         </div>
       )}
@@ -117,14 +107,12 @@ export function Home() {
               >
                 {r.items.map((it, ci) => (
                   <Capsule
-                    key={it.game?.id ?? "dice"}
+                    key={it.game!.id}
                     item={it}
-                    game={it.dice ? dice : it.game}
                     index={ci}
                     focused={ri === hr && ci === (hc[ri] ?? 0)}
-                    rolling={rolling}
-                    onHover={() => { if (currentDevice() === "mouse" && !useStore.getState().wheel && (ri !== hr || ci !== hc[ri])) { SFX.move(); select(ri, ci, false); } }}
-                    onClick={() => { if (!useStore.getState().wheel) openOrRoll(it, it.dice ? dice : it.game); }}
+                    onHover={() => { if (currentDevice() === "mouse" && (ri !== hr || ci !== hc[ri])) { SFX.move(); select(ri, ci, false); } }}
+                    onClick={() => openPage(it.game)}
                   />
                 ))}
               </div>

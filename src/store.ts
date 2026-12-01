@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { Device } from "./input";
 import type { Game } from "./types";
 
-export type Section = "home" | "lib" | "fav";
+export type Section = "home" | "lib" | "fav" | "rand";
 export type Screen = Section | "page";
 export interface Settings {
   music: boolean; ui: boolean; fx: boolean; volume: number;
@@ -22,6 +22,8 @@ export interface Settings {
   libMood: number;
   completion: boolean;
   showFps: boolean;
+  randPool: number;
+  randHistory: number[];
 }
 export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
 export type FontKind = "neon" | "sport" | "systeme" | "terminal";
@@ -31,7 +33,7 @@ export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "extras"
 export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", steam: "advanced" };
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, completion: false, showFps: false };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, completion: false, showFps: false, randPool: 0, randHistory: [] };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };

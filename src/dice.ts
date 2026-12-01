@@ -1,16 +1,16 @@
 import { useStore } from "./store";
 import type { Game } from "./types";
 
-export const pickGame = (): Game | null => {
-  const all = useStore.getState().games;
-  return all[Math.floor(Math.random() * all.length)] ?? null;
-};
+let pool: Game[] | null = null;
 
-export function rollDice(): void {
+export function rollDice(from?: Game[]): void {
   const s = useStore.getState();
-  if (s.wheel || !s.games.length) return;
+  if (from) pool = from;
+  const list = pool?.length ? pool : s.games;
+  if (s.wheel || !list.length) return;
+  const pick = () => list[Math.floor(Math.random() * list.length)]!;
   const win = 40 + Math.floor(Math.random() * 6);
-  s.setWheel({ strip: Array.from({ length: win + 6 }, pickGame) as Game[], win });
+  s.setWheel({ strip: Array.from({ length: win + 6 }, pick), win });
 }
 
 export function landDice(): void {
@@ -20,5 +20,6 @@ export function landDice(): void {
   const g = w.strip[w.win]!;
   s.setWheel(null);
   s.setDice(g);
+  s.setOpt({ randHistory: [g.id, ...s.settings.randHistory.filter((id) => id !== g.id)].slice(0, 8) });
   s.openPage(g.id, s.screen === "page" ? s.from : s.screen, true);
 }

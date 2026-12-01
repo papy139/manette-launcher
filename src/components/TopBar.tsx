@@ -36,6 +36,7 @@ export function TopBar() {
         <b className={section === "home" ? "on" : ""} onClick={() => go("home")}>Accueil</b>
         <b className={section === "lib" ? "on" : ""} onClick={() => go("lib")}>Bibliothèque</b>
         <b className={section === "fav" ? "on" : ""} onClick={() => go("fav")}>Favoris</b>
+        <b className={section === "rand" ? "on" : ""} onClick={() => go("rand")}>Hasard</b>
         <span className="lbrb"><Glyph a="rb" /></span>
       </nav>
       <div id="status">

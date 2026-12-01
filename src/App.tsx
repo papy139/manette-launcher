@@ -19,6 +19,7 @@ import { onAction, onDevice, startInput } from "./input";
 import { initMedia, refreshVolume } from "./media";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
+import { Random } from "./screens/Random";
 import { Page } from "./screens/Page";
 import { startMusic } from "./music";
 import { SFX, unlockAudio } from "./sfx";
@@ -75,7 +76,7 @@ export default function App() {
 
   useEffect(() => {
     document.body.classList.remove("s-home", "s-lib", "s-page");
-    document.body.classList.add(screen === "fav" ? "s-lib" : "s-" + screen);
+    document.body.classList.add(screen === "fav" || screen === "rand" ? "s-lib" : "s-" + screen);
   }, [screen]);
 
   useEffect(() => { setFxEnabled(settings.fx, fxRef.current); refreshVolume(); }, [settings]);
@@ -102,7 +103,7 @@ export default function App() {
     if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(QM_PARENT[s.qmSub] ?? null) : s.setQm(false); } return; }
     if (a === "x") { SFX.ok(); return s.setSearch(true); }
     if ((a === "lb" || a === "rb") && s.screen !== "page") {
-      const order = ["home", "lib", "fav"] as const;
+      const order = ["home", "lib", "fav", "rand"] as const;
       const next = order[order.indexOf(s.screen as (typeof order)[number]) + (a === "lb" ? -1 : 1)];
       if (!next) return SFX.edge();
       SFX.rail();
@@ -128,6 +129,7 @@ export default function App() {
         <Home />
         <Library />
         <Library fav />
+        <Random />
         <Page />
       </main>
       <QuickMenu />
