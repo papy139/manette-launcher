@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { holdFx } from "../fx";
 import { onAction } from "../input";
 import { SFX } from "../sfx";
 import type { Game } from "../types";
@@ -24,17 +25,25 @@ export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: nu
     el.style.transform = "translateX(0px)";
     const step = cards[1]!.offsetLeft - cards[0]!.offsetLeft, w = cards[0]!.offsetWidth;
     target.current = bx.clientWidth / 2 - (cards[win]!.offsetLeft + w / 2) + (Math.random() - 0.5) * w * 0.7;
-    void el.offsetWidth;
-    el.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.1, .7, .08, 1)`;
-    el.style.transform = `translateX(${target.current}px)`;
-    let last = 0, raf = 0;
+    holdFx(SPIN_MS + 2500);
+    let last = 0, raf = 0, started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      void el.offsetWidth;
+      el.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.1, .7, .08, 1)`;
+      el.style.transform = `translateX(${target.current}px)`;
+      raf = requestAnimationFrame(loop);
+    };
+    const imgs = [...el.querySelectorAll("img")];
+    void Promise.all(imgs.map((i) => i.decode().catch(() => {}))).then(start);
+    const wait = window.setTimeout(start, 700);
     const loop = () => {
       const x = new DOMMatrix(getComputedStyle(el).transform).m41;
       const idx = Math.floor((bx.clientWidth / 2 - x) / step);
       if (idx !== last) { last = idx; SFX.tick(); }
       raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
     let t = 0;
     const end = () => {
       cancelAnimationFrame(raf);
@@ -44,7 +53,7 @@ export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: nu
       t = window.setTimeout(() => doneRef.current(), 1300);
     };
     el.addEventListener("transitionend", end, { once: true });
-    return () => { cancelAnimationFrame(raf); clearTimeout(t); el.removeEventListener("transitionend", end); };
+    return () => { started = true; cancelAnimationFrame(raf); clearTimeout(t); clearTimeout(wait); el.removeEventListener("transitionend", end); };
   }, [win]);
 
   useEffect(() => onAction((a) => {

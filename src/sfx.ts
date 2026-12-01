@@ -1,3 +1,4 @@
+import { currentDevice } from "./input";
 import { useStore, type SfxPack } from "./store";
 
 let ctx: AudioContext | null = null;
@@ -35,15 +36,23 @@ function blip(b: Blip): void {
   o.stop(t + dur + 0.02);
 }
 
-export const SFX: Record<"move" | "rail" | "edge" | "ok" | "back" | "toggle" | "tick" | "win" | "love" | "unlove", () => void> = {
-  move: () => blip({ f: 1500, f2: 1250, dur: 0.03, vol: 0.03 }),
-  rail: () => blip({ f: 950, f2: 760, dur: 0.045, vol: 0.035 }),
-  edge: () => blip({ f: 190, f2: 150, dur: 0.06, vol: 0.05, type: "sine" }),
-  ok: () => { blip({ f: 660, dur: 0.05, vol: 0.05, type: "sine" }); blip({ f: 990, dur: 0.09, vol: 0.05, type: "sine", delay: 0.055 }); },
-  back: () => { blip({ f: 740, dur: 0.045, vol: 0.045, type: "sine" }); blip({ f: 494, dur: 0.08, vol: 0.045, type: "sine", delay: 0.05 }); },
-  toggle: () => blip({ f: 1180, f2: 1480, dur: 0.05, vol: 0.04 }),
-  tick: () => blip({ f: 2100, f2: 1900, dur: 0.018, vol: 0.025, type: "square" }),
-  love: () => [784, 988, 1319, 1568].forEach((f, i) => blip({ f, f2: f * 1.06, dur: 0.12, vol: 0.05, type: "sine", delay: i * 0.05 })),
-  unlove: () => blip({ f: 520, f2: 330, dur: 0.16, vol: 0.05, type: "sine" }),
-  win: () => [523, 659, 784, 1047].forEach((f, i) => blip({ f, dur: 0.14, vol: 0.045, type: "sine", delay: i * 0.075 })),
+export function rumble(ms: number, weak: number, strong: number, delay = 0): void {
+  if (!useStore.getState().settings.vibration || currentDevice() !== "pad") return;
+  for (const p of navigator.getGamepads()) {
+    void p?.vibrationActuator?.playEffect("dual-rumble", { startDelay: delay, duration: ms, weakMagnitude: weak, strongMagnitude: strong }).catch(() => {});
+  }
+}
+
+export const SFX: Record<"move" | "rail" | "edge" | "ok" | "back" | "toggle" | "tick" | "win" | "love" | "unlove" | "launch", () => void> = {
+  move: () => { blip({ f: 1500, f2: 1250, dur: 0.03, vol: 0.03 }); rumble(14, 0.12, 0); },
+  rail: () => { blip({ f: 950, f2: 760, dur: 0.045, vol: 0.035 }); rumble(22, 0.2, 0); },
+  edge: () => { blip({ f: 190, f2: 150, dur: 0.06, vol: 0.05, type: "sine" }); rumble(50, 0, 0.35); },
+  ok: () => { blip({ f: 660, dur: 0.05, vol: 0.05, type: "sine" }); blip({ f: 990, dur: 0.09, vol: 0.05, type: "sine", delay: 0.055 }); rumble(40, 0.3, 0.1); },
+  back: () => { blip({ f: 740, dur: 0.045, vol: 0.045, type: "sine" }); blip({ f: 494, dur: 0.08, vol: 0.045, type: "sine", delay: 0.05 }); rumble(30, 0.2, 0); },
+  toggle: () => { blip({ f: 1180, f2: 1480, dur: 0.05, vol: 0.04 }); rumble(25, 0.25, 0); },
+  tick: () => { blip({ f: 2100, f2: 1900, dur: 0.018, vol: 0.025, type: "square" }); rumble(18, 0.4, 0); },
+  love: () => { [784, 988, 1319, 1568].forEach((f, i) => blip({ f, f2: f * 1.06, dur: 0.12, vol: 0.05, type: "sine", delay: i * 0.05 })); rumble(70, 0.5, 0.2); rumble(90, 0.6, 0.3, 130); },
+  unlove: () => { blip({ f: 520, f2: 330, dur: 0.16, vol: 0.05, type: "sine" }); rumble(60, 0.2, 0); },
+  win: () => { [523, 659, 784, 1047].forEach((f, i) => blip({ f, dur: 0.14, vol: 0.045, type: "sine", delay: i * 0.075 })); rumble(520, 0.8, 1); },
+  launch: () => rumble(380, 0.5, 0.9),
 };

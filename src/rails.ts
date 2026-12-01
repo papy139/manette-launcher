@@ -1,3 +1,4 @@
+import { fold } from "./fx";
 import type { Game } from "./types";
 
 export interface Item { game: Game | null; why: string }
@@ -16,6 +17,13 @@ function mulberry32(seed: number): () => number {
 }
 
 const has = (g: Game, mode: string) => (g.modes ?? "").includes(mode);
+export const padReady = (g: Game) => (g.controller ?? g.pad) === 3;
+const tagText = new WeakMap<Game, string>();
+const tag = (re: RegExp) => (g: Game) => {
+  let t = tagText.get(g);
+  if (t === undefined) { t = fold(`${g.steamTags},${g.tags},${g.genre ?? ""}`); tagText.set(g, t); }
+  return re.test(t);
+};
 const byName = new Intl.Collator("fr", { sensitivity: "base" });
 
 export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
@@ -47,7 +55,7 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000):
     ...take((g) => g.installed && g.playtime === 0 && knownTime(g), 2, () => "Installé, jamais lancé"),
     ...take((g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity, 2, (g) => `Pas joué depuis ${Math.max(3, Math.round(since(g) / (30 * DAY)))} mois`),
     ...take((g) => top.includes(g.id) && since(g) > 7 * DAY, 1, () => "Valeur sûre"),
-    ...take((g) => g.pad === 3 && g.duration !== "I", 1, () => "Fait pour la manette"),
+    ...take((g) => padReady(g) && g.duration !== "I", 1, () => "Fait pour la manette"),
     ...take((g) => has(g, "L"), 1, () => "À deux sur le canapé"),
     ...take((g) => g.duration === "C", 1, () => "Une soirée suffit"),
   ];
@@ -71,14 +79,24 @@ export const FILTERS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Tout", test: () => true },
 ];
 
+export const NEVER = (g: Game) => g.playtime === 0 && !g.lastPlayed && knownTime(g);
+const short = tag(/\bcourt\b/);
+const coop = tag(/coop|ecran partage|multijoueur local|en local/);
 export const MOODS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Tout", test: () => true },
-  { label: "Manette", test: (g) => g.pad === 3 },
-  { label: "Coop canapé", test: (g) => has(g, "L") },
-  { label: "En ligne", test: (g) => has(g, "O") },
-  { label: "Une soirée", test: (g) => g.duration === "C" },
-  { label: "Grosse aventure", test: (g) => g.duration === "L" },
-  { label: "Jamais lancé", test: (g) => g.playtime === 0 && !g.lastPlayed && knownTime(g) },
+  { label: "Manette", test: padReady },
+  { label: "Horreur", test: tag(/horreur|horror|zombie/) },
+  { label: "Action", test: tag(/\baction\b|combat|beat 'em up|hack and slash/) },
+  { label: "Tir", test: tag(/\bfps\b|\btir\b|shooter/) },
+  { label: "Aventure", test: tag(/aventure|adventure|monde ouvert|open world/) },
+  { label: "RPG", test: tag(/\brpg\b|jeu de role/) },
+  { label: "Course", test: tag(/\bcourse\b|racing|automobile/) },
+  { label: "Stratégie", test: tag(/strateg/) },
+  { label: "Coop", test: (g) => has(g, "L") || has(g, "O") || coop(g) },
+  { label: "Détente", test: tag(/detente|relax|occasionnel|casual|mignon|familial|cosy|casse-tete|reflexion|puzzle/) },
+  { label: "Indé", test: tag(/independant|indie/) },
+  { label: "Une soirée", test: (g) => g.duration === "C" || short(g) },
+  { label: "Jamais lancé", test: NEVER },
 ];
 
 const name = (a: Game, b: Game) => byName.compare(a.name, b.name);

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { buildRows, daySeed, FILTERS, libraryList } from "./rails";
+import { buildRows, daySeed, FILTERS, libraryList, MOODS } from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
   id, name: `Jeu ${id}`, norm: `jeu${id}`, tags: "", pad: null, genre: null, modes: null,
-  duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null, favorite: false, epicTall: null, epicWide: null, epicDesc: null,
+  duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null, favorite: false, epicTall: null, epicWide: null, epicDesc: null, steamTags: "", controller: null,
   ...over,
 });
 const annotated = Array.from({ length: 40 }, (_, i) =>
@@ -87,7 +87,14 @@ describe("filtres de la bibliothèque", () => {
   });
   test("« Jamais lancé » ne compte que les jeux dont on connaît le temps (Steam)", () => {
     const mix = [game(1, { stores: "Microsoft Store", installed: true }), game(2), game(3, { playtime: 5 })];
-    expect(libraryList(mix, 2, 0, 0, 6).map((g) => g.id)).toEqual([2]);
+    expect(libraryList(mix, 2, 0, 0, MOODS.findIndex((m) => m.label === "Jamais lancé")).map((g) => g.id)).toEqual([2]);
+  });
+  test("envies d'après les tags Steam, pour tout le monde", () => {
+    const mix = [game(1, { steamTags: "Horreur,Survie" }), game(2, { steamTags: "Course,Sport", controller: 3 }), game(3, { tags: "Horror" })];
+    const by = (label: string) => libraryList(mix, 2, 0, 0, MOODS.findIndex((m) => m.label === label)).map((g) => g.id);
+    expect(by("Horreur")).toEqual([1, 3]);
+    expect(by("Course")).toEqual([2]);
+    expect(by("Manette")).toEqual([2]);
   });
 });
 

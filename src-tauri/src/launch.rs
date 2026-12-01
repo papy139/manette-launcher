@@ -35,21 +35,18 @@ pub fn install_uri(store: &str, id: &str) -> Result<String, String> {
     }
 }
 
-pub fn store_url(store: &str, id: &str) -> Result<String, String> {
-    match store {
-        "Steam" if valid_steam(id) => Ok(format!("https://store.steampowered.com/app/{id}")),
-        _ => Err("pas de page magasin pour ce jeu".into()),
-    }
+fn enc(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
-pub fn pick_source(sources: &[(String, String, bool)]) -> Option<(String, String)> {
-    let installed: Vec<_> = sources.iter().filter(|s| s.2).collect();
-    let pool: Vec<_> = if installed.is_empty() { sources.iter().collect() } else { installed };
-    let best = ["Steam", "Epic"]
-        .iter()
-        .find_map(|name| pool.iter().find(|s| s.0 == *name))
-        .or(pool.first())?;
-    Some((best.0.clone(), best.1.clone()))
+pub fn store_url(sources: &[(String, String, bool)], name: &str) -> String {
+    if let Some((_, id, _)) = sources.iter().find(|s| s.0 == "Steam" && valid_steam(&s.1)) {
+        return format!("https://store.steampowered.com/app/{id}");
+    }
+    if sources.iter().any(|s| s.0 == "Epic") {
+        return format!("https://store.epicgames.com/fr/browse?q={}&sortBy=relevancy", enc(name));
+    }
+    format!("https://store.steampowered.com/search/?term={}", enc(name))
 }
 
 #[cfg(test)]
@@ -90,21 +87,9 @@ mod tests {
 
     #[test]
     fn store_urls() {
-        assert_eq!(store_url("Steam", "620"), Ok("https://store.steampowered.com/app/620".to_string()));
-        assert!(store_url("Epic", "Fortnite").is_err());
-    }
-
-    #[test]
-    fn pick() {
-        let s = |a: &str, b: &str, c: bool| (a.to_string(), b.to_string(), c);
-        assert_eq!(
-            pick_source(&[s("Steam", "1", false), s("Epic", "abc", true)]),
-            Some(("Epic".to_string(), "abc".to_string()))
-        );
-        assert_eq!(
-            pick_source(&[s("Epic", "abc", false), s("Steam", "1", false)]),
-            Some(("Steam".to_string(), "1".to_string()))
-        );
-        assert_eq!(pick_source(&[]), None);
+        let s = |a: &str, b: &str| (a.to_string(), b.to_string(), false);
+        assert_eq!(store_url(&[s("Epic", "x"), s("Steam", "620")], "Portal 2"), "https://store.steampowered.com/app/620");
+        assert_eq!(store_url(&[s("Epic", "Fortnite")], "Fortnite Été"), "https://store.epicgames.com/fr/browse?q=Fortnite%20%C3%89t%C3%A9&sortBy=relevancy");
+        assert_eq!(store_url(&[s("Xbox", "abc")], "Halo"), "https://store.steampowered.com/search/?term=Halo");
     }
 }

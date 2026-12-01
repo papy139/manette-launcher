@@ -14,7 +14,7 @@ import { landDice } from "./dice";
 import { Splash } from "./components/Splash";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
-import { setFxEnabled, startFx } from "./fx";
+import { holdFx, setFxEnabled, startFx } from "./fx";
 import { onAction, onDevice, startInput } from "./input";
 import { initMedia, refreshVolume } from "./media";
 import { Home } from "./screens/Home";
@@ -26,6 +26,21 @@ import { SFX, unlockAudio } from "./sfx";
 import { loadGames, QM_PARENT, useStore } from "./store";
 
 let artStarted = false;
+let infoStarted = false;
+const findInfo = async () => {
+  if (infoStarted) return;
+  infoStarted = true;
+  try {
+    for (let n = 1, k = 0; n > 0; k++) {
+      n = await invoke<number>("steam_info_batch");
+      if (n && k % 10 === 9) await loadGames();
+    }
+    await loadGames();
+  } catch (e) {
+    console.warn("Infos Steam :", e);
+  }
+};
+
 const findArt = async () => {
   if (artStarted) return;
   artStarted = true;
@@ -66,6 +81,7 @@ export default function App() {
     loadGames().then(
       () => invoke<number | null>("steam_sync")
         .then((n) => { if (n !== null) void loadGames(); }, (e: unknown) => console.warn("Steam :", e))
+        .then(findInfo)
         .then(findArt),
       () => showToast("Impossible de lire la bibliothèque"),
     );
@@ -75,6 +91,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    holdFx(450);
     document.body.classList.remove("s-home", "s-lib", "s-page");
     document.body.classList.add(screen === "fav" || screen === "rand" ? "s-lib" : "s-" + screen);
   }, [screen]);

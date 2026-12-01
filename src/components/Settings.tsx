@@ -65,6 +65,7 @@ export const PANELS: Record<"profile" | "sound" | "display" | "extras", Row[]> =
     level("Volume de la musique", "volBgm"),
     toggle("Sons d'interface", "ui", "click"),
     level("Volume de l'interface", "volUi"),
+    toggle("Vibrations de la manette", "vibration", "pad"),
     cycle("Sons de navigation", "sfxPack", Object.entries(SFX_PACKS).map(([v, p]) => ({ v, label: p.label })), "click", () => SFX.ok()),
   ],
   display: [

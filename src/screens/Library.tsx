@@ -81,6 +81,13 @@ export function Library({ fav = false }: { fav?: boolean }) {
       }
       return;
     }
+    if (a === "b") {
+      if (zone !== "grid") return SFX.edge();
+      SFX.back();
+      setSel(0);
+      setScrollSel(0);
+      return setZone("filter");
+    }
     if (zone === "sort") {
       if (a === "left") { SFX.move(); return setZone("filter"); }
       if (a === "a") { SFX.ok(); setSortRow(0); return setSortOpen(true); }

@@ -1,5 +1,3 @@
-import { onAction } from "./input";
-
 type Fx = string | [string, string[]];
 const AUTUMN = ["#e08a3c", "#c9572b", "#e8b04a"];
 const NEON = ["#ff2bd6", "#2bf0ff"];
@@ -60,14 +58,14 @@ const RULES: [RegExp, string, string[]?][] = [
   [/simulation|\bsimulat|bac a sable|sandbox|construction|building|craft/, "dust"],
 ];
 
-const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export function pickFx(g: { steamAppId: string | null; name: string; genre?: string | null; tags?: string; pitch?: string | null; epicDesc?: string | null } | null,
+export function pickFx(g: { steamAppId: string | null; name: string; genre?: string | null; tags?: string; steamTags?: string; pitch?: string | null; epicDesc?: string | null } | null,
   meta?: { desc?: string; genres?: string[] } | null): FxPick {
   if (!g) return ["none"];
   const own = g.steamAppId ? FX_BY_APPID[g.steamAppId] : undefined;
   if (own) return Array.isArray(own) ? [own[0], own[1]] : [own];
-  const texts = [`${g.name} ${g.genre ?? ""} ${g.tags ?? ""}`, `${meta?.desc ?? ""} ${g.epicDesc ?? ""} ${g.pitch ?? ""}`, (meta?.genres ?? []).map((x) => `genre:${x}`).join(" ")];
+  const texts = [g.name, `${g.steamTags ?? ""} ${g.genre ?? ""} ${g.tags ?? ""}`, `${meta?.desc ?? ""} ${g.epicDesc ?? ""} ${g.pitch ?? ""}`, (meta?.genres ?? []).map((x) => `genre:${x}`).join(" ")];
   for (const text of texts.map(fold)) {
     const hit = RULES.find(([re]) => re.test(text));
     if (hit) return hit[2] ? [hit[1], hit[2]] : [hit[1]];
@@ -86,7 +84,11 @@ interface Effect {
 }
 
 let c2: CanvasRenderingContext2D | null = null;
-let W = 0, H = 0, K = 1, fxT = 0, enabled = true, clean = false, born = 0;
+let W = 0, H = 0, K = 1, fxT = 0, enabled = true, clean = false, born = 0, hold = 0;
+
+export function holdFx(ms: number): void {
+  hold = Math.max(hold, performance.now() + ms);
+}
 let parts: P[] = [], mode = "none", wanted = "none|#ffffff", cols: string[] = ["#ffffff"];
 const R = Math.random, TAU = Math.PI * 2;
 const col = () => cols[Math.floor(R() * cols.length)]!;
@@ -156,7 +158,7 @@ const EFFECTS: Record<string, Effect> = {
   rain: { n: 130, cols: ["#b9d3ff"], spawn: (p, i) => Object.assign(fall(p, i, 10 + R() * 6), { len: 14 + R() * 18, a: 0.12 + R() * 0.25 }),
     move: (p) => { p.y += p.vy; p.x -= p.vy * 0.18; return p.y < H + 40 * K; },
     draw: (p) => { const c = ctx(); c.strokeStyle = p.c; c.lineWidth = K; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + p.len * 0.18 * K, p.y - p.len * K); c.stroke(); } },
-  fog: { n: 9, cols: ["#ffffff"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -0.4 * W, y: H * (0.2 + R() * 0.8), r: ((0.18 + R() * 0.2) * H) / K, vx: (0.15 + R() * 0.3) * K, c: col(), a: 0.05 + R() * 0.05 }),
+  fog: { n: 9, cols: ["#ffffff"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -0.4 * W, y: H * (0.2 + R() * 0.8), r: ((0.18 + R() * 0.2) * H) / K, vx: (0.15 + R() * 0.3) * K, c: col(), a: 0.1 + R() * 0.08 }),
     move: (p) => { p.x += p.vx; return p.x < W + p.r * K; },
     draw: (p) => { const c = ctx(), g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * K); g.addColorStop(0, p.c); g.addColorStop(1, "transparent"); c.fillStyle = g; c.fillRect(p.x - p.r * K, p.y - p.r * K, p.r * 2 * K, p.r * 2 * K); } },
   embers: { n: 60, cols: ["#ff8a3d"], spawn: (p, i) => Object.assign(rise(p, i, 0.4 + R() * 1.1), { r: 0.7 + R() * 1.1, vx: 0, b: 0.55 + R() * 0.45, a: 0 }),
@@ -225,7 +227,7 @@ const EFFECTS: Record<string, Effect> = {
     draw: (p) => { if (!p.a) return; const c = ctx(), s = p.s * K * p.a; c.strokeStyle = p.c; c.lineWidth = 1.2 * K; c.beginPath(); c.moveTo(p.x - s, p.y); c.lineTo(p.x + s, p.y); c.moveTo(p.x, p.y - s); c.lineTo(p.x, p.y + s); c.stroke(); } },
   spores: { n: 46, cols: ["#b6ff5c", "#e4ff7a", "#7dff8a"], spawn: (p, i) => Object.assign(rise(p, i, 0.1 + R() * 0.25), { r: 0.8 + R() * 1.6, b: 0.3 + R() * 0.45, a: 0 }),
     move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 1600 + p.ph) * 0.35 * K; p.a = p.b * (0.5 + 0.5 * Math.sin(t / 700 + p.ph)); return p.y > -20 * K; }, draw: (p) => dot(p, 7) },
-  motes: { n: 34, cols: null, spawn: (p, i) => Object.assign(rise(p, i, 0.08 + R() * 0.2), { r: 0.8 + R() * 1.4, b: 0.2 + R() * 0.35, a: 0 }),
+  motes: { n: 46, cols: ["#fff1d6", "#ffe0a8"], spawn: (p, i) => Object.assign(rise(p, i, 0.08 + R() * 0.2), { r: 0.9 + R() * 1.6, b: 0.35 + R() * 0.4, a: 0 }),
     move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 2000 + p.ph) * 0.3 * K; p.a = p.b * (0.6 + 0.4 * Math.sin(t / 900 + p.ph)); return p.y > -20 * K; }, draw: (p) => dot(p, 6) },
   fireflies: { n: 38, cols: ["#ffe066"], spawn: (p) => Object.assign(p, { x: R() * W, y: R() * H, r: 1.4 + R() * 1.6, ph: R() * TAU, sp: 0.6 + R() * 0.8, c: col(), a: 0 }),
     move: (p, t) => { p.x += Math.cos((t / 1700) * p.sp + p.ph) * 0.45 * K; p.y += Math.sin((t / 1300) * p.sp + p.ph * 2) * 0.35 * K; p.a = 0.15 + 0.75 * Math.max(0, Math.sin((t / 900) * p.sp + p.ph)); return true; },
@@ -297,8 +299,7 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
   resize(canvas);
   const ro = new ResizeObserver(() => resize(canvas));
   ro.observe(canvas);
-  let raf = 0, last = 0, acc = 0, hold = 0;
-  const offAction = onAction(() => { hold = performance.now() + 450; });
+  let raf = 0, last = 0, acc = 0;
   const frame = (t: number) => {
     raf = requestAnimationFrame(frame);
     const c = ctx();
@@ -324,7 +325,7 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
     c.globalAlpha = 1;
   };
   raf = requestAnimationFrame(frame);
-  return () => { cancelAnimationFrame(raf); ro.disconnect(); offAction(); };
+  return () => { cancelAnimationFrame(raf); ro.disconnect(); };
 }
 
 export function setFx([next, own]: FxPick, accentCss: string): void {

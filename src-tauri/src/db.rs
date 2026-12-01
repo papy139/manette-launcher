@@ -44,6 +44,12 @@ CREATE TABLE IF NOT EXISTS epic_meta (
     about TEXT
 );
 
+CREATE TABLE IF NOT EXISTS steam_info (
+    appid      TEXT PRIMARY KEY,
+    tags       TEXT NOT NULL,
+    controller INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS steam_meta (
     appid      TEXT PRIMARY KEY,
     json       TEXT NOT NULL,
@@ -222,6 +228,31 @@ pub struct GameRow {
     epic_tall: Option<String>,
     epic_wide: Option<String>,
     epic_desc: Option<String>,
+    steam_tags: String,
+    controller: Option<u8>,
+}
+
+pub fn steam_info_todo(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT a FROM (
+           SELECT coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS a
+           FROM games g JOIN game_sources s ON s.game_id = g.id GROUP BY g.id
+         ) WHERE a GLOB '[0-9]*' AND a NOT GLOB '*[^0-9]*' AND length(a) <= 10 AND a NOT IN (SELECT appid FROM steam_info) LIMIT ?1",
+    )?;
+    let rows = stmt.query_map([limit], |r| r.get(0))?;
+    rows.collect()
+}
+
+pub fn set_steam_info(conn: &mut Connection, appids: &[String], info: &HashMap<String, crate::meta::SteamInfo>) -> rusqlite::Result<()> {
+    let tx = conn.transaction()?;
+    for a in appids {
+        let i = info.get(a);
+        tx.execute(
+            "INSERT OR REPLACE INTO steam_info (appid, tags, controller) VALUES (?1, ?2, ?3)",
+            params![a, i.map_or("", |i| i.tags.as_str()), i.map(|i| i.controller)],
+        )?;
+    }
+    tx.commit()
 }
 
 pub fn set_epic_meta(conn: &mut Connection, rows: &[(String, Option<String>, Option<String>, Option<String>)]) -> rusqlite::Result<()> {
@@ -246,14 +277,14 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
 
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
-        "SELECT x.*, em.tall, em.wide, em.about FROM (
+        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller FROM (
            SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
-                  coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')),
+                  coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS steam,
                   max(CASE WHEN s.store = 'Epic' THEN s.store_id END) AS epic, max(s.last_played), g.favorite
            FROM games g JOIN game_sources s ON s.game_id = g.id
            GROUP BY g.id
-         ) x LEFT JOIN epic_meta em ON em.app = x.epic",
+         ) x LEFT JOIN epic_meta em ON em.app = x.epic LEFT JOIN steam_info si ON si.appid = x.steam",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(GameRow {
@@ -276,6 +307,8 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             epic_tall: r.get(16)?,
             epic_wide: r.get(17)?,
             epic_desc: r.get(18)?,
+            steam_tags: r.get(19)?,
+            controller: r.get(20)?,
         })
     })?;
     rows.collect()

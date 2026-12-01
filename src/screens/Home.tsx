@@ -46,6 +46,11 @@ export function Home() {
     if (s.screen !== "home" || s.qmOpen || s.confirm || s.search || s.wheel) return;
     const { rows, hr, hc, game } = latest.current;
     const count = rows[hr]?.items.length ?? 0;
+    if (a === "b") {
+      if (hr === 0 && !hc[0]) return SFX.edge();
+      SFX.back();
+      return select(0, 0, true);
+    }
     if (a === "left" || a === "right") {
       const n = moveInRow(hc[hr] ?? 0, count, a === "left" ? -1 : 1);
       if (n === null) return bump(stripRefs.current[hr], a);

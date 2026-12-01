@@ -8,7 +8,7 @@ import { press } from "../feedback";
 import { ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { moveInRow } from "../nav";
-import { FILTERS, MOODS } from "../rails";
+import { FILTERS, MOODS, NEVER } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 import type { Game } from "../types";
@@ -18,22 +18,27 @@ const POOLS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Ma collection", test: FILTERS[0]!.test },
   { label: "Installés", test: (g) => g.installed },
   { label: "Favoris", test: (g) => g.favorite },
-  { label: "Jamais lancés", test: MOODS[6]!.test },
+  { label: "Jamais lancés", test: NEVER },
 ];
+const WANTS = MOODS.filter((m) => m.test !== NEVER);
 
 export function Random() {
   const visible = useStore((s) => s.screen === "rand");
   const games = useStore((s) => s.games);
   const poolIdx = useStore((s) => s.settings.randPool);
+  const moodIdx = useStore((s) => s.settings.randMood);
   const history = useStore((s) => s.settings.randHistory);
-  const list = useMemo(() => games.filter(POOLS[poolIdx]?.test ?? (() => true)), [games, poolIdx]);
+  const list = useMemo(() => {
+    const pool = POOLS[poolIdx]?.test ?? (() => true), want = WANTS[moodIdx]?.test ?? (() => true);
+    return games.filter((g) => pool(g) && want(g));
+  }, [games, poolIdx, moodIdx]);
   const recent = useMemo(() => history.map((id) => games.find((g) => g.id === id)).filter((g): g is Game => !!g), [history, games]);
   const parade = useMemo(() => {
     const withArt = list.filter((g) => g.steamAppId || g.epicTall);
     const src = withArt.length >= 8 ? withArt : list;
     return Array.from({ length: Math.min(14, src.length) }, (_, i) => src[(i * 7919 + list.length) % src.length]!);
   }, [list]);
-  const [zone, setZone] = useState<"pool" | "go" | "hist">("go");
+  const [zone, setZone] = useState<"pool" | "mood" | "go" | "hist">("go");
   const [hi, setHi] = useState(0);
 
   useEffect(() => { if (visible) focusGame(zone === "hist" ? recent[hi] ?? null : null, "none"); }, [visible, zone, hi, recent]);
@@ -45,24 +50,32 @@ export function Random() {
     rollDice(list);
   };
   const setPool = (i: number) => { SFX.move(); useStore.getState().setOpt({ randPool: i }); };
+  const setMood = (i: number) => { SFX.move(); useStore.getState().setOpt({ randMood: i }); };
 
-  const latest = useRef({ zone, hi, poolIdx, recent, go });
-  latest.current = { zone, hi, poolIdx, recent, go };
+  const latest = useRef({ zone, hi, poolIdx, moodIdx, recent, go });
+  latest.current = { zone, hi, poolIdx, moodIdx, recent, go };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
     if (s.screen !== "rand" || s.qmOpen || s.confirm || s.search || s.wheel) return;
-    const { zone, hi, poolIdx, recent, go } = latest.current;
-    if (zone === "pool") {
+    const { zone, hi, poolIdx, moodIdx, recent, go } = latest.current;
+    if (a === "b") {
+      if (zone === "pool") return SFX.edge();
+      SFX.back();
+      return setZone("pool");
+    }
+    if (zone === "pool" || zone === "mood") {
       if (a === "left" || a === "right") {
-        const n = moveInRow(poolIdx, POOLS.length, a === "left" ? -1 : 1);
-        return n === null ? SFX.edge() : setPool(n);
+        const pool = zone === "pool";
+        const n = moveInRow(pool ? poolIdx : moodIdx, pool ? POOLS.length : WANTS.length, a === "left" ? -1 : 1);
+        return n === null ? SFX.edge() : pool ? setPool(n) : setMood(n);
       }
-      if (a === "down" || a === "a") { SFX.rail(); return setZone("go"); }
+      if (a === "down" || a === "a") { SFX.rail(); return setZone(zone === "pool" ? "mood" : "go"); }
+      if (a === "up" && zone === "mood") { SFX.rail(); return setZone("pool"); }
       return a === "up" ? SFX.edge() : undefined;
     }
     if (zone === "go") {
       if (a === "a") return go();
-      if (a === "up") { SFX.rail(); return setZone("pool"); }
+      if (a === "up") { SFX.rail(); return setZone("mood"); }
       if (a === "down") { if (!recent.length) return SFX.edge(); SFX.rail(); setHi(0); return setZone("hist"); }
       return;
     }
@@ -88,6 +101,12 @@ export function Random() {
           <span key={p.label} className={`chip${i === poolIdx ? " on" : ""}`} onClick={() => setPool(i)}>{p.label}</span>
         ))}
         <small>{list.length.toLocaleString("fr-FR")} jeu{list.length > 1 ? "x" : ""}</small>
+      </div>
+      <div className={`rdPools rdMoods${zone === "mood" ? " focus" : ""}`}>
+        <b>Envie de</b>
+        {WANTS.map((m, i) => (
+          <span key={m.label} className={`chip${i === moodIdx ? " on" : ""}`} onClick={() => setMood(i)}>{m.label}</span>
+        ))}
       </div>
       <div className="rdStage">
         <div className="rdParade" style={{ "--n": parade.length } as CSSProperties}>

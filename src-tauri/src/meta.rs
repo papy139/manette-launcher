@@ -159,16 +159,66 @@ pub fn parse_assets(json: &str) -> HashMap<String, HashMap<String, String>> {
     out
 }
 
-pub fn fetch_assets(appids: &[String]) -> HashMap<String, HashMap<String, String>> {
+fn fetch_plain(url: &str) -> Option<String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
+    agent.get(url).call().ok()?.body_mut().read_to_string().ok()
+}
+
+fn get_items(appids: &[String], request: &str) -> Option<String> {
     let ids: Vec<String> = appids.iter().map(|a| format!(r#"{{"appid":{a}}}"#)).collect();
     let input = format!(
-        r#"{{"ids":[{}],"context":{{"language":"french","country_code":"FR"}},"data_request":{{"include_assets":true}}}}"#,
+        r#"{{"ids":[{}],"context":{{"language":"french","country_code":"FR"}},"data_request":{request}}}"#,
         ids.join(",")
     );
     let enc: String = input.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
-    let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={enc}");
-    agent.get(&url).call().ok().and_then(|mut r| r.body_mut().read_to_string().ok()).map(|b| parse_assets(&b)).unwrap_or_default()
+    fetch_plain(&format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={enc}"))
+}
+
+pub fn fetch_assets(appids: &[String]) -> HashMap<String, HashMap<String, String>> {
+    get_items(appids, r#"{"include_assets":true}"#).map(|b| parse_assets(&b)).unwrap_or_default()
+}
+
+pub struct SteamInfo {
+    pub tags: String,
+    pub controller: u8,
+}
+
+static TAG_NAMES: Mutex<Option<HashMap<u64, String>>> = Mutex::new(None);
+
+fn tag_names() -> Option<HashMap<u64, String>> {
+    if let Some(m) = TAG_NAMES.lock().ok()?.as_ref() {
+        return Some(m.clone());
+    }
+    let v: serde_json::Value = serde_json::from_str(&fetch_plain("https://api.steampowered.com/IStoreService/GetTagList/v1/?language=french")?).ok()?;
+    let m: HashMap<u64, String> = v["response"]["tags"]
+        .as_array()?
+        .iter()
+        .filter_map(|t| Some((t["tagid"].as_u64()?, t["name"].as_str()?.to_string())))
+        .collect();
+    *TAG_NAMES.lock().ok()? = Some(m.clone());
+    Some(m)
+}
+
+pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> HashMap<String, SteamInfo> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let mut out = HashMap::new();
+    for it in v["response"]["store_items"].as_array().into_iter().flatten() {
+        let Some(appid) = it["appid"].as_u64() else { continue };
+        if it["success"].as_u64() != Some(1) {
+            continue;
+        }
+        let tags: Vec<&str> = it["tagids"].as_array().into_iter().flatten().filter_map(|t| names.get(&t.as_u64()?).map(|n| n.as_str())).collect();
+        let pads: Vec<u64> = it["categories"]["controller_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
+        let controller = if pads.contains(&28) { 3 } else if pads.contains(&18) { 1 } else { 0 };
+        out.insert(appid.to_string(), SteamInfo { tags: tags.join(","), controller });
+    }
+    out
+}
+
+pub fn fetch_info(appids: &[String]) -> Option<HashMap<String, SteamInfo>> {
+    let names = tag_names()?;
+    let body = get_items(appids, r#"{"include_tag_count":12,"include_basic_info":true}"#)?;
+    Some(parse_info(&body, &names))
 }
 
 #[derive(Deserialize)]
@@ -194,6 +244,27 @@ pub fn search_appid(name: &str) -> Option<Option<String>> {
         if c == ' ' { url.push_str("%20") } else if c.is_ascii() { url.push(c) } else { url.push_str(&c.to_string().bytes().map(|b| format!("%{b:02X}")).collect::<String>()) }
     }
     parse_search(&get(&url)?, name)
+}
+
+#[cfg(test)]
+mod info_tests {
+    use super::*;
+
+    #[test]
+    fn info_tags_and_controller() {
+        let names = HashMap::from([(1663, "FPS".to_string()), (19, "Action".to_string())]);
+        let body = r#"{"response":{"store_items":[
+            {"appid":730,"success":1,"tagids":[1663,19,999],"categories":{"controller_categoryids":[18]}},
+            {"appid":620,"success":1,"tagids":[],"categories":{"controller_categoryids":[28,18]}},
+            {"appid":1,"success":1},
+            {"appid":2,"success":2}
+        ]}}"#;
+        let m = parse_info(body, &names);
+        assert_eq!((m["730"].tags.as_str(), m["730"].controller), ("FPS,Action", 1));
+        assert_eq!(m["620"].controller, 3);
+        assert_eq!((m["1"].tags.as_str(), m["1"].controller), ("", 0));
+        assert!(!m.contains_key("2"));
+    }
 }
 
 #[cfg(test)]

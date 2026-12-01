@@ -48,7 +48,7 @@ export function Confirm() {
     SFX.ok();
     const { install } = latest.current;
     invoke("game_action", { gameId: g.id, store: c.store, install }).then(
-      () => s.showToast(install ? `Installation de ${g.name} avec ${name(c.store!)}` : `Lancement de ${g.name}`),
+      () => { SFX.launch(); s.showToast(install ? `Installation de ${g.name} avec ${name(c.store!)}` : `Lancement de ${g.name}`); },
       () => s.showToast(install ? "Impossible de lancer l'installation" : "Impossible de lancer ce jeu"),
     );
   };

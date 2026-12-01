@@ -17,12 +17,6 @@ fn get_games(db: State<Db>) -> Result<Vec<db::GameRow>, String> {
     db::all_games(&conn).map_err(|e| e.to_string())
 }
 
-fn source_of(db: &State<Db>, game_id: i64) -> Result<(String, String), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    let sources = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?;
-    launch::pick_source(&sources).ok_or_else(|| "jeu introuvable".to_string())
-}
-
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Platform {
@@ -73,8 +67,13 @@ fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: String
 
 #[tauri::command]
 fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64) -> Result<(), String> {
-    let (store, id) = source_of(&db, game_id)?;
-    let url = launch::store_url(&store, &id)?;
+    let (sources, name) = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let sources = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?;
+        let name: String = conn.query_row("SELECT name FROM games WHERE id = ?1", [game_id], |r| r.get(0)).map_err(|e| e.to_string())?;
+        (sources, name)
+    };
+    let url = launch::store_url(&sources, &name);
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
@@ -158,6 +157,22 @@ async fn steam_assets(appids: Vec<String>) -> Result<std::collections::HashMap<S
         return Err("appids invalides".into());
     }
     tauri::async_runtime::spawn_blocking(move || meta::fetch_assets(&appids)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn steam_info_batch(db: State<'_, Db>) -> Result<usize, String> {
+    let todo = { db::steam_info_todo(&*db.0.lock().map_err(|e| e.to_string())?, 100).map_err(|e| e.to_string())? };
+    if todo.is_empty() {
+        return Ok(0);
+    }
+    let ids = todo.clone();
+    let info = tauri::async_runtime::spawn_blocking(move || meta::fetch_info(&ids))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("magasin Steam injoignable")?;
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::set_steam_info(&mut conn, &todo, &info).map_err(|e| e.to_string())?;
+    Ok(todo.len())
 }
 
 #[tauri::command]
@@ -247,7 +262,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -34,7 +34,7 @@ export function Page() {
   const readRef = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
   const pageDice = useStore((s) => s.pageDice);
-  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), "fav", "store"];
+  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), "store", "fav"];
 
   useEffect(() => {
     setMeta(null);
@@ -78,7 +78,6 @@ export function Page() {
       );
     }
     if (k === "store") {
-      if (!g.stores.includes("Steam")) { SFX.edge(); return showToast("Pas de page magasin pour ce jeu"); }
       SFX.ok();
       invoke("open_store", { gameId: g.id }).catch(() => showToast("Impossible d'ouvrir la page du magasin"));
     }
@@ -120,13 +119,14 @@ export function Page() {
   const year = meta?.date.match(/\d{4}/)?.[0];
   const credit = [meta?.dev.split(",")[0]?.trim(), year].filter(Boolean).join(" · ");
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
+  const why = game.pitch && !/clavier|souris/i.test(game.pitch) ? game.pitch : null;
   const stats: [string, string, boolean][] = [
     [game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : knownTime(game) ? "0 h" : "?", game.playtime ? "Jouées" : knownTime(game) ? "Jamais lancé" : "Temps inconnu", true],
     [game.lastPlayed ? shortDate(game.lastPlayed) : game.playtime || !knownTime(game) ? "Inconnue" : "Jamais", "Dernière partie", false],
     ...(dur ? [[dur[0], dur[1], false] as [string, string, boolean]] : []),
     ...(meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
   ];
-  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer le dé", fav: "Favori", store: "Magasin" };
+  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer", fav: "Favori", store: "Magasin" };
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };
@@ -137,17 +137,16 @@ export function Page() {
         <Ident game={game} id="pIdent" />
         {credit && <div id="pCredit">{credit}</div>}
         {game.steamAppId === EGG_APPID ? <EggPitch key={game.id} hours={Math.round(game.playtime / 3600)} /> : <>
-          {game.pitch && <div className="label">Pourquoi y jouer</div>}
-          {game.pitch && <p id="pWhy">{game.pitch}</p>}
-          {(meta?.desc || game.epicDesc) && <p id="pDesc" ref={descRef}>{meta?.desc || game.epicDesc}</p>}
+          {why && <div className="label">Pourquoi y jouer</div>}
+          {why && <p id="pWhy">{why}</p>}
+          {(meta?.desc || game.epicDesc) && <p id="pDesc" className={long ? "long" : ""} ref={descRef}>{meta?.desc || game.epicDesc}</p>}
           {long && <span id="pMore" onClick={() => { SFX.ok(); useStore.getState().setReader(true); }}><Glyph a="y" /> Lire la suite</span>}
         </>}
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
         <div id="pActions">
           {keys.map((k, i) => (
             <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}${k === "fav" ? ` heartBtn${game.favorite ? " on" : ""}` : ""}${k === "dice" ? " diceBtn" : ""}`}
-              style={k === "store" && !game.stores.includes("Steam") ? { opacity: 0.4 } : undefined}
-              onMouseEnter={() => hover("btn", i)} onClick={() => act(i, game)}>
+              title={LABEL[k]} onMouseEnter={() => hover("btn", i)} onClick={() => act(i, game)}>
               <span className="gl"><Glyph a="a" /></span>
               {k === "dice" && ICONS.dice}
               {k === "fav" && (
@@ -156,7 +155,7 @@ export function Page() {
                   {pop > 0 && game.favorite && Array.from({ length: 8 }, (_, k) => <i key={k} style={{ "--k": k } as CSSProperties}>{ICONS.heart}</i>)}
                 </span>
               )}
-              {LABEL[k]}
+              {k !== "fav" && LABEL[k]}
             </span>
           ))}
         </div>

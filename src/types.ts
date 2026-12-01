@@ -18,4 +18,6 @@ export interface Game {
   epicTall: string | null;
   epicWide: string | null;
   epicDesc: string | null;
+  steamTags: string;
+  controller: number | null;
 }

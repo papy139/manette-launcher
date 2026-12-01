@@ -1,5 +1,5 @@
 import { ACCENTS, NEUTRAL, applyAccent, extractAccent, type Accent } from "./accent";
-import { pickFx, setFx, type FxPick } from "./fx";
+import { holdFx, pickFx, setFx, type FxPick } from "./fx";
 import { gameArt, retryArt } from "./art";
 import { EGG_APPID } from "./components/Cracktro";
 import { useStore } from "./store";
@@ -47,6 +47,7 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
   useStore.getState().setEgg(id === EGG_APPID);
 
   if (!same) {
+    holdFx(450);
     const hero = g ? gameArt(g, "library_hero") : null;
     const portrait = g ? gameArt(g, "library_capsule") : null;
     clearTimeout(bgTimer);
