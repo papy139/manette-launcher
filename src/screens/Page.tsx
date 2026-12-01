@@ -1,6 +1,6 @@
 import { EGG_APPID, EggPitch } from "../components/Cracktro";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { focusGame } from "../ambience";
 import { Glyph } from "../components/Glyph";
 import { Ident } from "../components/Ident";
@@ -17,7 +17,7 @@ import { getMeta, type SteamMeta } from "../steam";
 import { loadGames, useStore } from "../store";
 import type { Game } from "../types";
 
-const DUR_SHORT: Record<string, [string, string]> = { C: ["< 10 h", "Pour le finir"], M: ["10-30 h", "Pour le finir"], L: ["30 h +", "Pour le finir"], I: ["Sans fin", "Durée"] };
+const DUR_SHORT: Record<string, [ReactNode, string]> = { C: ["< 10 h", "Pour le finir"], M: ["10-30 h", "Pour le finir"], L: ["30 h +", "Pour le finir"], I: [ICONS.inf, "Sans fin"] };
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
 type Btn = "play" | "dice" | "fav" | "store" | "remove" | "hide";
@@ -30,6 +30,7 @@ export function Page() {
   const game = useStore((s) => s.games.find((g) => g.id === s.pageGameId) ?? s.hiddenGames.find((g) => g.id === s.pageGameId) ?? null);
   const showReviews = useStore((s) => s.settings.showReviews);
   const showSizes = useStore((s) => s.settings.showSizes);
+  const showUpdates = useStore((s) => s.settings.showUpdates);
   const [meta, setMeta] = useState<SteamMeta | null>(null);
   const [zone, setZone] = useState<"btn" | "shot">("btn");
   const [idx, setIdx] = useState(0);
@@ -145,12 +146,13 @@ export function Page() {
   const credit = [meta?.dev.split(",")[0]?.trim(), year].filter(Boolean).join(" · ");
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const why = game.pitch && !/clavier|souris/i.test(game.pitch) ? game.pitch : null;
-  const stats: [string, string, boolean][] = [
+  const stats: [ReactNode, string, boolean][] = [
     [game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : knownTime(game) ? "0 h" : "?", game.playtime ? "Jouées" : knownTime(game) ? "Jamais lancé" : "Temps inconnu", true],
     [game.lastPlayed ? shortDate(game.lastPlayed) : game.playtime || !knownTime(game) ? "Inconnue" : "Jamais", "Dernière partie", false],
-    ...(dur ? [[dur[0], dur[1], false] as [string, string, boolean]] : []),
-    ...(showSizes ? [[game.size ? sizeLabel(game.size) : "?", game.installed ? "Sur le disque" : game.size ? "À prévoir" : "Taille inconnue", false] as [string, string, boolean]] : []),
-    ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
+    ...(dur ? [[dur[0], dur[1], false] as [ReactNode, string, boolean]] : []),
+    ...(showSizes ? [[game.size ? sizeLabel(game.size) : "?", game.installed ? "Sur le disque" : game.size ? "À prévoir" : "Taille inconnue", false] as [ReactNode, string, boolean]] : []),
+    ...(showUpdates && game.installed && game.needsUpdate ? [[ICONS.down, "Mise à jour requise", false] as [ReactNode, string, boolean]] : []),
+    ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
   const review = showReviews && game.revScore && game.revPct !== null ? game : null;
   const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer", fav: "Favori", store: "Magasin", remove: "Retirer", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
@@ -189,12 +191,12 @@ export function Page() {
       </div>
       <aside id="pStats">
         {review && (
-          <div className={`stat rev r${review.revScore}`} title={`${review.revCount ?? 0} avis Steam`}>
-            <b>{review.revPct} %</b><span>{REVIEW[review.revScore!]} · {count(review.revCount ?? 0)} avis</span>
+          <div className={`stat rev r${review.revScore}`} title={`${count(review.revCount ?? 0)} avis Steam`}>
+            <b>{review.revPct} %</b><span>{REVIEW[review.revScore!]}</span>
           </div>
         )}
         {stats.map(([v, l, hl]) => (
-          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" || l === "Taille inconnue" ? " dim" : ""}`}><b>{v}</b><span>{l}</span></div>
+          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" || l === "Taille inconnue" ? " dim" : ""}${l === "Mise à jour requise" ? " warn" : ""}`}><b>{v}</b><span>{l}</span></div>
         ))}
       </aside>
       {shots.length > 0 && (
