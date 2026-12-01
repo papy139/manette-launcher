@@ -15,6 +15,7 @@ const TITLES: Record<NonNullable<QmSub>, string> = {
 export function QuickMenu() {
   const open = useStore((s) => s.qmOpen);
   const sub = useStore((s) => s.qmSub);
+  const update = useStore((s) => s.update);
   const [hasKey, setHasKey] = useState(false);
   const [full, setFull] = useState(false);
 
@@ -28,7 +29,7 @@ export function QuickMenu() {
       <div id="qmDim" onClick={() => { SFX.back(); useStore.getState().setQm(false); }} />
       <aside id="qm">
         <h3>{sub ? TITLES[sub] : "Paramètres"}</h3>
-        {open && sub === null && <Panel key="main" id={null} rows={mainRows(full, setFull, hasKey)} />}
+        {open && sub === null && <Panel key="main" id={null} rows={mainRows(full, setFull, hasKey, update)} />}
         {sub === "profile" && <Panel key="profile" id="profile" rows={PANELS.profile} />}
         {sub === "sound" && <Panel key="sound" id="sound" rows={PANELS.sound} />}
         {sub === "display" && <Panel key="display" id="display" rows={PANELS.display} />}

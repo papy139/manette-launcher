@@ -156,9 +156,39 @@ fn add_game(tx: &Transaction, store: &str, id: &str, name: &str, installed: bool
     Ok(same.is_none())
 }
 
+pub fn add_manual(conn: &mut Connection, path: &str, name: &str) -> rusqlite::Result<bool> {
+    let tx = conn.transaction()?;
+    let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM game_sources WHERE store = 'Manuel' AND store_id = ?1)", [path], |r| r.get(0))?;
+    if !known {
+        add_game(&tx, "Manuel", path, name, true, 0, 0)?;
+    }
+    tx.commit()?;
+    Ok(!known)
+}
+
+pub fn remove_manual(conn: &mut Connection, game_id: i64) -> rusqlite::Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM game_sources WHERE game_id = ?1 AND store = 'Manuel'", [game_id])?;
+    tx.execute("DELETE FROM games WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM game_sources WHERE game_id = ?1)", [game_id])?;
+    tx.commit()
+}
+
+pub fn manual_name(path: &Path) -> String {
+    const GENERIC: [&str; 13] = ["bin", "binaries", "engine", "win64", "win32", "x64", "x86", "game", "retail", "shipping", "client", "app", "windows"];
+    path.ancestors()
+        .skip(1)
+        .filter_map(|p| p.file_name()?.to_str())
+        .find(|n| !GENERIC.contains(&n.to_lowercase().as_str()))
+        .map(String::from)
+        .or_else(|| path.file_stem()?.to_str().map(String::from))
+        .unwrap_or_else(|| "Jeu".into())
+}
+
 pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Result<usize> {
     let tx = conn.transaction()?;
-    tx.execute("UPDATE game_sources SET installed = 0 WHERE store IN ('Steam', 'Epic')", [])?;
+    for store in crate::stores::DETECTED {
+        tx.execute("UPDATE game_sources SET installed = 0 WHERE store = ?1", [store])?;
+    }
     let mut added = 0;
     for f in found {
         let known = tx.execute("UPDATE game_sources SET installed = 1 WHERE store = ?1 AND store_id = ?2", params![f.store, f.id])?;
@@ -365,6 +395,13 @@ pub fn sync_played(conn: &mut Connection, played: &[Played], names: &HashMap<u32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_names() {
+        assert_eq!(manual_name(Path::new(r"C:\Jeux\Hollow Knight\hollow_knight.exe")), "Hollow Knight");
+        assert_eq!(manual_name(Path::new(r"D:\Games\Satisfactory\Engine\Binaries\Win64\x.exe")), "Satisfactory");
+        assert_eq!(manual_name(Path::new(r"D:\Outer Wilds\Bin\x64\OuterWilds.exe")), "Outer Wilds");
+    }
     use rusqlite::Connection;
 
     fn mem() -> Connection {

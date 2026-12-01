@@ -85,6 +85,13 @@ export default function App() {
         .then(findArt),
       () => showToast("Impossible de lire la bibliothèque"),
     );
+    window.setTimeout(() => {
+      invoke<string | null>("check_update").then((v) => {
+        if (!v) return;
+        useStore.getState().setUpdate(v);
+        showToast(`Mise à jour ${v} disponible dans les Paramètres`);
+      }, () => {});
+    }, 4000);
     addEventListener("keydown", unlockAudio, true);
     addEventListener("pointerdown", unlockAudio, true);
     return () => { stopFx(); stopInput(); offDevice(); void offGames.then((off) => off()); };

@@ -14,13 +14,13 @@ import { moveInRow } from "../nav";
 import { knownTime } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
-import { useStore } from "../store";
+import { loadGames, useStore } from "../store";
 import type { Game } from "../types";
 
 const DUR_SHORT: Record<string, [string, string]> = { C: ["< 10 h", "Pour le finir"], M: ["10-30 h", "Pour le finir"], L: ["30 h +", "Pour le finir"], I: ["Sans fin", "Durée"] };
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
-type Btn = "play" | "dice" | "fav" | "store";
+type Btn = "play" | "dice" | "fav" | "store" | "remove";
 
 export function Page() {
   const visible = useStore((s) => s.screen === "page");
@@ -34,7 +34,8 @@ export function Page() {
   const readRef = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
   const pageDice = useStore((s) => s.pageDice);
-  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), "store", "fav"];
+  const manual = game?.stores === "Manuel";
+  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), manual ? "remove" : "store", "fav"];
 
   useEffect(() => {
     setMeta(null);
@@ -75,6 +76,13 @@ export function Page() {
       invoke("set_favorite", { gameId: g.id, favorite: v }).then(
         () => showToast(v ? "Ajouté aux favoris" : "Retiré des favoris", v ? "heart" : undefined),
         () => { useStore.getState().setFavorite(g.id, !v); showToast("Impossible d'enregistrer"); },
+      );
+    }
+    if (k === "remove") {
+      SFX.back();
+      invoke("remove_game", { gameId: g.id }).then(
+        () => { showToast(`${g.name} retiré de la bibliothèque`); useStore.getState().closePage(); void loadGames(); },
+        () => showToast("Impossible de retirer ce jeu"),
       );
     }
     if (k === "store") {
@@ -126,7 +134,7 @@ export function Page() {
     ...(dur ? [[dur[0], dur[1], false] as [string, string, boolean]] : []),
     ...(meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
   ];
-  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer", fav: "Favori", store: "Magasin" };
+  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer", fav: "Favori", store: "Magasin", remove: "Retirer" };
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };

@@ -9,9 +9,34 @@ fn valid_epic(id: &str) -> bool {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
+pub const EXE_STORES: [&str; 6] = ["GOG", "EA app", "Battle.net", "Rockstar", "Riot", "Manuel"];
+
+pub fn exe_command(store: &str, id: &str) -> Result<(std::path::PathBuf, Vec<String>), String> {
+    let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    let (exe, args) = match store {
+        "Riot" => {
+            let mut p = id.split('|');
+            let (exe, product, patch) = (p.next().unwrap_or(""), p.next().unwrap_or(""), p.next().unwrap_or(""));
+            if !ok(product) || !ok(patch) {
+                return Err("identifiant Riot refusé".into());
+            }
+            (exe, vec![format!("--launch-product={product}"), format!("--launch-patchline={patch}")])
+        }
+        s if EXE_STORES.contains(&s) => (id, vec![]),
+        _ => return Err(format!("lancement impossible ({store})")),
+    };
+    let path = std::path::PathBuf::from(exe);
+    if !exe.to_ascii_lowercase().ends_with(".exe") || !path.is_absolute() || !path.is_file() {
+        return Err("programme du jeu introuvable".into());
+    }
+    Ok((path, args))
+}
+
 pub fn launch_uri(store: &str, id: &str) -> Result<String, String> {
     match store {
         "Steam" if valid_steam(id) => Ok(format!("steam://rungameid/{id}")),
+        "Ubisoft Connect" if valid_steam(id) => Ok(format!("uplay://launch/{id}/0")),
+        "Amazon Games" if valid_epic(id) => Ok(format!("amazon-games://play/{id}")),
         "Epic" if valid_epic(id) => {
             Ok(format!("com.epicgames.launcher://apps/{id}?action=launch&silent=true"))
         }
@@ -83,6 +108,20 @@ mod tests {
         assert!(install_uri("Steam", "620&x").is_err());
         assert!(install_uri("Epic", "a/b").is_err());
         assert!(install_uri("Ubisoft Connect", "1").is_err());
+    }
+
+    #[test]
+    fn other_stores() {
+        assert_eq!(launch_uri("Ubisoft Connect", "635"), Ok("uplay://launch/635/0".to_string()));
+        assert_eq!(launch_uri("Amazon Games", "amzn1.adg.product.abc"), Ok("amazon-games://play/amzn1.adg.product.abc".to_string()));
+        assert!(launch_uri("Ubisoft Connect", "6;35").is_err());
+        assert!(exe_command("GOG", r"C:\nope\game.exe").is_err());
+        assert!(exe_command("GOG", r"C:\Windows\notepad.txt").is_err());
+        assert!(exe_command("Riot", r"C:\R\RiotClientServices.exe|a&b|live").is_err());
+        assert!(exe_command("Steam", "620").is_err());
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()) + r"\System32\notepad.exe";
+        assert_eq!(exe_command("Manuel", &sys).map(|c| c.1.len()), Ok(0));
+        assert_eq!(exe_command("Riot", &format!("{sys}|valorant|live")).map(|c| c.1), Ok(vec!["--launch-product=valorant".to_string(), "--launch-patchline=live".to_string()]));
     }
 
     #[test]

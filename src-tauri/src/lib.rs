@@ -3,6 +3,7 @@ mod launch;
 mod meta;
 mod scan;
 mod steamapi;
+mod stores;
 mod track;
 
 use std::sync::Mutex;
@@ -37,7 +38,7 @@ fn game_platforms(db: State<Db>, game_id: i64) -> Result<Vec<Platform>, String> 
     Ok(sources
         .into_iter()
         .map(|(store, id, installed)| Platform {
-            can_launch: launch::launch_uri(&store, &id).is_ok(),
+            can_launch: launch::launch_uri(&store, &id).is_ok() || launch::exe_command(&store, &id).is_ok(),
             can_install: launch::install_uri(&store, &id).is_ok(),
             store,
             installed,
@@ -56,6 +57,18 @@ fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: String
             .map(|s| s.1)
             .ok_or("plateforme inconnue pour ce jeu")?
     };
+    if launch::EXE_STORES.contains(&store.as_str()) {
+        if install {
+            return Err("installation impossible depuis l'app".into());
+        }
+        let (exe, args) = launch::exe_command(&store, &id)?;
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.args(args);
+        if let Some(dir) = exe.parent() {
+            cmd.current_dir(dir);
+        }
+        return cmd.spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
     let epic = (store == "Epic").then(|| scan::epic_catalog(&programdata()).into_iter().find(|e| e.app == id)).flatten();
     let uri = match epic {
         Some(e) => launch::epic_uri(&e.namespace, &e.catalog, &e.app, install)?,
@@ -176,6 +189,42 @@ async fn steam_info_batch(db: State<'_, Db>) -> Result<usize, String> {
 }
 
 #[tauri::command]
+async fn add_game_exe(app: tauri::AppHandle, db: State<'_, Db>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app.dialog().file().set_title("Choisir le programme du jeu (.exe)").add_filter("Jeu", &["exe"]).blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    let name = scan::manual_name(&path);
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    scan::add_manual(&mut conn, &path.to_string_lossy(), &name).map_err(|e| e.to_string())?;
+    Ok(Some(name))
+}
+
+#[tauri::command]
+fn remove_game(db: State<Db>, game_id: i64) -> Result<(), String> {
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    scan::remove_manual(&mut conn, game_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    Ok(update.map(|u| u.version))
+}
+
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let Some(update) = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    app.restart()
+}
+
+#[tauri::command]
 fn steam_persona() -> Option<String> {
     steamapi::persona()
 }
@@ -228,6 +277,7 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
     let epic_manifests = programdata().join(r"Epic\EpicGamesLauncher\Data\Manifests");
     let mut found = scan::steam_installed();
     found.extend(scan::epic_installed(&epic_manifests));
+    found.extend(stores::installed());
     match scan::sync_installed(&mut conn, &found) {
         Ok(added) => println!("Jeux installés détectés : {} ({added} nouveaux)", found.len()),
         Err(e) => eprintln!("Détection des jeux installés impossible : {e}"),
@@ -254,6 +304,8 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let conn = init_db(app)?;
             app.manage(Db(Mutex::new(conn)));
@@ -262,7 +314,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

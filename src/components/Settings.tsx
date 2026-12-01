@@ -1,10 +1,11 @@
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import { ICONS, type IconName } from "../icons";
 import { currentDevice, onAction } from "../input";
 import { moveInRow } from "../nav";
 import { SFX, SFX_PACKS } from "../sfx";
-import { useStore, type FontKind, type QmSub, type Settings } from "../store";
+import { loadGames, useStore, type FontKind, type QmSub, type Settings } from "../store";
 import { SPLASHES } from "./Splash";
 
 export const FONTS: Record<FontKind, { label: string; display: string; text: string }> = {
@@ -18,7 +19,7 @@ type Val = Settings[keyof Settings];
 interface Row {
   label: string;
   icon?: IconName;
-  kind: "toggle" | "cycle" | "level" | "text" | "link";
+  kind: "toggle" | "cycle" | "level" | "text" | "link" | "action";
   get: (s: Settings) => Val;
   change?: (dir: -1 | 1) => void;
   opts?: { v: Val; label: string }[];
@@ -50,6 +51,20 @@ const text = (label: string, key: "name" | "splashText", placeholder: string, ma
   label, icon, kind: "text", get: (s) => s[key], key, placeholder, max,
 });
 const link = (label: string, to: QmSub, icon?: IconName, get: (s: Settings) => Val = () => ""): Row => ({ label, icon, kind: "link", to, get });
+const action = (label: string, icon: IconName, value: string, run: () => void): Row => ({ label, icon, kind: "action", get: () => value, change: run });
+
+const addGame = () => {
+  SFX.ok();
+  invoke<string | null>("add_game_exe").then(
+    (name) => { if (name) { st().showToast(`${name} ajouté à la bibliothèque`); void loadGames(); } },
+    () => st().showToast("Impossible d'ajouter ce jeu"),
+  );
+};
+const installUpdate = () => {
+  SFX.ok();
+  st().showToast("Téléchargement de la mise à jour…");
+  invoke("install_update").catch(() => st().showToast("Mise à jour impossible pour le moment"));
+};
 
 export const PANELS: Record<"profile" | "sound" | "display" | "extras", Row[]> = {
   profile: [
@@ -79,8 +94,9 @@ export const PANELS: Record<"profile" | "sound" | "display" | "extras", Row[]> =
   ],
 };
 
-export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: boolean): Row[] {
+export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: boolean, update: string | null): Row[] {
   return [
+    ...(update ? [action("Mettre à jour", "down", update, installUpdate)] : []),
     link("Profil", "profile", "solo", (s) => s.name || "Joueur"),
     link("Son", "sound", "vol"),
     link("Affichage", "display", "brush"),
@@ -92,7 +108,10 @@ export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: b
     link("Avancé", "advanced", "key", () => (hasKey ? "Clé Steam" : "")),
   ];
 }
-export const advancedRows = (hasKey: boolean): Row[] => [link("Tous mes jeux Steam", "steam", "key", () => (hasKey ? "Activé" : "Non"))];
+export const advancedRows = (hasKey: boolean): Row[] => [
+  link("Tous mes jeux Steam", "steam", "key", () => (hasKey ? "Activé" : "Non")),
+  action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),
+];
 
 export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
   const settings = useStore((s) => s.settings);
@@ -145,7 +164,7 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
               {r.kind === "toggle" && <span className={`sw${v ? " on" : ""}`} />}
               {r.kind === "level" && <span className="vol">{Array.from({ length: 10 }, (_, j) => <i key={j} className={j < Math.round((v as number) * 10) ? "on" : ""} />)}</span>}
               {r.kind === "cycle" && <span className="txt">‹ {r.opts?.find((o) => o.v === v)?.label} ›</span>}
-              {r.kind === "link" && <span className="txt">{String(v)} ›</span>}
+              {(r.kind === "link" || r.kind === "action") && <span className="txt">{String(v)}{r.kind === "link" ? " ›" : ""}</span>}
               {r.kind === "text" && (
                 <input ref={(el) => { fields.current[i] = el; }} className="qiField" type="text" spellCheck={false} autoComplete="off"
                   maxLength={r.max} value={String(v)} placeholder={r.placeholder} onFocus={() => setSel(i)}

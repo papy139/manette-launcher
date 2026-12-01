@@ -61,6 +61,8 @@ interface State {
   reader: boolean;
   settings: Settings;
   splashReplay: number;
+  update: string | null;
+  setUpdate: (v: string | null) => void;
   toast: { text: string; icon?: string; at: number } | null;
   setGames: (g: Game[]) => void;
   setScreen: (s: Section) => void;
@@ -101,6 +103,8 @@ export const useStore = create<State>((set) => ({
   reader: false,
   settings: loadSettings(),
   splashReplay: 0,
+  update: null,
+  setUpdate: (update) => set({ update }),
   toast: null,
   setGames: (games) => set({ games }),
   setScreen: (screen) => set({ screen }),
