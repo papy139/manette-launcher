@@ -47,7 +47,7 @@ export function AvatarPicker() {
 
   const pick = (i: number) => {
     setSel(i);
-    const c = choices[i] ?? null;
+    const c = latest.current.choices[i] ?? null;
     if (c === "import") { SFX.ok(); file.current?.click(); return; }
     SFX.toggle();
     useStore.getState().setProfile({ avatar: c });

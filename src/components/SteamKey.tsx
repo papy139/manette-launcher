@@ -14,12 +14,14 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  const running = useRef(false);
   const items: Item[] = hasKey ? ["open", "field", "ok", "clear"] : ["open", "field", "ok"];
-  const latest = useRef({ sel, items, value, busy });
-  latest.current = { sel, items, value, busy };
+  const latest = useRef({ sel, items, value });
+  latest.current = { sel, items, value };
 
   const submit = (key: string) => {
-    if (busy || !key.trim()) return;
+    if (running.current || !key.trim()) return;
+    running.current = true;
     setBusy(true);
     setMsg({ text: "Steam cherche vos jeux…", err: false });
     invoke<number>("steam_key_set", { key }).then(
@@ -31,7 +33,7 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
         void loadGames();
       },
       (e: unknown) => { SFX.edge(); setMsg({ text: String(e), err: true }); },
-    ).finally(() => setBusy(false));
+    ).finally(() => { running.current = false; setBusy(false); });
   };
 
   const act = (it: Item) => {
@@ -39,7 +41,7 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
     if (it === "open") { SFX.ok(); invoke("open_steam_key_page").catch(() => setMsg({ text: "Impossible d'ouvrir le navigateur", err: true })); }
     else if (it === "field") { SFX.ok(); field.current?.focus(); }
     else if (it === "ok") submit(value);
-    else { SFX.back(); invoke("steam_key_clear").then(() => { onKeyChange(false); setMsg({ text: "Clé retirée (les jeux ajoutés restent)", err: false }); }); }
+    else if (it === "clear") { SFX.back(); invoke("steam_key_clear").then(() => { setSel(2); onKeyChange(false); setMsg({ text: "Clé retirée (les jeux ajoutés restent)", err: false }); }); }
   };
 
   useEffect(() => { if (items[sel] !== "field") field.current?.blur(); }, [sel]);
@@ -55,7 +57,7 @@ export function SteamKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange
       setSel(n);
     } else if (a === "a") {
       if (items[sel] === "field" && document.activeElement === field.current) submit(value);
-      else act(items[sel]!);
+      else if (items[sel]) act(items[sel]);
     }
   }), []);
 

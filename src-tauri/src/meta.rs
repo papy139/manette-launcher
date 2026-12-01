@@ -137,9 +137,9 @@ fn get(url: &str) -> Option<String> {
     agent.get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
-pub fn fetch(appid: &str) -> Option<SteamMeta> {
-    let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=french"))?;
-    parse_appdetails(appid, &body)
+pub fn fetch(appid: &str) -> Result<Option<SteamMeta>, String> {
+    let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=french")).ok_or("Steam injoignable")?;
+    Ok(parse_appdetails(appid, &body))
 }
 
 pub fn parse_assets(json: &str) -> HashMap<String, HashMap<String, String>> {
@@ -199,10 +199,10 @@ fn tag_names() -> Option<HashMap<u64, String>> {
     Some(m)
 }
 
-pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> HashMap<String, SteamInfo> {
-    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> Option<HashMap<String, SteamInfo>> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let mut out = HashMap::new();
-    for it in v["response"]["store_items"].as_array().into_iter().flatten() {
+    for it in v["response"]["store_items"].as_array()? {
         let Some(appid) = it["appid"].as_u64() else { continue };
         if it["success"].as_u64() != Some(1) {
             continue;
@@ -212,13 +212,13 @@ pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> HashMap<String, S
         let controller = if pads.contains(&28) { 3 } else if pads.contains(&18) { 1 } else { 0 };
         out.insert(appid.to_string(), SteamInfo { tags: tags.join(","), controller });
     }
-    out
+    Some(out)
 }
 
 pub fn fetch_info(appids: &[String]) -> Option<HashMap<String, SteamInfo>> {
     let names = tag_names()?;
     let body = get_items(appids, r#"{"include_tag_count":12,"include_basic_info":true}"#)?;
-    Some(parse_info(&body, &names))
+    parse_info(&body, &names)
 }
 
 #[derive(Deserialize)]
@@ -259,7 +259,9 @@ mod info_tests {
             {"appid":1,"success":1},
             {"appid":2,"success":2}
         ]}}"#;
-        let m = parse_info(body, &names);
+        let m = parse_info(body, &names).unwrap();
+        assert!(parse_info("<html>", &names).is_none());
+        assert!(parse_info("{}", &names).is_none());
         assert_eq!((m["730"].tags.as_str(), m["730"].controller), ("FPS,Action", 1));
         assert_eq!(m["620"].controller, 3);
         assert_eq!((m["1"].tags.as_str(), m["1"].controller), ("", 0));

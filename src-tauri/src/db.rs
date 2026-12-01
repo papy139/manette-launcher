@@ -256,6 +256,9 @@ pub fn set_steam_info(conn: &mut Connection, appids: &[String], info: &HashMap<S
 }
 
 pub fn set_epic_meta(conn: &mut Connection, rows: &[(String, Option<String>, Option<String>, Option<String>)]) -> rusqlite::Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM epic_meta", [])?;
     for (app, tall, wide, desc) in rows {

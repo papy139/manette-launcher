@@ -39,6 +39,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
   const [sortRow, setSortRow] = useState(0);
   const list = useMemo(() => libraryList(games, filter, sort, platform, mood), [games, filter, sort, platform, mood]);
   useEffect(() => { setSel(0); setScrollSel(0); }, [sort, platform, mood]);
+  useEffect(() => { if (list.length && sel >= list.length) setSel(list.length - 1); }, [list.length, sel]);
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);

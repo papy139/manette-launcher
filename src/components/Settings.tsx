@@ -95,7 +95,6 @@ export const PANELS: Record<"profile" | "sound" | "display", Row[]> = {
 
 export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: boolean, update: string | null): Row[] {
   return [
-    ...(update ? [action("Mettre à jour", "down", update, installUpdate)] : []),
     link("Profil", "profile", "solo", (s) => s.name || "Joueur"),
     link("Son", "sound", "vol"),
     link("Affichage", "display", "brush"),
@@ -104,6 +103,7 @@ export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: b
       change: () => { SFX.toggle(); const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); },
     },
     link("Avancé", "advanced", "key", () => (hasKey ? "Clé Steam" : "")),
+    ...(update ? [action("Mettre à jour", "down", update, installUpdate)] : []),
   ];
 }
 export const advancedRows = (hasKey: boolean): Row[] => [

@@ -15,8 +15,9 @@
         "title": "Manette Launcher",
         "width": 1600,
         "height": 900,
-        "minWidth": 1280,
-        "minHeight": 720,
+        "minWidth": 1024,
+        "minHeight": 576,
+        "maximized": true,
         "backgroundColor": "#060608",
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
       }

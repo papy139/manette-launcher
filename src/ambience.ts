@@ -4,7 +4,7 @@ import { gameArt, retryArt } from "./art";
 import { EGG_APPID } from "./components/Cracktro";
 import { useStore } from "./store";
 import { fader, playTrailer, scheduleTrailer, stopTrailer } from "./media";
-import { getMeta } from "./steam";
+import { getMeta, peekMeta, type SteamMeta } from "./steam";
 import type { Game } from "./types";
 
 let setBg: (url: string | null) => void = () => {};
@@ -13,6 +13,7 @@ let current: Game | null = null;
 let metaTimer = 0;
 let bgTimer = 0;
 let fxTimer = 0;
+let fetchTimer = 0;
 let fxCss = NEUTRAL.css;
 let fxPick: FxPick = ["none"];
 let lastFocus = 0;
@@ -39,9 +40,10 @@ export function accentFor(key: string, url: string, steam: boolean): Promise<Acc
 }
 
 export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): void {
-  const same = g !== null && g === current;
+  const same = g !== null && current !== null && g.id === current.id && gameArt(g, "library_hero") === gameArt(current, "library_hero");
   current = g;
-  clearTimeout(metaTimer);
+  const live = () => current?.id === g?.id;
+  if (!same || trailer !== "home") clearTimeout(metaTimer);
   const id = g?.steamAppId ?? null;
   const key = id ?? (g?.epicAppName ? `epic:${g.epicAppName}` : null);
   useStore.getState().setEgg(id === EGG_APPID);
@@ -51,8 +53,9 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
     const hero = g ? gameArt(g, "library_hero") : null;
     const portrait = g ? gameArt(g, "library_capsule") : null;
     clearTimeout(bgTimer);
+    clearTimeout(fetchTimer);
     const settle = () => {
-      if (current !== g) return;
+      if (!live()) return;
       applyAccent((key && ACCENTS.get(key)) || NEUTRAL);
       setBg(hero);
       setFrame(hero);
@@ -62,17 +65,21 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
       fxPick = guess;
       if (!id) setFx(fxPick, fxCss);
       else {
-        fxTimer = window.setTimeout(() => { if (current === g) setFx(fxPick, fxCss); }, 250);
-        void getMeta(id).then((m) => {
-          if (current !== g) return;
+        fxTimer = window.setTimeout(() => { if (live()) setFx(fxPick, fxCss); }, 250);
+        const apply = (m: SteamMeta | null) => {
+          if (!live() || !m) return;
           clearTimeout(fxTimer);
-          fxPick = m ? pickFx(g, m) : guess;
+          fxPick = pickFx(g, m);
           setFx(fxPick, fxCss);
+        };
+        void peekMeta(id).then((m) => {
+          if (m) apply(m);
+          else if (live()) fetchTimer = window.setTimeout(() => void getMeta(id).then(apply), 700);
         });
       }
       if (key && portrait && !ACCENTS.has(key)) {
         void accentFor(key, portrait, !!id).then((a) => {
-          if (current !== g) return;
+          if (!live()) return;
           applyAccent(a ?? NEUTRAL);
           fxCss = (a ?? NEUTRAL).css;
           setFx(fxPick, fxCss);
@@ -86,12 +93,12 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
 
   if (trailer === "none" || !id || id === EGG_APPID) { stopTrailer(); return; }
   if (trailer === "page") {
-    void getMeta(id).then((m) => { if (current === g) playTrailer(m?.trailer ?? null); });
+    void getMeta(id).then((m) => { if (live()) playTrailer(m?.trailer ?? null); });
     return;
   }
   if (same) return;
   stopTrailer();
   metaTimer = window.setTimeout(() => {
-    void getMeta(id).then((m) => { if (current === g) scheduleTrailer(m?.trailer ?? null, 700); });
+    void getMeta(id).then((m) => { if (live()) scheduleTrailer(m?.trailer ?? null, 700); });
   }, 500);
 }

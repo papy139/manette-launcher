@@ -4,7 +4,13 @@ import type { Game } from "../types";
 import { DefaultArt } from "./DefaultArt";
 import { Stores } from "./Stores";
 
-export function GameArt({ game, kind, cors }: { game: Game; kind: ArtKind; cors?: boolean }) {
+type ArtProps = { game: Game; kind: ArtKind; cors?: boolean };
+
+export function GameArt(p: ArtProps) {
+  return <ArtImg key={gameArt(p.game, p.kind) ?? ""} {...p} />;
+}
+
+function ArtImg({ game, kind, cors }: ArtProps) {
   const appid = game.steamAppId;
   const [src, setSrc] = useState(gameArt(game, kind));
   const onError = () => {

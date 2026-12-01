@@ -191,7 +191,14 @@ pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Resul
     }
     let mut added = 0;
     for f in found {
-        let known = tx.execute("UPDATE game_sources SET installed = 1 WHERE store = ?1 AND store_id = ?2", params![f.store, f.id])?;
+        let mut known = tx.execute("UPDATE game_sources SET installed = 1 WHERE store = ?1 AND store_id = ?2", params![f.store, f.id])?;
+        if known == 0 && f.id.contains('\\') {
+            known = tx.execute(
+                "UPDATE game_sources SET store_id = ?1, installed = 1 WHERE rowid = (SELECT s.rowid FROM game_sources s JOIN games g ON g.id = s.game_id
+                 WHERE s.store = ?2 AND s.installed = 0 AND g.norm = ?3 LIMIT 1)",
+                params![f.id, f.store, normalize(&f.name)],
+            )?;
+        }
         if known == 0 && add_game(&tx, f.store, &f.id, &f.name, true, 0, 0)? {
             added += 1;
         }
@@ -347,10 +354,15 @@ fn common_name_type(c: &mut Cur, strings: Option<&[String]>) -> Option<(String, 
 
 pub fn steam_played() -> (Vec<Played>, HashMap<u32, (String, String)>) {
     let Ok(steam) = steamlocate::SteamDir::locate() else { return Default::default() };
+    let account = crate::steamapi::steam_id()
+        .and_then(|id| id.parse::<u64>().ok())
+        .and_then(|id| id.checked_sub(76561197960265728))
+        .map(|a| a.to_string());
     let mut played: Vec<Played> = std::fs::read_dir(steam.path().join("userdata"))
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
+        .filter(|d| account.as_deref().is_none_or(|a| d.file_name() == a))
         .filter_map(|d| std::fs::read_to_string(d.path().join(r"config\localconfig.vdf")).ok())
         .flat_map(|s| parse_localconfig(&s))
         .collect();
@@ -487,6 +499,18 @@ mod tests {
         assert_eq!(new, 0);
         let game: i64 = c.query_row("SELECT game_id FROM game_sources WHERE store='Epic'", [], |r| r.get(0)).unwrap();
         assert_eq!(game, 1);
+    }
+
+    #[test]
+    fn sync_follows_a_moved_exe_game() {
+        let mut c = mem();
+        let new = sync_installed(&mut c, &[found("EA app", r"C:\Jeux\bf.exe", "Battlefield")]).unwrap();
+        assert_eq!(new, 1);
+        let new = sync_installed(&mut c, &[found("EA app", r"D:\Jeux\bf.exe", "Battlefield")]).unwrap();
+        assert_eq!(new, 0);
+        let games: i64 = c.query_row("SELECT count(*) FROM games", [], |r| r.get(0)).unwrap();
+        assert_eq!(games, 1);
+        assert_eq!(installed(&c, "EA app", r"D:\Jeux\bf.exe"), Some(true));
     }
 
     #[test]

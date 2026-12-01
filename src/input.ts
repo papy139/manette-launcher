@@ -99,9 +99,17 @@ export function startInput(): () => void {
     clearTimeout(cursorTimer);
     cursorTimer = window.setTimeout(() => document.body.classList.add("nocursor"), 2500);
   };
+  const onContext = (e: MouseEvent) => {
+    if (e.target instanceof HTMLInputElement) return;
+    e.preventDefault();
+    setDevice("mouse");
+    emit("b");
+  };
   addEventListener("keydown", onKey);
   addEventListener("mousemove", onMouse);
+  addEventListener("contextmenu", onContext);
   return () => {
+    removeEventListener("contextmenu", onContext);
     cancelAnimationFrame(raf);
     removeEventListener("keydown", onKey);
     removeEventListener("mousemove", onMouse);

@@ -97,7 +97,7 @@ fn set_favorite(db: State<Db>, game_id: i64, favorite: bool) -> Result<(), Strin
 }
 
 #[tauri::command]
-async fn get_meta(db: State<'_, Db>, app_id: String) -> Result<Option<meta::SteamMeta>, String> {
+async fn get_meta(db: State<'_, Db>, app_id: String, cached_only: Option<bool>) -> Result<Option<meta::SteamMeta>, String> {
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return Err("appid invalide".into());
     }
@@ -111,10 +111,13 @@ async fn get_meta(db: State<'_, Db>, app_id: String) -> Result<Option<meta::Stea
             return Ok(Some(m));
         }
     }
+    if cached_only == Some(true) {
+        return Ok(None);
+    }
     let id = app_id.clone();
     let fetched = tauri::async_runtime::spawn_blocking(move || meta::fetch(&id))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())??;
     if let Some(m) = &fetched {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         meta::cache_put(&conn, &app_id, m, now);

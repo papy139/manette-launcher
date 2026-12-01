@@ -17,7 +17,8 @@ function mulberry32(seed: number): () => number {
 }
 
 const has = (g: Game, mode: string) => (g.modes ?? "").includes(mode);
-export const padReady = (g: Game) => (g.controller ?? g.pad) === 3;
+export const padLevel = (g: Game) => g.controller || (g.pad ?? g.controller);
+export const padReady = (g: Game) => padLevel(g) === 3;
 const tagText = new WeakMap<Game, string>();
 const tag = (re: RegExp) => (g: Game) => {
   let t = tagText.get(g);

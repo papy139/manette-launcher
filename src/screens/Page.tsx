@@ -34,7 +34,7 @@ export function Page() {
   const readRef = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
   const pageDice = useStore((s) => s.pageDice);
-  const manual = game?.stores === "Manuel";
+  const manual = !!game?.stores.split(",").includes("Manuel");
   const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), manual ? "remove" : "store", "fav"];
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 import type { CSSProperties, JSX } from "react";
 import { LABELS, LOGOS } from "./components/Stores";
-import { knownTime } from "./rails";
+import { knownTime, padLevel } from "./rails";
 import type { Game } from "./types";
 
 export const ICONS = {
@@ -42,7 +42,7 @@ export function playedLabel(seconds: number, known = true): string {
 }
 
 export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
-  const pad = g.controller ?? g.pad;
+  const pad = padLevel(g);
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
   if (pad !== null) icon(pad >= 3 ? "hl" : pad === 0 ? "dim" : "", "pad", PAD_LABEL[pad] ?? "");

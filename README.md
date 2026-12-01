@@ -19,7 +19,7 @@ Tu le lances en appuyant sur A.
 - Bibliothèque avec tri (A→Z, dernière partie, temps de jeu…) et filtre par plateforme.
 - Favoris, et recherche avec un clavier à l'écran.
 - Onglet Random : une roulette choisit un jeu pour toi, avec des envies comme « Horreur », « Coop » ou « Une soirée ».
-- Temps de jeu repris de Steam, et compté par l'app pour Epic et le Microsoft Store.
+- Temps de jeu repris de Steam, et compté par l'app pour les jeux Epic.
 - Avec ta clé API Steam (gratuite, optionnelle), tous tes jeux Steam, même ceux jamais lancés. La clé reste sur ton PC.
 - Un jeu qui manque ? Tu peux l'ajouter à la main.
 - Thèmes de couleur, effets d'ambiance, sons, vibrations, profil avec avatar et pseudo.
