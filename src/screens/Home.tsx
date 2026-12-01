@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { focusGame } from "../ambience";
 import { Capsule } from "../components/Capsule";
 import { Glyph } from "../components/Glyph";
@@ -30,6 +30,12 @@ export function Home() {
   const [scroll, setScroll] = useState([0, 0, 0]);
   const stripRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rowsRef = useRef<HTMLDivElement>(null);
+
+  const [offset, setOffset] = useState(0);
+  useLayoutEffect(() => {
+    const all = rowsRef.current?.querySelectorAll<HTMLElement>(".row");
+    setOffset(all?.[hr] && all[0] ? all[hr].offsetTop - all[0].offsetTop : 0);
+  }, [hr, rows]);
 
   const row = rows[hr];
   const item = row?.items[hc[hr] ?? 0];
@@ -105,9 +111,10 @@ export function Home() {
           </div>
         </div>
       )}
-      <div id="rows" ref={rowsRef}>
+      <div id="rows">
+        <div id="rowsIn" ref={rowsRef} style={{ transform: `translateY(${-offset}px)` }}>
         {rows.map((r, ri) => (
-          <div key={r.title} className={`row${ri === hr ? " on" : ""}`}>
+          <div key={r.title} className={`row${ri === hr ? " on" : ri < hr ? " past" : ""}`}>
             <h2>{r.title}<small>{r.sub}</small></h2>
             <div className="strip-wrap">
               <div
@@ -129,6 +136,7 @@ export function Home() {
             </div>
           </div>
         ))}
+        </div>
       </div>
     </section>
   );

@@ -147,7 +147,11 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 #spot.swap > :nth-child(4) { animation-delay: 75ms; }
 @keyframes rise { from { opacity: 0; transform: translateY(.5rem); } }
 
-#rows { flex: none; margin-bottom: calc(var(--safe-y) + 2.6rem); display: flex; flex-direction: column; gap: 2.2vh; }
+#rows { flex: none; position: relative; margin-bottom: calc(var(--safe-y) + 1rem); height: calc(var(--rh) + 2.1rem + 2.2vh + 3.4rem); overflow: hidden; }
+#rowsIn { display: flex; flex-direction: column; gap: 2.2vh; padding-top: 1.2rem; transition: transform var(--t) var(--ease); will-change: transform; }
+#rowsIn .row { transition: opacity var(--t-focus) var(--ease); }
+#rowsIn .row:not(.on) { opacity: .35; }
+#rowsIn .row.past { opacity: 0; }
 .row h2 { display: flex; align-items: baseline; gap: .8rem; margin: 0 0 .9rem var(--safe-x); font-family: var(--f-display); font-weight: 700; font-size: .95rem; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-3);
   transition: color var(--t-focus) var(--ease); }
 .row h2 small { font-family: var(--f-text); font-weight: 600; font-size: .78rem; letter-spacing: .1em; color: var(--ink-3); }
