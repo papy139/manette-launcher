@@ -1,6 +1,7 @@
-import type { CSSProperties, JSX } from "react";
+import { useEffect, useState, type CSSProperties, type JSX } from "react";
 import { LABELS, LOGOS } from "./components/Stores";
 import { knownTime } from "./rails";
+import { getMeta } from "./steam";
 import type { Game } from "./types";
 
 export const ICONS = {
@@ -42,9 +43,20 @@ export function playedLabel(seconds: number, known = true): string {
 }
 
 export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
+  const [steam, setSteam] = useState<{ id: string; pad: number | null } | null>(null);
+  useEffect(() => {
+    const id = g.steamAppId;
+    if (!id) return;
+    let alive = true;
+    void getMeta(id).then((m) => {
+      if (alive) setSteam({ id, pad: m ? (m.controller === "full" ? 3 : m.controller === "partial" ? 1 : 0) : g.pad });
+    });
+    return () => { alive = false; };
+  }, [g.steamAppId, g.pad]);
+  const pad = !g.steamAppId ? g.pad : steam?.id === g.steamAppId ? steam.pad : null;
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
-  if (g.pad !== null) icon(g.pad >= 3 ? "hl" : g.pad <= 1 ? "dim" : "", "pad", PAD_LABEL[g.pad] ?? "");
+  if (pad !== null) icon(pad >= 3 ? "hl" : pad === 0 ? "dim" : "", "pad", PAD_LABEL[pad] ?? "");
   if (g.genre) icon("", "genre", g.genre);
   const dur = g.duration ? DURATION[g.duration] : undefined;
   if (where !== "page" && dur) icon("", ...dur);

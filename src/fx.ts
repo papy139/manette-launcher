@@ -162,9 +162,13 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
     clean = idle;
     if (idle) return;
     E.tick?.(t);
+    const b = document.body.classList;
+    const [fx, fy] = b.contains("s-home") ? [0.36 * W, 0.23 * H] : b.contains("s-page") ? [0.14 * W, 0.14 * H] : [0, H];
     for (const p of parts) {
       if (!E.move!(p, t)) { E.spawn!(p, false); continue; }
-      c.globalAlpha = p.a;
+      const edge = Math.min(1, fx ? p.x / fx : 1, (H - p.y) / fy);
+      if (edge <= 0) continue;
+      c.globalAlpha = p.a * edge;
       E.draw!(p, t);
     }
     c.globalAlpha = 1;
