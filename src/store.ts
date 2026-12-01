@@ -10,8 +10,9 @@ import type { Game } from "./types";
 export type Screen = "home" | "lib" | "page";
 export interface Settings {
   music: boolean; ui: boolean; fx: boolean; volume: number;
-  /** Profil : pseudo (vide = pas encore choisi) et avatar (appid Steam d'un jeu, null = initiale). */
-  name: string; avatar: string | null;
+  /** Profil : pseudo (vide = pas encore choisi) et avatar (appid Steam d'un jeu, "photo" = photo
+   *  importée, null = initiale). La photo importée est gardée ici, carrée, 256 px, en JPEG. */
+  name: string; avatar: string | null; photo: string | null;
   /** Écran de chargement au lancement. */
   splash: SplashKind;
 }
@@ -20,7 +21,7 @@ type Toggle = "music" | "ui" | "fx";
 export type QmSub = null | "steam" | "profile";
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, splash: "neon" };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon" };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
@@ -50,7 +51,7 @@ interface State {
   setDevice: (d: Device) => void;
   setQm: (open: boolean) => void;
   setQmSub: (sub: QmSub) => void;
-  setProfile: (p: Partial<Pick<Settings, "name" | "avatar">>) => void;
+  setProfile: (p: Partial<Pick<Settings, "name" | "avatar" | "photo">>) => void;
   setSplash: (k: SplashKind) => void;
   toggleSetting: (k: Toggle) => void;
   setVolume: (v: number) => void;
