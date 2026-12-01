@@ -3,6 +3,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -150,6 +151,39 @@ pub fn fetch(appid: &str) -> Option<SteamMeta> {
     parse_appdetails(appid, &body)
 }
 
+/// Images d'un jeu dont l'adresse n'est pas la classique (jeux récents : dossier au nom de hachage,
+/// vieux jeux : `portrait.png`…). Renvoie, par appid, les URL complètes de `library_capsule`,
+/// `header` et `library_hero` (celles que Steam connaît).
+pub fn parse_assets(json: &str) -> HashMap<String, HashMap<String, String>> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let mut out = HashMap::new();
+    for it in v["response"]["store_items"].as_array().into_iter().flatten() {
+        let (Some(appid), Some(fmt)) = (it["appid"].as_u64(), it["assets"]["asset_url_format"].as_str()) else { continue };
+        let urls: HashMap<String, String> = ["library_capsule", "header", "library_hero"]
+            .iter()
+            .filter_map(|k| {
+                let file = it["assets"][*k].as_str()?;
+                Some((k.to_string(), format!("https://shared.akamai.steamstatic.com/store_item_assets/{}", fmt.replace("${FILENAME}", file))))
+            })
+            .collect();
+        out.insert(appid.to_string(), urls);
+    }
+    out
+}
+
+/// Demande les adresses des images de plusieurs jeux à la fois (API publique, sans clé).
+pub fn fetch_assets(appids: &[String]) -> HashMap<String, HashMap<String, String>> {
+    let ids: Vec<String> = appids.iter().map(|a| format!(r#"{{"appid":{a}}}"#)).collect();
+    let input = format!(
+        r#"{{"ids":[{}],"context":{{"language":"french","country_code":"FR"}},"data_request":{{"include_assets":true}}}}"#,
+        ids.join(",")
+    );
+    let enc: String = input.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
+    let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={enc}");
+    agent.get(&url).call().ok().and_then(|mut r| r.body_mut().read_to_string().ok()).map(|b| parse_assets(&b)).unwrap_or_default()
+}
+
 #[derive(Deserialize)]
 struct Search {
     items: Vec<SearchItem>,
@@ -235,6 +269,18 @@ mod tests {
     fn failure_is_none() {
         assert!(parse_appdetails("620", r#"{"620":{"success":false}}"#).is_none());
         assert!(parse_appdetails("620", "pas du json").is_none());
+    }
+
+    #[test]
+    fn assets_give_full_urls() {
+        let json = r#"{"response":{"store_items":[
+            {"appid":2694490,"assets":{"asset_url_format":"steam/apps/2694490/${FILENAME}?t=1","library_capsule":"c7c5/library_capsule.jpg","header":"4de5/header.jpg"}},
+            {"id":480,"success":15}]}}"#;
+        let a = parse_assets(json);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a["2694490"]["library_capsule"], "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2694490/c7c5/library_capsule.jpg?t=1");
+        assert!(!a["2694490"].contains_key("library_hero"));
+        assert!(parse_assets("pas du json").is_empty());
     }
 
     #[test]

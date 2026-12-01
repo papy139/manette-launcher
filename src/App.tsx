@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { QuickMenu } from "./components/QuickMenu";
+import { Splash } from "./components/Splash";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { setFxEnabled, startFx } from "./fx";
@@ -118,6 +119,7 @@ export default function App() {
       <QuickMenu />
       <Legend />
       <Toast />
+      <Splash />
     </>
   );
 }

@@ -125,6 +125,15 @@ async fn steam_sync(db: State<'_, Db>) -> Result<Option<usize>, String> {
     }
 }
 
+/// Adresses des images Steam des jeux dont l'image classique a échoué (100 jeux max par appel).
+#[tauri::command]
+async fn steam_assets(appids: Vec<String>) -> Result<std::collections::HashMap<String, std::collections::HashMap<String, String>>, String> {
+    if appids.len() > 100 || appids.iter().any(|a| a.is_empty() || a.len() > 10 || !a.bytes().all(|b| b.is_ascii_digit())) {
+        return Err("appids invalides".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || meta::fetch_assets(&appids)).await.map_err(|e| e.to_string())
+}
+
 /// Pseudo Steam du compte connecté sur ce PC (pseudo par défaut du profil), `None` sans Steam.
 #[tauri::command]
 fn steam_persona() -> Option<String> {
@@ -214,7 +223,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, launch_game, open_store, set_finished, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

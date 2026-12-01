@@ -12,12 +12,15 @@ export interface Settings {
   music: boolean; ui: boolean; fx: boolean; volume: number;
   /** Profil : pseudo (vide = pas encore choisi) et avatar (appid Steam d'un jeu, null = initiale). */
   name: string; avatar: string | null;
+  /** Écran de chargement au lancement. */
+  splash: SplashKind;
 }
+export type SplashKind = "neon" | "blocs" | "jaquettes" | "aucun";
 type Toggle = "music" | "ui" | "fx";
 export type QmSub = null | "steam" | "profile";
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, splash: "neon" };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
@@ -37,6 +40,8 @@ interface State {
   /** Panneau ouvert dans le menu rapide (B le ferme avant le menu). */
   qmSub: QmSub;
   settings: Settings;
+  /** Incrémenté pour rejouer l'écran de chargement (aperçu depuis les paramètres). */
+  splashReplay: number;
   toast: { text: string; icon?: string; at: number } | null;
   setGames: (g: Game[]) => void;
   setScreen: (s: "home" | "lib") => void;
@@ -46,6 +51,7 @@ interface State {
   setQm: (open: boolean) => void;
   setQmSub: (sub: QmSub) => void;
   setProfile: (p: Partial<Pick<Settings, "name" | "avatar">>) => void;
+  setSplash: (k: SplashKind) => void;
   toggleSetting: (k: Toggle) => void;
   setVolume: (v: number) => void;
   showToast: (text: string, icon?: string) => void;
@@ -61,6 +67,7 @@ export const useStore = create<State>((set) => ({
   qmOpen: false,
   qmSub: null,
   settings: loadSettings(),
+  splashReplay: 0,
   toast: null,
   setGames: (games) => set({ games }),
   setScreen: (screen) => set({ screen }),
@@ -70,6 +77,7 @@ export const useStore = create<State>((set) => ({
   setQm: (qmOpen) => set({ qmOpen, qmSub: null }),
   setQmSub: (qmSub) => set({ qmSub }),
   setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
+  setSplash: (splash) => set((s) => { const settings = { ...s.settings, splash }; save(settings); return { settings, splashReplay: s.splashReplay + 1 }; }),
   toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),
   setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),
   showToast: (text, icon) => set({ toast: { text, icon, at: Date.now() } }),

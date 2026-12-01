@@ -4,7 +4,8 @@
  */
 import { ACCENTS, NEUTRAL, applyAccent, extractAccent, type Accent } from "./accent";
 import { setFx } from "./fx";
-import { CDN, fader, playTrailer, scheduleTrailer, stopTrailer } from "./media";
+import { artUrl, retryArt } from "./art";
+import { fader, playTrailer, scheduleTrailer, stopTrailer } from "./media";
 import { getMeta } from "./steam";
 import type { Game } from "./types";
 
@@ -27,8 +28,14 @@ export function accentFor(appid: string): Promise<Accent | null> {
     const img = new Image();
     img.crossOrigin = "anonymous"; // le CDN Steam l'autorise : on peut lire les pixels
     img.onload = () => { const a = extractAccent(img); ACCENTS.set(appid, a); resolve(a); };
-    img.onerror = () => { ACCENTS.set(appid, null); resolve(null); };
-    img.src = CDN(appid) + "library_600x900.jpg";
+    let retried = false;
+    img.onerror = () => {
+      // adresse classique introuvable : une seconde chance avec la vraie (art.ts)
+      if (!retried) { retried = true; void retryArt(appid, "library_capsule", img.src).then((u) => { if (u) img.src = u; else img.onerror?.(new Event("error")); }); return; }
+      ACCENTS.set(appid, null);
+      resolve(null);
+    };
+    img.src = artUrl(appid, "library_capsule");
   });
 }
 
@@ -44,7 +51,7 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
 
   if (!same) {
     applyAccent((id && ACCENTS.get(id)) || NEUTRAL);
-    const hero = id ? CDN(id) + "library_hero.jpg" : null;
+    const hero = id ? artUrl(id, "library_hero") : null;
     setBg(hero);
     setFrame(hero);
     if (id) {

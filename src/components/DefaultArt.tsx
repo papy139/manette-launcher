@@ -1,6 +1,6 @@
 /**
  * Jaquette par défaut d'un jeu sans image : une teinte propre au jeu (tirée de son nom, donc
- * toujours la même), ses initiales en grand, le magasin et le nom.
+ * toujours la même), ses initiales en grand et le nom (le logo du magasin est ajouté par la carte).
  */
 import type { CSSProperties } from "react";
 import type { Game } from "../types";
@@ -17,7 +17,6 @@ export function DefaultArt({ game }: { game: Game }) {
   return (
     <span className="ph" style={{ "--h": hue } as CSSProperties}>
       <i className="ph-mono" aria-hidden>{initials}</i>
-      <small className="ph-store">{game.stores.split(",")[0]}</small>
       <b>{game.name}</b>
     </span>
   );

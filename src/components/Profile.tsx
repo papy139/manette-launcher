@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { currentDevice, onAction } from "../input";
-import { CDN } from "../media";
+import { artUrl } from "../art";
 import { moveInGrid } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
@@ -16,7 +16,7 @@ const MAX_NAME = 20;
 /** Avatar : image d'un jeu (appid) ou, sans avatar, l'initiale du pseudo. */
 export function Avatar({ appid, name, className }: { appid: string | null; name: string; className?: string }) {
   return appid
-    ? <img className={`av ${className ?? ""}`} alt="" src={CDN(appid) + "library_600x900.jpg"} />
+    ? <img className={`av ${className ?? ""}`} alt="" src={artUrl(appid, "library_capsule")} />
     : <i className={`av ${className ?? ""}`}>{[...name.trim()][0]?.toUpperCase() ?? "?"}</i>;
 }
 
