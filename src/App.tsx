@@ -59,6 +59,8 @@ const findArt = async () => {
   }
 };
 
+const findSizes = () => invoke<number>("sizes_batch").then((n) => { if (n) void loadGames(); }, (e: unknown) => console.warn("Tailles :", e));
+
 let lastScan = Date.now();
 const rescan = async () => {
   if (Date.now() - lastScan < 30_000) return;
@@ -67,6 +69,7 @@ const rescan = async () => {
   const owned = await invoke<number | null>("steam_sync").catch(() => null);
   if (changed || owned) {
     await loadGames();
+    void findSizes();
     void findInfo().then(findArt);
   }
 };
@@ -96,6 +99,7 @@ export default function App() {
     loadGames().then(
       () => invoke<number | null>("steam_sync")
         .then((n) => { if (n !== null) void loadGames(); }, (e: unknown) => console.warn("Steam :", e))
+        .then(() => { void findSizes(); })
         .then(findInfo)
         .then(findArt),
       () => showToast("Impossible de lire la bibliothèque"),

@@ -181,6 +181,9 @@ pub fn fetch_assets(appids: &[String]) -> HashMap<String, HashMap<String, String
 pub struct SteamInfo {
     pub tags: String,
     pub controller: u8,
+    pub rev_pct: Option<i64>,
+    pub rev_count: Option<i64>,
+    pub rev_score: Option<i64>,
 }
 
 static TAG_NAMES: Mutex<Option<HashMap<u64, String>>> = Mutex::new(None);
@@ -210,14 +213,21 @@ pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> Option<HashMap<St
         let tags: Vec<&str> = it["tagids"].as_array().into_iter().flatten().filter_map(|t| names.get(&t.as_u64()?).map(|n| n.as_str())).collect();
         let pads: Vec<u64> = it["categories"]["controller_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
         let controller = if pads.contains(&28) { 3 } else if pads.contains(&18) { 1 } else { 0 };
-        out.insert(appid.to_string(), SteamInfo { tags: tags.join(","), controller });
+        let rev = &it["reviews"]["summary_filtered"];
+        out.insert(appid.to_string(), SteamInfo {
+            tags: tags.join(","),
+            controller,
+            rev_pct: rev["percent_positive"].as_i64(),
+            rev_count: rev["review_count"].as_i64(),
+            rev_score: rev["review_score"].as_i64(),
+        });
     }
     Some(out)
 }
 
 pub fn fetch_info(appids: &[String]) -> Option<HashMap<String, SteamInfo>> {
     let names = tag_names()?;
-    let body = get_items(appids, r#"{"include_tag_count":12,"include_basic_info":true}"#)?;
+    let body = get_items(appids, r#"{"include_tag_count":12,"include_basic_info":true,"include_reviews":true}"#)?;
     parse_info(&body, &names)
 }
 

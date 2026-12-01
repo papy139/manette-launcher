@@ -27,6 +27,15 @@ const tag = (re: RegExp) => (g: Game) => {
 };
 const byName = new Intl.Collator("fr", { sensitivity: "base" });
 
+const DAY = 86400;
+export const isNew = (g: Game, now = Date.now() / 1000): boolean => !!g.recent && now - g.recent < 14 * DAY;
+
+export function rating(g: Game): number {
+  if (!g.revCount || g.revPct === null) return -1;
+  const n = g.revCount, p = g.revPct / 100, z = 1.96;
+  return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / (1 + (z * z) / n);
+}
+
 export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
 
 export function buildRows(games: Game[], seed: number, now = Date.now() / 1000): Row[] {
@@ -36,9 +45,20 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000):
     .slice(0, 12)
     .map((game) => ({ game, why: "" }));
 
+  const recent = games
+    .filter((g) => isNew(g, now))
+    .sort((a, b) => (b.recent ?? 0) - (a.recent ?? 0))
+    .slice(0, 12)
+    .map((game) => ({ game, why: "" }));
+
+  const gems = games
+    .filter((g) => g.playtime === 0 && (g.revScore ?? 0) >= 8 && (g.revCount ?? 0) >= 500)
+    .sort((a, b) => rating(b) - rating(a))
+    .slice(0, 12)
+    .map((game) => ({ game, why: "" }));
+
   const rand = mulberry32(seed);
   const taken = new Set(resume.slice(0, 3).map((it) => it.game!.id));
-  const DAY = 86400;
   const since = (g: Game) => (g.lastPlayed ? now - g.lastPlayed : Infinity);
   const take = (test: (g: Game) => boolean, n: number, why: (g: Game) => string): Item[] => {
     const candidates = games.filter((g) => !taken.has(g.id) && test(g));
@@ -68,8 +88,10 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000):
 
   return [
     { title: "Reprendre", sub: "Le dernier lancé d'abord", items: resume },
+    { title: "Ajoutés récemment", sub: "Achetés ou installés ces deux dernières semaines", items: recent },
     { title: "Installés", sub: "Prêts à lancer", items: installed },
     { title: "Pour ce soir", sub: "Des idées choisies pour toi aujourd'hui", items: tonight },
+    { title: "Pépites", sub: "Très bien notés par les joueurs, jamais lancés", items: gems },
   ].filter((r) => r.items.length);
 }
 
@@ -106,6 +128,8 @@ export const SORTS: { label: string; cmp: (a: Game, b: Game) => number }[] = [
   { label: "Dernière partie", cmp: (a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0) || b.playtime - a.playtime || name(a, b) },
   { label: "Temps de jeu", cmp: (a, b) => b.playtime - a.playtime || name(a, b) },
   { label: "Installés d'abord", cmp: (a, b) => Number(b.installed) - Number(a.installed) || name(a, b) },
+  { label: "Mieux notés", cmp: (a, b) => rating(b) - rating(a) || name(a, b) },
+  { label: "Plus gros d'abord", cmp: (a, b) => (b.size ?? -1) - (a.size ?? -1) || name(a, b) },
 ];
 const on = (g: Game, store: string) => g.stores.split(",").includes(store);
 export const PLATFORMS: { label: string; test: (g: Game) => boolean }[] = [

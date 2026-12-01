@@ -1,6 +1,7 @@
 import type { CSSProperties, JSX } from "react";
 import { LABELS, LOGOS } from "./components/Stores";
 import { knownTime, padLevel } from "./rails";
+import { useStore } from "./store";
 import type { Game } from "./types";
 
 export const ICONS = {
@@ -41,7 +42,16 @@ export function playedLabel(seconds: number, known = true): string {
   return seconds < 3600 ? "Moins d'1 h jouée" : `${Math.round(seconds / 3600)} h jouées`;
 }
 
+export function sizeLabel(bytes: number): string {
+  const go = bytes / 1024 ** 3;
+  if (go >= 100) return `${Math.round(go)} Go`;
+  if (go >= 1) return `${go.toFixed(1).replace(".", ",").replace(",0", "")} Go`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} Mo`;
+}
+
 export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
+  const showUpdates = useStore((s) => s.settings.showUpdates);
+  const size = useStore((s) => s.settings.showSizes) ? g.size : null;
   const pad = padLevel(g);
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
@@ -54,7 +64,9 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   for (const s of new Set(g.stores.split(","))) {
     if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, LABELS[s] ?? s]);
   }
-  if (g.installed) icon("ok", "check", "Installé"); else icon("dim", "down", "À installer");
+  if (g.installed) icon("ok", "check", size ? `Installé · ${sizeLabel(size)}` : "Installé");
+  else icon("dim", "down", size ? `À installer · ${sizeLabel(size)}` : "À installer");
+  if (showUpdates && g.installed && g.needsUpdate) icon("warn", "down", "Mise à jour requise");
   return (
     <>
       {f.map(([cls, svg, label], k) => (

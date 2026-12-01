@@ -4,11 +4,14 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Default)]
 pub struct Found {
     pub store: &'static str,
     pub id: String,
     pub name: String,
+    pub size: Option<i64>,
+    pub update: bool,
+    pub dir: Option<String>,
 }
 
 pub fn steam_installed() -> Vec<Found> {
@@ -18,7 +21,17 @@ pub fn steam_installed() -> Vec<Found> {
         .filter_map(Result::ok)
         .flat_map(|lib| lib.apps().filter_map(Result::ok).collect::<Vec<_>>())
         .filter(|app| app.app_id != 228980)
-        .filter_map(|app| Some(Found { store: "Steam", id: app.app_id.to_string(), name: app.name? }))
+        .filter_map(|app| {
+            let flags = app.state_flags.map_or(4, |f| f.0);
+            Some(Found {
+                store: "Steam",
+                id: app.app_id.to_string(),
+                name: app.name?,
+                size: app.size_on_disk.filter(|&s| s > 0).map(|s| s as i64),
+                update: flags & 2 != 0 || flags & 4 == 0,
+                dir: None,
+            })
+        })
         .collect()
 }
 
@@ -31,6 +44,8 @@ struct EpicItem {
     incomplete: bool,
     #[serde(default)]
     main_game_app_name: String,
+    #[serde(default)]
+    install_size: i64,
 }
 
 pub fn parse_epic_item(json: &str) -> Option<Found> {
@@ -39,7 +54,7 @@ pub fn parse_epic_item(json: &str) -> Option<Found> {
     if it.incomplete || is_dlc || it.app_name.is_empty() {
         return None;
     }
-    Some(Found { store: "Epic", id: it.app_name, name: it.display_name })
+    Some(Found { store: "Epic", id: it.app_name, name: it.display_name, size: (it.install_size > 0).then_some(it.install_size), ..Default::default() })
 }
 
 pub fn epic_installed(manifests: &Path) -> Vec<Found> {
@@ -144,7 +159,7 @@ fn add_game(tx: &Transaction, store: &str, id: &str, name: &str, installed: bool
     let game_id = match same {
         Some(id) => id,
         None => {
-            tx.execute("INSERT INTO games (name, norm) VALUES (?1, ?2)", params![name.trim(), norm])?;
+            tx.execute("INSERT INTO games (name, norm, added_at) VALUES (?1, ?2, ?3)", params![name.trim(), norm, now()])?;
             tx.last_insert_rowid()
         }
     };
@@ -184,8 +199,17 @@ pub fn manual_name(path: &Path) -> String {
         .unwrap_or_else(|| "Jeu".into())
 }
 
+pub fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
 pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Result<usize> {
     let tx = conn.transaction()?;
+    let before: HashSet<(String, String)> = {
+        let mut stmt = tx.prepare("SELECT store, store_id FROM game_sources WHERE installed = 1")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
     for store in crate::stores::DETECTED {
         tx.execute("UPDATE game_sources SET installed = 0 WHERE store = ?1", [store])?;
     }
@@ -202,6 +226,12 @@ pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Resul
         if known == 0 && add_game(&tx, f.store, &f.id, &f.name, true, 0, 0)? {
             added += 1;
         }
+        let fresh = !before.contains(&(f.store.to_string(), f.id.clone()));
+        tx.execute(
+            "UPDATE game_sources SET size = coalesce(?3, size), needs_update = ?4, dir = coalesce(?5, dir),
+             installed_at = CASE WHEN ?6 THEN ?7 ELSE installed_at END WHERE store = ?1 AND store_id = ?2",
+            params![f.store, f.id, f.size, f.update, f.dir, fresh, now()],
+        )?;
     }
     tx.commit()?;
     Ok(added)
@@ -306,6 +336,115 @@ pub fn appinfo_names(data: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, (String
         c.p = end;
     }
     out
+}
+
+#[derive(Debug)]
+enum Kv {
+    S(String),
+    N(i64),
+    M(Vec<(String, Kv)>),
+}
+
+impl Kv {
+    fn get(&self, k: &str) -> Option<&Kv> {
+        match self {
+            Kv::M(v) => v.iter().find(|(key, _)| key.eq_ignore_ascii_case(k)).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+    fn text(&self) -> Option<&str> {
+        if let Kv::S(s) = self { Some(s) } else { None }
+    }
+    fn num(&self) -> Option<i64> {
+        match self {
+            Kv::N(n) => Some(*n),
+            Kv::S(s) => s.parse().ok(),
+            Kv::M(_) => None,
+        }
+    }
+}
+
+fn parse_kv(c: &mut Cur, strings: Option<&[String]>) -> Option<Kv> {
+    let mut out = vec![];
+    loop {
+        let t = c.u8()?;
+        if t == 8 || t == 11 {
+            return Some(Kv::M(out));
+        }
+        let key = match strings {
+            Some(s) => s.get(c.u32()? as usize)?.clone(),
+            None => c.cstr()?,
+        };
+        let v = match t {
+            0 => parse_kv(c, strings)?,
+            1 => Kv::S(c.cstr()?),
+            2 | 4 | 6 => Kv::N(i32::from_le_bytes(c.take(4)?.try_into().ok()?) as i64),
+            3 => Kv::N(f32::from_le_bytes(c.take(4)?.try_into().ok()?) as i64),
+            7 | 10 => Kv::N(i64::from_le_bytes(c.take(8)?.try_into().ok()?)),
+            _ => return None,
+        };
+        out.push((key, v));
+    }
+}
+
+fn install_size(app: &Kv, lang: &str) -> Option<i64> {
+    let Some(Kv::M(depots)) = app.get("depots") else { return None };
+    let mut total = 0;
+    for (id, d) in depots {
+        if !id.bytes().all(|b| b.is_ascii_digit()) || d.get("dlcappid").is_some() || d.get("sharedinstall").is_some() {
+            continue;
+        }
+        let config = d.get("config");
+        let os = config.and_then(|c| c.get("oslist")).and_then(Kv::text).unwrap_or("");
+        let language = config.and_then(|c| c.get("language")).and_then(Kv::text).unwrap_or("");
+        if (!os.is_empty() && !os.contains("windows")) || (!language.is_empty() && language != lang) {
+            continue;
+        }
+        total += d.get("manifests").and_then(|m| m.get("public")).and_then(|p| p.get("size")).and_then(Kv::num).unwrap_or(0);
+    }
+    (total > 0).then_some(total)
+}
+
+pub fn appinfo_sizes(data: &[u8], wanted: &HashSet<u32>, lang: &str) -> HashMap<u32, i64> {
+    let mut out = HashMap::new();
+    let mut c = Cur { b: data, p: 0 };
+    let magic = c.u32();
+    c.u32();
+    let strings: Option<Vec<String>> = match magic {
+        Some(0x0756_4429) => {
+            let Some(off) = c.take(8).and_then(|b| Some(u64::from_le_bytes(b.try_into().ok()?) as usize)) else { return out };
+            let mut t = Cur { b: data, p: off };
+            let Some(v) = t.u32().and_then(|n| (0..n).map(|_| t.cstr()).collect()) else { return out };
+            Some(v)
+        }
+        Some(0x0756_4428) => None,
+        _ => return out,
+    };
+    while let Some(appid) = c.u32().filter(|&a| a != 0) {
+        let Some(end) = c.u32().map(|size| c.p + size as usize) else { break };
+        if wanted.contains(&appid) {
+            let mut kv = Cur { b: data.get(..end).unwrap_or(&[]), p: c.p + 60 };
+            let root = parse_kv(&mut kv, strings.as_deref());
+            let app = root.as_ref().map(|r| r.get("appinfo").unwrap_or(r));
+            if let Some(size) = app.and_then(|a| install_size(a, lang)) {
+                out.insert(appid, size);
+            }
+        }
+        c.p = end;
+    }
+    out
+}
+
+pub fn dir_size(path: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
+    entries
+        .filter_map(Result::ok)
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map_or(0, |m| m.len()),
+            _ => 0,
+        })
+        .sum()
 }
 
 fn common_name_type(c: &mut Cur, strings: Option<&[String]>) -> Option<(String, String)> {
@@ -422,7 +561,7 @@ mod tests {
         c
     }
     fn found(store: &'static str, id: &str, name: &str) -> Found {
-        Found { store, id: id.into(), name: name.into() }
+        Found { store, id: id.into(), name: name.into(), ..Default::default() }
     }
     fn installed(c: &Connection, store: &str, id: &str) -> Option<bool> {
         c.query_row("SELECT installed FROM game_sources WHERE store=?1 AND store_id=?2", [store, id], |r| r.get(0)).ok()
@@ -499,6 +638,23 @@ mod tests {
         assert_eq!(new, 0);
         let game: i64 = c.query_row("SELECT game_id FROM game_sources WHERE store='Epic'", [], |r| r.get(0)).unwrap();
         assert_eq!(game, 1);
+    }
+
+    #[test]
+    fn install_size_keeps_windows_and_user_language() {
+        let depot = |cfg: &[(&str, &str)], size: i64| {
+            let cfg = cfg.iter().map(|(k, v)| (k.to_string(), Kv::S(v.to_string()))).collect();
+            let public = Kv::M(vec![("size".into(), Kv::N(size))]);
+            Kv::M(vec![("config".into(), Kv::M(cfg)), ("manifests".into(), Kv::M(vec![("public".into(), public)]))])
+        };
+        let app = Kv::M(vec![("depots".into(), Kv::M(vec![
+            ("1".into(), depot(&[], 100)),
+            ("2".into(), depot(&[("oslist", "macos")], 50)),
+            ("3".into(), depot(&[("language", "french")], 10)),
+            ("4".into(), depot(&[("language", "german")], 10)),
+            ("branches".into(), Kv::M(vec![])),
+        ]))]);
+        assert_eq!(install_size(&app, "french"), Some(110));
     }
 
     #[test]

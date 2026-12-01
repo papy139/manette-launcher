@@ -5,7 +5,7 @@ import { focusGame } from "../ambience";
 import { Glyph } from "../components/Glyph";
 import { Ident } from "../components/Ident";
 import { press } from "../feedback";
-import { Facts, ICONS } from "../icons";
+import { Facts, ICONS, sizeLabel } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { rollDice } from "../dice";
 import { launchGame } from "../launch";
@@ -20,11 +20,16 @@ import type { Game } from "../types";
 const DUR_SHORT: Record<string, [string, string]> = { C: ["< 10 h", "Pour le finir"], M: ["10-30 h", "Pour le finir"], L: ["30 h +", "Pour le finir"], I: ["Sans fin", "Durée"] };
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
-type Btn = "play" | "dice" | "fav" | "store" | "remove";
+type Btn = "play" | "dice" | "fav" | "store" | "remove" | "hide";
+
+const REVIEW: Record<number, string> = { 9: "Extrêmement positif", 8: "Très positif", 7: "Positif", 6: "Plutôt positif", 5: "Moyen", 4: "Plutôt négatif", 3: "Négatif", 2: "Très négatif", 1: "Extrêmement négatif" };
+const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 
 export function Page() {
   const visible = useStore((s) => s.screen === "page");
-  const game = useStore((s) => s.games.find((g) => g.id === s.pageGameId) ?? null);
+  const game = useStore((s) => s.games.find((g) => g.id === s.pageGameId) ?? s.hiddenGames.find((g) => g.id === s.pageGameId) ?? null);
+  const showReviews = useStore((s) => s.settings.showReviews);
+  const showSizes = useStore((s) => s.settings.showSizes);
   const [meta, setMeta] = useState<SteamMeta | null>(null);
   const [zone, setZone] = useState<"btn" | "shot">("btn");
   const [idx, setIdx] = useState(0);
@@ -35,7 +40,7 @@ export function Page() {
   const [long, setLong] = useState(false);
   const pageDice = useStore((s) => s.pageDice);
   const manual = !!game?.stores.split(",").includes("Manuel");
-  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), manual ? "remove" : "store", "fav"];
+  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), manual ? "remove" : "store", "fav", "hide"];
 
   useEffect(() => {
     setMeta(null);
@@ -85,6 +90,18 @@ export function Page() {
         () => showToast("Impossible de retirer ce jeu"),
       );
     }
+    if (k === "hide") {
+      const v = !g.hidden;
+      SFX.toggle();
+      invoke("set_hidden", { gameId: g.id, hidden: v }).then(
+        () => {
+          showToast(v ? `${g.name} masqué · Paramètres > Avancé > Jeux masqués pour le retrouver` : `${g.name} n'est plus masqué`);
+          if (v) useStore.getState().closePage();
+          void loadGames();
+        },
+        () => showToast("Impossible d'enregistrer"),
+      );
+    }
     if (k === "store") {
       SFX.ok();
       invoke("open_store", { gameId: g.id }).catch(() => showToast("Impossible d'ouvrir la page du magasin"));
@@ -132,9 +149,11 @@ export function Page() {
     [game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : knownTime(game) ? "0 h" : "?", game.playtime ? "Jouées" : knownTime(game) ? "Jamais lancé" : "Temps inconnu", true],
     [game.lastPlayed ? shortDate(game.lastPlayed) : game.playtime || !knownTime(game) ? "Inconnue" : "Jamais", "Dernière partie", false],
     ...(dur ? [[dur[0], dur[1], false] as [string, string, boolean]] : []),
-    ...(meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
+    ...(showSizes ? [[game.size ? sizeLabel(game.size) : "?", game.installed ? "Sur le disque" : game.size ? "À prévoir" : "Taille inconnue", false] as [string, string, boolean]] : []),
+    ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
   ];
-  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer", fav: "Favori", store: "Magasin", remove: "Retirer" };
+  const review = showReviews && game.revScore && game.revPct !== null ? game : null;
+  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer", fav: "Favori", store: "Magasin", remove: "Retirer", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };
@@ -169,8 +188,13 @@ export function Page() {
         </div>
       </div>
       <aside id="pStats">
+        {review && (
+          <div className={`stat rev r${review.revScore}`} title={`${review.revCount ?? 0} avis Steam`}>
+            <b>{review.revPct} %</b><span>{REVIEW[review.revScore!]} · {count(review.revCount ?? 0)} avis</span>
+          </div>
+        )}
         {stats.map(([v, l, hl]) => (
-          <div key={l} className={`stat${hl ? " hl" : ""}`}><b>{v}</b><span>{l}</span></div>
+          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" || l === "Taille inconnue" ? " dim" : ""}`}><b>{v}</b><span>{l}</span></div>
         ))}
       </aside>
       {shots.length > 0 && (

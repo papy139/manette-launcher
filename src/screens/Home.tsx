@@ -18,7 +18,12 @@ const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", 
 export function Home() {
   const games = useStore((s) => s.games);
   const visible = useStore((s) => s.screen === "home");
-  const rows = useMemo(() => buildRows(games, daySeed(new Date())), [games]);
+  const showRecent = useStore((s) => s.settings.showRecent);
+  const showGems = useStore((s) => s.settings.showGems);
+  const rows = useMemo(
+    () => buildRows(games, daySeed(new Date())).filter((r) => (showRecent || r.title !== "Ajoutés récemment") && (showGems || r.title !== "Pépites")),
+    [games, showRecent, showGems],
+  );
 
   const [hr, setHr] = useState(0);
   const [hc, setHc] = useState([0, 0, 0]);

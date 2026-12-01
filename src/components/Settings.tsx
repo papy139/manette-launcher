@@ -6,7 +6,8 @@ import { ICONS, type IconName } from "../icons";
 import { currentDevice, onAction } from "../input";
 import { moveInRow } from "../nav";
 import { SFX, SFX_PACKS } from "../sfx";
-import { loadGames, useStore, type FontKind, type QmSub, type Settings } from "../store";
+import { loadGames, useStore, type FontKind, type QmSub, type Section, type Settings } from "../store";
+import type { Game } from "../types";
 import { SPLASHES } from "./Splash";
 
 export const FONTS: Record<FontKind, { label: string; display: string; text: string }> = {
@@ -67,7 +68,25 @@ const installUpdate = () => {
   invoke("install_update").catch(() => st().showToast("Mise à jour impossible pour le moment"));
 };
 
-export const PANELS: Record<"profile" | "sound" | "display", Row[]> = {
+let armed = { what: "", at: 0 };
+const power = (what: string, label: string) => {
+  if (armed.what !== what || Date.now() - armed.at > 4000) {
+    armed = { what, at: Date.now() };
+    SFX.toggle();
+    st().showToast(`Appuie encore pour ${label}`);
+    return;
+  }
+  armed = { what: "", at: 0 };
+  SFX.ok();
+  invoke("power", { action: what }).catch(() => st().showToast("Action impossible"));
+};
+
+export const hiddenRows = (games: Game[]): Row[] =>
+  games.length
+    ? games.map((g) => action(g.name, "search", "Voir ›", () => { SFX.ok(); st().setQm(false); st().openPage(g.id, st().screen === "page" ? st().from : (st().screen as Section)); }))
+    : [{ label: "Aucun jeu masqué", kind: "action", get: () => "" }];
+
+export const PANELS: Record<"profile" | "sound" | "display" | "options" | "power", Row[]> = {
   profile: [
     text("Pseudo", "name", "Joueur", 20, "solo"),
     link("Avatar", "avatar", "photo"),
@@ -83,6 +102,18 @@ export const PANELS: Record<"profile" | "sound" | "display", Row[]> = {
     level("Volume de l'interface", "volUi"),
     toggle("Vibrations de la manette", "vibration", "pad"),
     cycle("Sons de navigation", "sfxPack", Object.entries(SFX_PACKS).map(([v, p]) => ({ v, label: p.label })), "click", () => SFX.ok()),
+  ],
+  options: [
+    toggle("Rangée « Ajoutés récemment »", "showRecent", "down"),
+    toggle("Rangée « Pépites »", "showGems", "spark"),
+    toggle("Avis des joueurs sur la fiche", "showReviews", "heart"),
+    toggle("Place prise par les jeux", "showSizes", "sort"),
+    toggle("Mises à jour en attente (Steam)", "showUpdates", "down"),
+  ],
+  power: [
+    action("Mettre en veille", "clock", "", () => power("sleep", "mettre le PC en veille")),
+    action("Redémarrer", "full", "", () => power("restart", "redémarrer le PC")),
+    action("Éteindre", "full", "", () => power("off", "éteindre le PC")),
   ],
   display: [
     cycle("Effet de lancement", "splash", SPLASHES.map((s) => ({ v: s.k, label: s.label })), "play"),
@@ -102,7 +133,9 @@ export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: b
       label: "Plein écran", icon: "full", kind: "toggle", get: () => full,
       change: () => { SFX.toggle(); const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); },
     },
+    link("Options", "options", "spark"),
     link("Avancé", "advanced", "key", () => (hasKey ? "Clé Steam" : "")),
+    link("Éteindre le PC", "power", "full"),
     ...(update ? [action("Mettre à jour", "down", update, installUpdate)] : []),
   ];
 }
@@ -117,9 +150,10 @@ const autostart: Row = {
   },
 };
 
-export const advancedRows = (hasKey: boolean): Row[] => [
+export const advancedRows = (hasKey: boolean, hidden: number): Row[] => [
   link("Tous mes jeux Steam", "steam", "key", () => (hasKey ? "Activé" : "Non")),
   autostart,
+  link("Jeux masqués", "hidden", "search", () => (hidden ? String(hidden) : "")),
   action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),
 ];
 
@@ -130,7 +164,10 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
   const latest = useRef({ sel, rows });
   latest.current = { sel, rows };
 
-  useEffect(() => { fields.current.forEach((f, i) => { if (f && i !== sel) f.blur(); }); }, [sel]);
+  useEffect(() => {
+    fields.current.forEach((f, i) => { if (f && i !== sel) f.blur(); });
+    document.querySelectorAll("#qm .panel .qi")[sel]?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
 
   const act = (i: number, dir: -1 | 1) => {
     const r = latest.current.rows[i]!;

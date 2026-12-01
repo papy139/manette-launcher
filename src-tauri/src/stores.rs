@@ -12,6 +12,7 @@ pub struct Entry {
     pub publisher: String,
     pub icon: String,
     pub uninstall: String,
+    pub location: String,
 }
 
 const LAUNCHERS: [&str; 9] = ["ea app", "origin", "ea desktop", "battle.net", "rockstar games launcher", "rockstar games sdk", "rockstar games social club", "riot client", "ubisoft connect"];
@@ -40,7 +41,12 @@ pub fn classify(e: &Entry) -> Option<Found> {
     if name.is_empty() || e.key.starts_with("Steam App ") || LAUNCHERS.contains(&name.to_lowercase().as_str()) {
         return None;
     }
-    let found = |store: &'static str, id: String| Some(Found { store, id, name: name.to_string() });
+    let found = |store: &'static str, id: String| {
+        let dir = Some(e.location.trim().trim_matches('"').to_string())
+            .filter(|d| !d.is_empty())
+            .or_else(|| Path::new(id.split('|').next().unwrap_or("")).parent().map(|p| p.display().to_string()).filter(|_| store != "Riot" && id.contains('\\')));
+        Some(Found { store, id, name: name.to_string(), dir, ..Default::default() })
+    };
     if let Some(id) = e.key.strip_prefix("Uplay Install ") {
         return if id.bytes().all(|b| b.is_ascii_digit()) && !id.is_empty() { found("Ubisoft Connect", id.to_string()) } else { None };
     }
@@ -68,7 +74,7 @@ fn uninstall_entries() -> Vec<Entry> {
         for key in root.enum_keys().filter_map(Result::ok) {
             let Ok(k) = root.open_subkey(&key) else { continue };
             let get = |v: &str| k.get_value::<String, _>(v).unwrap_or_default();
-            out.push(Entry { name: get("DisplayName"), publisher: get("Publisher"), icon: get("DisplayIcon"), uninstall: get("UninstallString"), key });
+            out.push(Entry { name: get("DisplayName"), publisher: get("Publisher"), icon: get("DisplayIcon"), uninstall: get("UninstallString"), location: get("InstallLocation"), key });
         }
     }
     out
@@ -84,7 +90,8 @@ fn gog() -> Vec<Found> {
             if !get("dependsOn").trim().is_empty() {
                 return None;
             }
-            Some(Found { store: "GOG", id: exe_of(&get("exe"))?, name: get("gameName") })
+            let path = get("path");
+            Some(Found { store: "GOG", id: exe_of(&get("exe"))?, name: get("gameName"), dir: (!path.is_empty()).then_some(path), ..Default::default() })
         })
         .filter(|f| !f.name.trim().is_empty())
         .collect()
@@ -94,8 +101,8 @@ fn amazon() -> Vec<Found> {
     let Some(base) = std::env::var_os("LOCALAPPDATA") else { return vec![] };
     let db = Path::new(&base).join(r"Amazon Games\Data\Games\Sql\GameInstallInfo.sqlite");
     let Ok(conn) = rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else { return vec![] };
-    let Ok(mut stmt) = conn.prepare("SELECT Id, ProductTitle FROM DbSet WHERE Installed = 1") else { return vec![] };
-    let rows = stmt.query_map([], |r| Ok(Found { store: "Amazon Games", id: r.get(0)?, name: r.get(1)? }));
+    let Ok(mut stmt) = conn.prepare("SELECT Id, ProductTitle, InstallDirectory FROM DbSet WHERE Installed = 1") else { return vec![] };
+    let rows = stmt.query_map([], |r| Ok(Found { store: "Amazon Games", id: r.get(0)?, name: r.get(1)?, dir: r.get(2).ok(), ..Default::default() }));
     rows.into_iter().flatten().filter_map(Result::ok).collect()
 }
 
@@ -113,7 +120,7 @@ mod tests {
     use super::*;
 
     fn e(key: &str, name: &str, publisher: &str, icon: &str, uninstall: &str) -> Entry {
-        Entry { key: key.into(), name: name.into(), publisher: publisher.into(), icon: icon.into(), uninstall: uninstall.into() }
+        Entry { key: key.into(), name: name.into(), publisher: publisher.into(), icon: icon.into(), uninstall: uninstall.into(), location: String::new() }
     }
 
     #[test]

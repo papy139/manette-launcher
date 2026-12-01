@@ -131,6 +131,87 @@ fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64) -> Result<(), 
 }
 
 #[tauri::command]
+fn set_hidden(db: State<Db>, game_id: i64, hidden: bool) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::set_hidden(&conn, game_id, hidden).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn power(action: String) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = match action.as_str() {
+        "off" => { let mut c = std::process::Command::new("shutdown"); c.args(["/s", "/t", "0"]); c }
+        "restart" => { let mut c = std::process::Command::new("shutdown"); c.args(["/r", "/t", "0"]); c }
+        "sleep" => {
+            let mut c = std::process::Command::new("powershell");
+            c.args(["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"]);
+            c
+        }
+        _ => return Err("action inconnue".into()),
+    };
+    cmd.creation_flags(0x0800_0000).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+fn steam_language() -> String {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Valve\Steam")
+        .and_then(|k| k.get_value::<String, _>("Language"))
+        .ok()
+        .filter(|l| !l.is_empty())
+        .unwrap_or_else(|| "english".into())
+}
+
+#[tauri::command]
+async fn sizes_batch(db: State<'_, Db>) -> Result<usize, String> {
+    let (steam, dirs): (Vec<String>, Vec<(String, String, String)>) = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let steam = conn
+            .prepare("SELECT store_id FROM game_sources WHERE store = 'Steam' AND installed = 0 AND size IS NULL")
+            .and_then(|mut st| st.query_map([], |r| r.get(0))?.collect())
+            .map_err(|e| e.to_string())?;
+        let dirs = conn
+            .prepare("SELECT store, store_id, dir FROM game_sources WHERE installed = 1 AND size IS NULL AND dir IS NOT NULL")
+            .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())
+            .map_err(|e| e.to_string())?;
+        (steam, dirs)
+    };
+    if steam.is_empty() && dirs.is_empty() {
+        return Ok(0);
+    }
+    let (steam_sizes, dir_sizes) = tauri::async_runtime::spawn_blocking(move || {
+        let wanted: std::collections::HashSet<u32> = steam.iter().filter_map(|a| a.parse().ok()).collect();
+        let sizes = steamlocate::SteamDir::locate()
+            .ok()
+            .and_then(|d| std::fs::read(d.path().join(r"appcache\appinfo.vdf")).ok())
+            .map(|data| scan::appinfo_sizes(&data, &wanted, &steam_language()))
+            .unwrap_or_default();
+        let steam_sizes: Vec<(String, i64)> = steam.into_iter().map(|a| {
+            let size = a.parse().ok().and_then(|n: u32| sizes.get(&n).copied()).unwrap_or(0);
+            (a, size)
+        }).collect();
+        let dir_sizes: Vec<(String, String, i64)> = dirs.into_iter().map(|(store, id, dir)| {
+            let size = scan::dir_size(std::path::Path::new(&dir)) as i64;
+            (store, id, size)
+        }).collect();
+        (steam_sizes, dir_sizes)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    let n = steam_sizes.len() + dir_sizes.len();
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    for (id, size) in steam_sizes {
+        let _ = tx.execute("UPDATE game_sources SET size = ?2 WHERE store = 'Steam' AND store_id = ?1 AND installed = 0", rusqlite::params![id, size]);
+    }
+    for (store, id, size) in dir_sizes {
+        let _ = tx.execute("UPDATE game_sources SET size = ?3 WHERE store = ?1 AND store_id = ?2", rusqlite::params![store, id, size]);
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(n)
+}
+
+#[tauri::command]
 fn set_favorite(db: State<Db>, game_id: i64, favorite: bool) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::set_favorite(&conn, game_id, favorite).map_err(|e| e.to_string())
@@ -180,8 +261,10 @@ async fn steam_key_set(db: State<'_, Db>, key: String) -> Result<usize, String> 
     if !steamapi::valid_key(&key) {
         return Err("Une clé Steam fait 32 caractères (chiffres et lettres A à F)".into());
     }
+    let since = scan::now();
     let added = steam_owned_sync(&db, key.clone()).await?;
     let conn = db.0.lock().map_err(|e| e.to_string())?;
+    conn.execute("UPDATE games SET added_at = NULL WHERE added_at >= ?1", [since]).map_err(|e| e.to_string())?;
     steamapi::set_key(&conn, &key).map_err(|e| e.to_string())?;
     Ok(added)
 }
@@ -375,6 +458,7 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
     let mut conn = db::open(&dir.join("library.db"))?;
+    let fresh = db::is_empty(&conn)?;
     let seed = dir.join("seed");
     if db::is_empty(&conn)? && seed.join("game.csv").exists() {
         let csv = std::fs::read_to_string(seed.join("game.csv"))?;
@@ -382,7 +466,11 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
         let stats = db::import(&mut conn, &csv, &js)?;
         println!("Import initial : {stats:?}");
     }
+    conn.execute("UPDATE game_sources SET size = NULL WHERE dir IS NOT NULL OR (store = 'Steam' AND installed = 0 AND size = 0)", [])?;
     apply_scan(&mut conn, collect_scan());
+    if fresh {
+        conn.execute_batch("UPDATE games SET added_at = NULL; UPDATE game_sources SET installed_at = NULL;")?;
+    }
     Ok(conn)
 }
 
@@ -400,7 +488,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

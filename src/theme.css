@@ -245,6 +245,13 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 .stat b { display: block; font-family: var(--f-display); font-weight: 900; font-size: 1.6rem; line-height: 1; font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; }
 .stat span { display: block; margin-top: .45em; font-size: .78rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .stat.hl b { color: var(--accent); }
+.stat.dim b { color: var(--ink-2); font-weight: 700; }
+.stat.rev b { color: var(--rc); text-shadow: 0 0 1rem color-mix(in oklab, var(--rc) 45%, transparent); }
+.stat.rev span { color: color-mix(in oklab, var(--rc) 70%, var(--ink-2)); }
+.stat.r9 { --rc: #5ee6ff; } .stat.r8 { --rc: #4ade80; } .stat.r7, .stat.r6 { --rc: #a3e635; }
+.stat.r5 { --rc: #facc15; } .stat.r4, .stat.r3 { --rc: #fb923c; } .stat.r2, .stat.r1 { --rc: #f87171; }
+.fact.warn { color: #facc15; }
+.newTag { position: absolute; left: .4rem; top: .4rem; z-index: 2; padding: .15rem .45rem; font: 900 .62rem var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: #06060a; background: var(--accent); pointer-events: none; }
 #pShots { position: absolute; left: var(--safe-x); right: var(--safe-x); bottom: calc(var(--safe-y) + 3rem); }
 #pShots .label { margin-bottom: .9rem; }
 #pShotsRow { display: flex; gap: clamp(8px, 1vw, 24px); }
@@ -261,6 +268,9 @@ body.qm #qmDim { opacity: 1; pointer-events: auto; }
 #qm { position: fixed; top: 0; right: 0; bottom: 0; z-index: 10; width: clamp(300px, 27vw, 780px); padding: calc(var(--safe-y) + .5rem) 2rem;
   background: color-mix(in oklab, var(--tint) 96%, #000); border-left: 4px solid var(--accent); translate: 100% 0; transition: translate 160ms var(--ease-in); will-change: translate; }
 body.qm #qm { translate: 0 0; }
+#qm { display: flex; flex-direction: column; }
+#qm > * { flex: none; }
+#qm > .panel { flex: 0 1 auto; }
 #qm h3 { font-family: var(--f-display); font-weight: 900; font-size: 1.25rem; text-transform: uppercase; margin-bottom: 1.6rem; }
 .qi { display: flex; align-items: center; gap: 1rem; padding: .95rem 1rem; font-weight: 600; font-size: .95rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); cursor: pointer;
   transition: background-color var(--t-focus), color var(--t-focus), box-shadow var(--t-focus); }
@@ -272,7 +282,7 @@ body.qm #qm { translate: 0 0; }
 .qi.k-text .val { margin-left: 0; flex-basis: 100%; padding-left: calc(1.3em + 1rem); }
 .qiField { width: 100%; min-width: 0; background: rgba(0,0,0,.35); border: 1px solid var(--line-2); color: var(--ink); padding: .4rem .6rem; font: 600 .85rem var(--f-text); outline: none; text-transform: none; letter-spacing: 0; }
 .qiField:focus { border-color: var(--accent); }
-.panel { display: flex; flex-direction: column; }
+.panel { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .sw { width: 2.6em; height: 1.3em; border: 2px solid currentColor; position: relative; }
 .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(50% - 4px); height: calc(100% - 4px); background: currentColor; transition: left var(--t-focus) var(--ease); }
 .sw.on { color: var(--accent); }

@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS games (
     modes    TEXT CHECK (modes NOT GLOB '*[^SLOPV]*'),
     duration TEXT CHECK (duration IN ('C','M','L','I')),
     pitch    TEXT,
-    art_appid TEXT
+    art_appid TEXT,
+    hidden   INTEGER NOT NULL DEFAULT 0,
+    added_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS games_norm ON games(norm);
 
@@ -29,6 +31,10 @@ CREATE TABLE IF NOT EXISTS game_sources (
     playtime  INTEGER NOT NULL,
     sessions  INTEGER NOT NULL,
     last_played INTEGER,
+    installed_at INTEGER,
+    size      INTEGER,
+    needs_update INTEGER NOT NULL DEFAULT 0,
+    dir       TEXT,
     PRIMARY KEY (store, store_id)
 );
 
@@ -47,7 +53,10 @@ CREATE TABLE IF NOT EXISTS epic_meta (
 CREATE TABLE IF NOT EXISTS steam_info (
     appid      TEXT PRIMARY KEY,
     tags       TEXT NOT NULL,
-    controller INTEGER
+    controller INTEGER,
+    rev_pct    INTEGER,
+    rev_count  INTEGER,
+    rev_score  INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS steam_meta (
@@ -68,10 +77,26 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch("PRAGMA foreign_keys = ON;")?;
     conn.execute_batch(SCHEMA)?;
-    for (table, col, decl) in [("game_sources", "last_played", "INTEGER"), ("games", "art_appid", "TEXT"), ("games", "favorite", "INTEGER NOT NULL DEFAULT 0")] {
+    for (table, col, decl) in [
+        ("game_sources", "last_played", "INTEGER"),
+        ("games", "art_appid", "TEXT"),
+        ("games", "favorite", "INTEGER NOT NULL DEFAULT 0"),
+        ("games", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+        ("games", "added_at", "INTEGER"),
+        ("game_sources", "installed_at", "INTEGER"),
+        ("game_sources", "size", "INTEGER"),
+        ("game_sources", "needs_update", "INTEGER NOT NULL DEFAULT 0"),
+        ("game_sources", "dir", "TEXT"),
+        ("steam_info", "rev_pct", "INTEGER"),
+        ("steam_info", "rev_count", "INTEGER"),
+        ("steam_info", "rev_score", "INTEGER"),
+    ] {
         let has: bool = conn.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [col], |r| r.get(0))?;
         if !has {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {decl}"))?;
+            if col == "rev_score" {
+                conn.execute_batch("DELETE FROM steam_info")?;
+            }
         }
     }
     Ok(conn)
@@ -230,6 +255,13 @@ pub struct GameRow {
     epic_desc: Option<String>,
     steam_tags: String,
     controller: Option<u8>,
+    hidden: bool,
+    recent: Option<i64>,
+    size: Option<i64>,
+    needs_update: bool,
+    rev_pct: Option<i64>,
+    rev_count: Option<i64>,
+    rev_score: Option<i64>,
 }
 
 pub fn steam_info_todo(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<String>> {
@@ -248,11 +280,16 @@ pub fn set_steam_info(conn: &mut Connection, appids: &[String], info: &HashMap<S
     for a in appids {
         let i = info.get(a);
         tx.execute(
-            "INSERT OR REPLACE INTO steam_info (appid, tags, controller) VALUES (?1, ?2, ?3)",
-            params![a, i.map_or("", |i| i.tags.as_str()), i.map(|i| i.controller)],
+            "INSERT OR REPLACE INTO steam_info (appid, tags, controller, rev_pct, rev_count, rev_score) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![a, i.map_or("", |i| i.tags.as_str()), i.map(|i| i.controller), i.and_then(|i| i.rev_pct), i.and_then(|i| i.rev_count), i.and_then(|i| i.rev_score)],
         )?;
     }
     tx.commit()
+}
+
+pub fn set_hidden(conn: &Connection, game_id: i64, hidden: bool) -> rusqlite::Result<()> {
+    conn.execute("UPDATE games SET hidden = ?2 WHERE id = ?1", params![game_id, hidden])?;
+    Ok(())
 }
 
 pub fn set_epic_meta(conn: &mut Connection, rows: &[(String, Option<String>, Option<String>, Option<String>)]) -> rusqlite::Result<()> {
@@ -280,11 +317,14 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
 
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
-        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller FROM (
+        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, si.rev_pct, si.rev_count, si.rev_score FROM (
            SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
                   coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS steam,
-                  max(CASE WHEN s.store = 'Epic' THEN s.store_id END) AS epic, max(s.last_played), g.favorite
+                  max(CASE WHEN s.store = 'Epic' THEN s.store_id END) AS epic, max(s.last_played), g.favorite,
+                  g.hidden, max(coalesce(g.added_at, 0), coalesce(max(s.installed_at), 0)),
+                  coalesce(max(CASE WHEN s.installed = 1 THEN s.size END), max(NULLIF(s.size, 0))),
+                  max(s.installed = 1 AND s.needs_update = 1)
            FROM games g JOIN game_sources s ON s.game_id = g.id
            GROUP BY g.id
          ) x LEFT JOIN epic_meta em ON em.app = x.epic LEFT JOIN steam_info si ON si.appid = x.steam",
@@ -307,11 +347,18 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             epic_app_name: r.get(13)?,
             last_played: r.get(14)?,
             favorite: r.get(15)?,
-            epic_tall: r.get(16)?,
-            epic_wide: r.get(17)?,
-            epic_desc: r.get(18)?,
-            steam_tags: r.get(19)?,
-            controller: r.get(20)?,
+            hidden: r.get(16)?,
+            recent: r.get::<_, i64>(17).ok().filter(|&t| t > 0),
+            size: r.get(18)?,
+            needs_update: r.get(19)?,
+            epic_tall: r.get(20)?,
+            epic_wide: r.get(21)?,
+            epic_desc: r.get(22)?,
+            steam_tags: r.get(23)?,
+            controller: r.get(24)?,
+            rev_pct: r.get(25)?,
+            rev_count: r.get(26)?,
+            rev_score: r.get(27)?,
         })
     })?;
     rows.collect()

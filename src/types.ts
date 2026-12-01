@@ -20,4 +20,11 @@ export interface Game {
   epicDesc: string | null;
   steamTags: string;
   controller: number | null;
+  hidden: boolean;
+  recent: number | null;
+  size: number | null;
+  needsUpdate: boolean;
+  revPct: number | null;
+  revCount: number | null;
+  revScore: number | null;
 }

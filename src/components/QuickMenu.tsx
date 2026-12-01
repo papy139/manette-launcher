@@ -6,17 +6,19 @@ import { SFX } from "../sfx";
 import { useStore, type QmSub } from "../store";
 import { Glyph } from "./Glyph";
 import { AvatarPicker } from "./Profile";
-import { advancedRows, mainRows, Panel, PANELS } from "./Settings";
+import { advancedRows, hiddenRows, mainRows, Panel, PANELS } from "./Settings";
 import { SteamKey } from "./SteamKey";
 
 const TITLES: Record<NonNullable<QmSub>, string> = {
   profile: "Profil", avatar: "Avatar", sound: "Son", display: "Affichage", advanced: "Avancé", steam: "Tous mes jeux Steam",
+  options: "Options", power: "Éteindre le PC", hidden: "Jeux masqués",
 };
 
 export function QuickMenu() {
   const open = useStore((s) => s.qmOpen);
   const sub = useStore((s) => s.qmSub);
   const update = useStore((s) => s.update);
+  const hiddenGames = useStore((s) => s.hiddenGames);
   const [hasKey, setHasKey] = useState(false);
   const [full, setFull] = useState(false);
 
@@ -35,7 +37,10 @@ export function QuickMenu() {
         {sub === "profile" && <Panel key="profile" id="profile" rows={PANELS.profile} />}
         {sub === "sound" && <Panel key="sound" id="sound" rows={PANELS.sound} />}
         {sub === "display" && <Panel key="display" id="display" rows={PANELS.display} />}
-        {sub === "advanced" && <Panel key="advanced" id="advanced" rows={advancedRows(hasKey)} />}
+        {sub === "advanced" && <Panel key="advanced" id="advanced" rows={advancedRows(hasKey, hiddenGames.length)} />}
+        {sub === "options" && <Panel key="options" id="options" rows={PANELS.options} />}
+        {sub === "power" && <Panel key="power" id="power" rows={PANELS.power} />}
+        {sub === "hidden" && <Panel key="hidden" id="hidden" rows={hiddenRows(hiddenGames)} />}
         {sub === "avatar" && <AvatarPicker />}
         {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
         <p id="qmHint"><Glyph a="b" /> {sub ? "pour revenir" : "pour fermer"} · <Glyph a="sound" /> coupe le son à tout moment</p>
