@@ -137,15 +137,20 @@ const EFFECTS: Record<string, Effect> = {
 
 function resize(canvas: HTMLCanvasElement) {
   K = Math.min(devicePixelRatio, 1);
-  W = canvas.width = innerWidth * K;
-  H = canvas.height = innerHeight * K;
+  const w = Math.round(canvas.clientWidth * K), h = Math.round(canvas.clientHeight * K);
+  if (!w || !h || (w === W && h === H)) return;
+  const sx = W ? w / W : 1, sy = H ? h / H : 1;
+  W = canvas.width = w;
+  H = canvas.height = h;
+  for (const p of parts) { p.x *= sx; p.y *= sy; }
+  clean = false;
 }
 
 export function startFx(canvas: HTMLCanvasElement): () => void {
   c2 = canvas.getContext("2d");
   resize(canvas);
-  const onResize = () => resize(canvas);
-  addEventListener("resize", onResize);
+  const ro = new ResizeObserver(() => resize(canvas));
+  ro.observe(canvas);
   let raf = 0;
   const frame = (t: number) => {
     raf = requestAnimationFrame(frame);
@@ -165,7 +170,7 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
     c.globalAlpha = 1;
   };
   raf = requestAnimationFrame(frame);
-  return () => { cancelAnimationFrame(raf); removeEventListener("resize", onResize); };
+  return () => { cancelAnimationFrame(raf); ro.disconnect(); };
 }
 
 export function setFx(appid: string | null, accentCss: string, canvas: HTMLCanvasElement | null): void {
