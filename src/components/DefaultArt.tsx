@@ -10,6 +10,15 @@ export function DefaultArt({ game }: { game: Game }) {
     .slice(0, 2)
     .join("")
     .toUpperCase();
+  if (game.steamAppId === "480") {
+    return (
+      <span className="ph egg">
+        <i className="ph-mono" aria-hidden>480</i>
+        <b>Spacewar</b>
+        <small>appid de test · aucune question</small>
+      </span>
+    );
+  }
   return (
     <span className="ph" style={{ "--h": hue } as CSSProperties}>
       <i className="ph-mono" aria-hidden>{initials}</i>

@@ -1,6 +1,8 @@
 import { ACCENTS, NEUTRAL, applyAccent, extractAccent, type Accent } from "./accent";
 import { setFx } from "./fx";
 import { gameArt, retryArt } from "./art";
+import { EGG_APPID } from "./components/Cracktro";
+import { useStore } from "./store";
 import { fader, playTrailer, scheduleTrailer, stopTrailer } from "./media";
 import { getMeta } from "./steam";
 import type { Game } from "./types";
@@ -40,6 +42,7 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
   clearTimeout(metaTimer);
   const id = g?.steamAppId ?? null;
   const key = id ?? (g?.epicAppName ? `epic:${g.epicAppName}` : null);
+  useStore.getState().setEgg(id === EGG_APPID);
 
   if (!same) {
     applyAccent((key && ACCENTS.get(key)) || NEUTRAL);
@@ -57,7 +60,7 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
     setFx(id, ((key && ACCENTS.get(key)) || NEUTRAL).css, canvas);
   }
 
-  if (trailer === "none" || !id) { stopTrailer(); return; }
+  if (trailer === "none" || !id || id === EGG_APPID) { stopTrailer(); return; }
   if (trailer === "page") {
     void getMeta(id).then((m) => { if (current === g) playTrailer(m?.trailer ?? null); });
     return;

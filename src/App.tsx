@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
+import { Cracktro } from "./components/Cracktro";
 import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
 import { Splash } from "./components/Splash";
@@ -36,6 +37,8 @@ const findArt = async () => {
 export default function App() {
   const screen = useStore((s) => s.screen);
   const settings = useStore((s) => s.settings);
+  const egg = useStore((s) => s.egg);
+  useEffect(() => { document.body.classList.toggle("egg480", egg); }, [egg]);
   const bgRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
@@ -100,6 +103,7 @@ export default function App() {
     <>
       <div id="bg" ref={bgRef}><div /><div /></div>
       <div id="veil" />
+      {egg && <Cracktro />}
       <div id="frame" ref={frameRef}>
         <div className="fimg" /><div className="fimg" />
         <video playsInline loop /><video playsInline loop />

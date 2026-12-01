@@ -1,3 +1,4 @@
+import { EGG_APPID, EggPitch } from "../components/Cracktro";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { focusGame } from "../ambience";
@@ -106,9 +107,11 @@ export function Page() {
       <div id="pMain">
         <Ident game={game} id="pIdent" />
         {credit && <div id="pCredit">{credit}</div>}
-        {game.pitch && <div className="label">Pourquoi y jouer</div>}
-        {game.pitch && <p id="pWhy">{game.pitch}</p>}
-        {(meta?.desc || game.epicDesc) && <p id="pDesc">{meta?.desc || game.epicDesc}</p>}
+        {game.steamAppId === EGG_APPID ? <EggPitch key={game.id} hours={Math.round(game.playtime / 3600)} /> : <>
+          {game.pitch && <div className="label">Pourquoi y jouer</div>}
+          {game.pitch && <p id="pWhy">{game.pitch}</p>}
+          {(meta?.desc || game.epicDesc) && <p id="pDesc">{meta?.desc || game.epicDesc}</p>}
+        </>}
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
         <div id="pActions">
           {labels.map((label, i) => (
