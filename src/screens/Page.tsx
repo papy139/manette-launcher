@@ -66,7 +66,7 @@ export function Page() {
   latest.current = { zone, idx, shots, game };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== "page" || s.qmOpen) return;
+    if (s.screen !== "page" || s.qmOpen || s.confirm) return;
     const { zone, idx, shots, game } = latest.current;
     if (!game) return;
     if (a === "left" || a === "right") {

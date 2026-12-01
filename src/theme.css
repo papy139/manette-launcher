@@ -338,3 +338,18 @@ body.qm #qm { translate: 0 0; }
 .spWho .av { width: 6rem; height: 6rem; font-size: 3rem; box-shadow: 0 0 2rem var(--n1); }
 
 @media (prefers-reduced-motion: reduce) { #splash * { animation-duration: 1ms !important; animation-delay: 0ms !important; } }
+
+#confirm { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(4,4,6,.62); backdrop-filter: blur(10px);
+  animation: fade 160ms linear both; }
+.cfBox { display: flex; gap: 2rem; align-items: stretch; width: min(46rem, 86vw); padding: 1.8rem; --cut: 1.1rem;
+  background: color-mix(in oklab, var(--tint) 88%, transparent); border-left: 4px solid var(--accent);
+  box-shadow: 0 2rem 5rem -1rem rgba(0,0,0,.7), 0 0 4rem -1.5rem var(--accent); animation: rise 220ms var(--ease-in) both; }
+.cfArt { width: 9.5rem; aspect-ratio: 2 / 3; object-fit: cover; flex: none; box-shadow: 0 0 0 1px var(--line-2); }
+.cfMain { display: flex; flex-direction: column; gap: .8rem; min-width: 0; flex: 1; }
+.cfMain h2 { font: 900 1.6rem/1.1 var(--f-display); text-transform: uppercase; overflow-wrap: anywhere; }
+.cfMain p { color: var(--ink-2); font-size: .95rem; line-height: 1.5; }
+.cfBtns { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: auto; padding-top: .8rem; }
+.cfBtns .btn .gl { display: contents; }
+.cfBtns .btn.sel { background: var(--accent); color: var(--on-accent); }
+.cfBtns .btn.ghost:not(.sel) { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
+.cfLogo { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; }

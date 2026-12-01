@@ -32,6 +32,7 @@ interface State {
   device: Device;
   qmOpen: boolean;
   qmSub: QmSub;
+  confirm: Game | null;
   settings: Settings;
   splashReplay: number;
   toast: { text: string; icon?: string; at: number } | null;
@@ -42,6 +43,7 @@ interface State {
   setDevice: (d: Device) => void;
   setQm: (open: boolean) => void;
   setQmSub: (sub: QmSub) => void;
+  setConfirm: (g: Game | null) => void;
   setProfile: (p: Partial<Pick<Settings, "name" | "avatar" | "photo">>) => void;
   setSplash: (k: SplashKind) => void;
   toggleSetting: (k: Toggle) => void;
@@ -58,6 +60,7 @@ export const useStore = create<State>((set) => ({
   device: "keys",
   qmOpen: false,
   qmSub: null,
+  confirm: null,
   settings: loadSettings(),
   splashReplay: 0,
   toast: null,
@@ -68,6 +71,7 @@ export const useStore = create<State>((set) => ({
   setDevice: (device) => set({ device }),
   setQm: (qmOpen) => set({ qmOpen, qmSub: null }),
   setQmSub: (qmSub) => set({ qmSub }),
+  setConfirm: (confirm) => set({ confirm }),
   setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
   setSplash: (splash) => set((s) => { const settings = { ...s.settings, splash }; save(settings); return { settings, splashReplay: s.splashReplay + 1 }; }),
   toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),

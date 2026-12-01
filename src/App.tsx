@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
+import { Confirm } from "./components/Confirm";
 import { QuickMenu } from "./components/QuickMenu";
 import { Splash } from "./components/Splash";
 import { Toast } from "./components/Toast";
@@ -74,6 +75,7 @@ export default function App() {
       const on = useStore.getState().settings.music;
       return s.showToast(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé", on ? "vol" : "mute");
     }
+    if (s.confirm) { if (a === "b") { SFX.back(); s.setConfirm(null); } return; }
     if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
     if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(null) : s.setQm(false); } return; }
     if (a === "x") return s.showToast("La recherche arrive bientôt");
@@ -105,6 +107,7 @@ export default function App() {
       </main>
       <QuickMenu />
       <Legend />
+      <Confirm />
       <Toast />
       <Splash />
     </>

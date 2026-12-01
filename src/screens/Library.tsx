@@ -51,7 +51,7 @@ export function Library() {
 
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== "lib" || s.qmOpen) return;
+    if (s.screen !== "lib" || s.qmOpen || s.confirm) return;
     const { list, sel, zone, filter, cols, game } = latest.current;
     const filtersEl = document.getElementById("filters");
     if (zone === "filter") {

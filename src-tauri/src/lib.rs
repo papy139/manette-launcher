@@ -22,10 +22,42 @@ fn source_of(db: &State<Db>, game_id: i64) -> Result<(String, String), String> {
     launch::pick_source(&sources).ok_or_else(|| "jeu introuvable".to_string())
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Platform {
+    store: String,
+    installed: bool,
+    can_launch: bool,
+    can_install: bool,
+}
+
 #[tauri::command]
-fn launch_game(app: tauri::AppHandle, db: State<Db>, game_id: i64) -> Result<(), String> {
-    let (store, id) = source_of(&db, game_id)?;
-    let uri = launch::launch_uri(&store, &id)?;
+fn game_platforms(db: State<Db>, game_id: i64) -> Result<Vec<Platform>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let sources = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?;
+    Ok(sources
+        .into_iter()
+        .map(|(store, id, installed)| Platform {
+            can_launch: launch::launch_uri(&store, &id).is_ok(),
+            can_install: launch::install_uri(&store, &id).is_ok(),
+            store,
+            installed,
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: String, install: bool) -> Result<(), String> {
+    let id = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        db::game_sources(&conn, game_id)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|s| s.0 == store)
+            .map(|s| s.1)
+            .ok_or("plateforme inconnue pour ce jeu")?
+    };
+    let uri = if install { launch::install_uri(&store, &id)? } else { launch::launch_uri(&store, &id)? };
     app.opener().open_url(uri, None::<&str>).map_err(|e| e.to_string())
 }
 
@@ -194,7 +226,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            get_games, launch_game, open_store, set_finished, get_meta,
+            get_games, game_platforms, game_action, open_store, set_finished, get_meta,
             steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets
         ])
         .run(tauri::generate_context!())
