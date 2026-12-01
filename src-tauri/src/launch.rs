@@ -56,6 +56,7 @@ pub fn install_uri(store: &str, id: &str) -> Result<String, String> {
     match store {
         "Steam" if valid_steam(id) => Ok(format!("steam://install/{id}")),
         "Epic" if valid_epic(id) => Ok(format!("com.epicgames.launcher://apps/{id}?action=install")),
+        "Ubisoft Connect" if valid_steam(id) => Ok(format!("uplay://install/{id}")),
         _ => Err(format!("installation impossible depuis l'app ({store})")),
     }
 }
@@ -107,7 +108,9 @@ mod tests {
         assert_eq!(install_uri("Epic", "Fortnite"), Ok("com.epicgames.launcher://apps/Fortnite?action=install".to_string()));
         assert!(install_uri("Steam", "620&x").is_err());
         assert!(install_uri("Epic", "a/b").is_err());
-        assert!(install_uri("Ubisoft Connect", "1").is_err());
+        assert_eq!(install_uri("Ubisoft Connect", "635"), Ok("uplay://install/635".to_string()));
+        assert!(install_uri("Ubisoft Connect", "6;35").is_err());
+        assert!(install_uri("GOG", r"C:\g\g.exe").is_err());
     }
 
     #[test]

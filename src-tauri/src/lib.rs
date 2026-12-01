@@ -39,7 +39,7 @@ fn game_platforms(db: State<Db>, game_id: i64) -> Result<Vec<Platform>, String> 
         .into_iter()
         .map(|(store, id, installed)| Platform {
             can_launch: launch::launch_uri(&store, &id).is_ok() || launch::exe_command(&store, &id).is_ok(),
-            can_install: launch::install_uri(&store, &id).is_ok(),
+            can_install: launch::install_uri(&store, &id).is_ok() || (store == "Riot" && launch::exe_command(&store, &id).is_ok()),
             store,
             installed,
         })
@@ -58,7 +58,7 @@ fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: String
             .ok_or("plateforme inconnue pour ce jeu")?
     };
     if launch::EXE_STORES.contains(&store.as_str()) {
-        if install {
+        if install && store != "Riot" {
             return Err("installation impossible depuis l'app".into());
         }
         let (exe, args) = launch::exe_command(&store, &id)?;
@@ -75,7 +75,39 @@ fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: String
         None if install => launch::install_uri(&store, &id)?,
         None => launch::launch_uri(&store, &id)?,
     };
+    if install && store == "Epic" && !epic_running() {
+        open_epic_when_ready(app, uri);
+        return Ok(());
+    }
     app.opener().open_url(uri, None::<&str>).map_err(|e| e.to_string())
+}
+
+fn epic_running() -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let Ok(mut sys) = System::new() else { return false };
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    sys.processes().values().any(|p| p.name().eq_ignore_ascii_case("EpicGamesLauncher.exe"))
+}
+
+fn epic_log_head() -> Option<(String, bool)> {
+    let path = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"EpicGamesLauncher\Saved\Logs\EpicGamesLauncher.log");
+    let text = String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned();
+    Some((text.lines().next().unwrap_or_default().to_string(), text.contains("entitled apps")))
+}
+
+fn open_epic_when_ready(app: tauri::AppHandle, uri: String) {
+    std::thread::spawn(move || {
+        let before = epic_log_head().map(|h| h.0);
+        let _ = app.opener().open_url("com.epicgames.launcher://store", None::<&str>);
+        for _ in 0..90 {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            if epic_log_head().is_some_and(|(head, ready)| ready && Some(&head) != before.as_ref()) {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                break;
+            }
+        }
+        let _ = app.opener().open_url(uri, None::<&str>);
+    });
 }
 
 #[tauri::command]
