@@ -38,6 +38,8 @@ const findInfo = async () => {
     await loadGames();
   } catch (e) {
     console.warn("Infos Steam :", e);
+  } finally {
+    infoStarted = false;
   }
 };
 
@@ -52,6 +54,20 @@ const findArt = async () => {
     }
   } catch (e) {
     console.warn("Jaquettes :", e);
+  } finally {
+    artStarted = false;
+  }
+};
+
+let lastScan = Date.now();
+const rescan = async () => {
+  if (Date.now() - lastScan < 30_000) return;
+  lastScan = Date.now();
+  const changed = await invoke<boolean>("rescan").catch(() => false);
+  const owned = await invoke<number | null>("steam_sync").catch(() => null);
+  if (changed || owned) {
+    await loadGames();
+    void findInfo().then(findArt);
   }
 };
 
@@ -91,9 +107,10 @@ export default function App() {
         showToast(`Mise à jour ${v} disponible dans les Paramètres`);
       }, () => {});
     }, 4000);
+    addEventListener("focus", rescan);
     addEventListener("keydown", unlockAudio, true);
     addEventListener("pointerdown", unlockAudio, true);
-    return () => { stopFx(); stopInput(); offDevice(); void offGames.then((off) => off()); };
+    return () => { removeEventListener("focus", rescan); stopFx(); stopInput(); offDevice(); void offGames.then((off) => off()); };
   }, []);
 
   useEffect(() => {

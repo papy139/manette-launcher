@@ -1,4 +1,5 @@
 import Hls from "hls.js";
+import { onAction } from "./input";
 import { useStore } from "./store";
 
 export const CDN = (appid: string) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/`;
@@ -31,15 +32,25 @@ let shotLayer: HTMLElement | null = null;
 let active: Player | null = null;
 let kind: Kind = "home";
 let timer = 0;
+let awake = false;
 
 export function initMedia(frame: HTMLElement): void {
   players = [...frame.querySelectorAll("video")].map((v) => ({ v, hls: null, url: null, raf: 0 }));
   shotLayer = frame.querySelector<HTMLElement>("#shot");
+  const wake = () => {
+    if (awake) return;
+    awake = true;
+    off();
+    removeEventListener("pointerdown", wake, true);
+    if (active) ramp(active, target(), 2500);
+  };
+  const off = onAction(wake);
+  addEventListener("pointerdown", wake, true);
 }
 
 const target = () => {
   const { music, volume, volTrailer } = useStore.getState().settings;
-  return music ? VOL[kind] * volume * volTrailer : 0;
+  return music && awake ? VOL[kind] * volume * volTrailer : 0;
 };
 
 function ramp(p: Player, to: number, ms: number, done?: () => void) {

@@ -89,20 +89,28 @@ fn epic_running() -> bool {
     sys.processes().values().any(|p| p.name().eq_ignore_ascii_case("EpicGamesLauncher.exe"))
 }
 
-fn epic_log_head() -> Option<(String, bool)> {
+fn epic_log_head() -> Option<(String, usize)> {
     let path = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"EpicGamesLauncher\Saved\Logs\EpicGamesLauncher.log");
     let text = String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned();
-    Some((text.lines().next().unwrap_or_default().to_string(), text.contains("entitled apps")))
+    Some((text.lines().next().unwrap_or_default().to_string(), text.matches("entitled apps").count()))
 }
 
 fn open_epic_when_ready(app: tauri::AppHandle, uri: String) {
+    use std::time::{Duration, Instant};
     std::thread::spawn(move || {
         let before = epic_log_head().map(|h| h.0);
         let _ = app.opener().open_url("com.epicgames.launcher://store", None::<&str>);
-        for _ in 0..90 {
-            std::thread::sleep(std::time::Duration::from_millis(500));
-            if epic_log_head().is_some_and(|(head, ready)| ready && Some(&head) != before.as_ref()) {
-                std::thread::sleep(std::time::Duration::from_secs(3));
+        let start = Instant::now();
+        let (mut seen, mut changed) = (0, start);
+        while start.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(Duration::from_millis(500));
+            let Some((head, count)) = epic_log_head() else { continue };
+            if Some(&head) == before.as_ref() || count == 0 {
+                continue;
+            }
+            if count != seen {
+                (seen, changed) = (count, Instant::now());
+            } else if changed.elapsed() >= Duration::from_secs(5) && start.elapsed() >= Duration::from_secs(10) {
                 break;
             }
         }
@@ -298,6 +306,54 @@ async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), String> {
     Ok((found, todo.len().saturating_sub(PER_BATCH)))
 }
 
+struct ScanResult {
+    found: Vec<scan::Found>,
+    played: Vec<scan::Played>,
+    names: std::collections::HashMap<u32, (String, String)>,
+    catalog: Vec<scan::EpicEntry>,
+}
+
+fn collect_scan() -> ScanResult {
+    let mut found = scan::steam_installed();
+    found.extend(scan::epic_installed(&programdata().join(r"Epic\EpicGamesLauncher\Data\Manifests")));
+    found.extend(stores::installed());
+    let (played, names) = scan::steam_played();
+    ScanResult { found, played, names, catalog: scan::epic_catalog(&programdata()) }
+}
+
+fn library_state(conn: &rusqlite::Connection) -> (i64, i64) {
+    conn.query_row("SELECT count(*), coalesce(sum(installed), 0) FROM game_sources", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or_default()
+}
+
+fn apply_scan(conn: &mut rusqlite::Connection, s: ScanResult) {
+    match scan::sync_installed(conn, &s.found) {
+        Ok(added) => println!("Jeux installés détectés : {} ({added} nouveaux)", s.found.len()),
+        Err(e) => eprintln!("Détection des jeux installés impossible : {e}"),
+    }
+    match scan::sync_played(conn, &s.played, &s.names) {
+        Ok(added) => println!("Jeux Steam déjà lancés : {} ({added} nouveaux)", s.played.len()),
+        Err(e) => eprintln!("Lecture du temps de jeu Steam impossible : {e}"),
+    }
+    let meta: Vec<_> = s.catalog.iter().map(|e| (e.app.clone(), e.tall.clone(), e.wide.clone(), e.desc.clone())).collect();
+    if let Err(e) = db::set_epic_meta(conn, &meta) {
+        eprintln!("Images Epic non enregistrées : {e}");
+    }
+    let epic: Vec<(String, String)> = s.catalog.into_iter().map(|e| (e.app, e.title)).collect();
+    match scan::sync_owned(conn, "Epic", &epic) {
+        Ok(added) => println!("Jeux Epic possédés : {} ({added} nouveaux)", epic.len()),
+        Err(e) => eprintln!("Lecture de la bibliothèque Epic impossible : {e}"),
+    }
+}
+
+#[tauri::command]
+async fn rescan(db: State<'_, Db>) -> Result<bool, String> {
+    let result = tauri::async_runtime::spawn_blocking(collect_scan).await.map_err(|e| e.to_string())?;
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    let before = library_state(&conn);
+    apply_scan(&mut conn, result);
+    Ok(library_state(&conn) != before)
+}
+
 fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
@@ -309,29 +365,7 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
         let stats = db::import(&mut conn, &csv, &js)?;
         println!("Import initial : {stats:?}");
     }
-    let epic_manifests = programdata().join(r"Epic\EpicGamesLauncher\Data\Manifests");
-    let mut found = scan::steam_installed();
-    found.extend(scan::epic_installed(&epic_manifests));
-    found.extend(stores::installed());
-    match scan::sync_installed(&mut conn, &found) {
-        Ok(added) => println!("Jeux installés détectés : {} ({added} nouveaux)", found.len()),
-        Err(e) => eprintln!("Détection des jeux installés impossible : {e}"),
-    }
-    let (played, names) = scan::steam_played();
-    match scan::sync_played(&mut conn, &played, &names) {
-        Ok(added) => println!("Jeux Steam déjà lancés : {} ({added} nouveaux)", played.len()),
-        Err(e) => eprintln!("Lecture du temps de jeu Steam impossible : {e}"),
-    }
-    let catalog = scan::epic_catalog(&programdata());
-    let meta: Vec<_> = catalog.iter().map(|e| (e.app.clone(), e.tall.clone(), e.wide.clone(), e.desc.clone())).collect();
-    if let Err(e) = db::set_epic_meta(&mut conn, &meta) {
-        eprintln!("Images Epic non enregistrées : {e}");
-    }
-    let epic: Vec<(String, String)> = catalog.into_iter().map(|e| (e.app, e.title)).collect();
-    match scan::sync_owned(&mut conn, "Epic", &epic) {
-        Ok(added) => println!("Jeux Epic possédés : {} ({added} nouveaux)", epic.len()),
-        Err(e) => eprintln!("Lecture de la bibliothèque Epic impossible : {e}"),
-    }
+    apply_scan(&mut conn, collect_scan());
     Ok(conn)
 }
 
@@ -349,7 +383,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
