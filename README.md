@@ -22,7 +22,8 @@ Tu le lances en appuyant sur A.
 - Temps de jeu repris de Steam, et compté par l'app pour les jeux Epic.
 - Avec ta clé API Steam (gratuite, optionnelle), tous tes jeux Steam, même ceux jamais lancés. La clé reste sur ton PC.
 - Un jeu qui manque ? Tu peux l'ajouter à la main.
-- Un jeu qui t'encombre ? Tu le masques, il disparaît partout.
+- Les jeux offerts en ce moment sur Epic Games et Steam, à récupérer en un appui.
+- Un jeu qui t'encombre ? Tu le masques, il disparaît partout. Une option masque aussi les jeux pour adultes.
 - Des options à activer si tu veux : jeux ajoutés récemment, pépites très bien notées, avis des joueurs, place prise sur le disque.
 - Tri par note ou par taille, et l'app repère toute seule les jeux que tu viens d'installer.
 - Thèmes de couleur, effets d'ambiance, sons, vibrations, profil avec avatar et pseudo.
