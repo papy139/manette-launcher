@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { isDark } from "../accent";
 import { CDN } from "../media";
 import type { Game } from "../types";
@@ -8,7 +8,7 @@ export function Ident({ game, id, className = "" }: { game: Game; id?: string; c
   const [state, setState] = useState<"loading" | "ok" | "dark" | "none">(appid ? "loading" : "none");
   useEffect(() => setState(appid ? "loading" : "none"), [game.id, appid]);
   return (
-    <div id={id} className={`ident ${state === "none" ? "nologo" : ""} ${className}`}>
+    <div id={id} className={`ident ${state === "none" ? "nologo" : ""} ${className}`} style={{ "--len": Math.max(8, [...game.name].length) } as CSSProperties}>
       {appid && (
         <img
           key={game.id}

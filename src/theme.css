@@ -144,13 +144,13 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .ident { display: flex; align-items: center; }
 .ident img { height: 100%; object-fit: contain; object-position: left center; opacity: 0; transition: opacity 150ms linear; filter: drop-shadow(0 .2rem 1rem rgba(0,0,0,.6)); }
 .ident img.ok { opacity: 1; }
-.ident img.dark { filter: brightness(0) invert(1) drop-shadow(0 .2rem 1rem rgba(0,0,0,.6)); }
+.ident img.dark { filter: drop-shadow(0 0 .5rem rgba(255,255,255,.45)) drop-shadow(0 0 1.4rem rgba(255,255,255,.25)); }
 .ident h1 { display: none; font-family: var(--f-display); font-weight: 900; line-height: 1.02; text-transform: uppercase; }
 .ident.nologo img { display: none; }
-.ident.nologo h1 { display: block; }
+.ident.nologo h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 #ident { flex: 0 1 14vh; min-height: 6vh; align-items: flex-end; }
 #ident img { max-width: 38vw; object-position: left bottom; }
-#ident h1 { font-size: 2.6rem; }
+#ident h1 { font-size: clamp(1.5rem, calc(2.6rem * 16 / var(--len, 16)), 2.6rem); }
 #actions { display: flex; gap: .8rem; margin-top: .3rem; flex: none; }
 #spot.swap > * { animation: rise var(--t) var(--ease-in) both; }
 #spot.swap > :nth-child(2) { animation-delay: 25ms; }
@@ -232,13 +232,13 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #libInfo { flex: none; margin-top: 1rem; display: flex; align-items: center; gap: 2.2rem; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
 #libIdent { height: 6.5vh; flex: none; }
 #libIdent img { max-width: 18vw; }
-#libIdent h1 { font-size: 1.3rem; }
+#libIdent h1 { font-size: clamp(.95rem, calc(1.3rem * 22 / var(--len, 22)), 1.3rem); -webkit-line-clamp: 1; }
 #empty { position: absolute; left: 50%; top: 45%; translate: -50% 0; color: var(--ink-2); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
 
 #pMain { position: absolute; left: var(--safe-x); top: 12vh; bottom: calc(var(--safe-y) + 3rem + 10vh + 3.6rem); width: 42vw; display: flex; flex-direction: column; gap: .9rem; overflow: hidden; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
 #pIdent { height: 12vh; flex: none; align-items: flex-end; }
 #pIdent img { max-width: 36vw; object-position: left bottom; }
-#pIdent h1 { font-size: 2rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#pIdent h1 { font-size: clamp(1.3rem, calc(2.2rem * 16 / var(--len, 16)), 2.2rem); }
 #pIdent.nologo { height: auto; }
 #pCredit { font-size: .95rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 #pWhy { font-size: 1.3rem; font-weight: 600; line-height: 1.3; margin-top: -.3rem; }
