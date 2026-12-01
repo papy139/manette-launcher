@@ -18,7 +18,9 @@ function mulberry32(seed: number): () => number {
 const has = (g: Game, mode: string) => (g.modes ?? "").includes(mode);
 const byName = new Intl.Collator("fr", { sensitivity: "base" });
 
-export function buildRows(games: Game[], seed: number): Row[] {
+export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
+
+export function buildRows(games: Game[], seed: number, now = Date.now() / 1000): Row[] {
   const resume = games
     .filter((g) => g.playtime > 0)
     .sort((a, b) => (b.lastPlayed ?? -1) - (a.lastPlayed ?? -1) || b.playtime - a.playtime)
@@ -26,26 +28,29 @@ export function buildRows(games: Game[], seed: number): Row[] {
     .map((game) => ({ game, why: "" }));
 
   const rand = mulberry32(seed);
-  const pool = games.filter((g) => g.pad !== null);
-  const taken = new Set<number>();
-  const take = (test: (g: Game) => boolean, n: number, why: string): Item[] => {
-    const candidates = pool.filter((g) => !taken.has(g.id) && test(g));
+  const taken = new Set(resume.slice(0, 3).map((it) => it.game!.id));
+  const DAY = 86400;
+  const since = (g: Game) => (g.lastPlayed ? now - g.lastPlayed : Infinity);
+  const take = (test: (g: Game) => boolean, n: number, why: (g: Game) => string): Item[] => {
+    const candidates = games.filter((g) => !taken.has(g.id) && test(g));
     const picks: Item[] = [];
     while (picks.length < n && candidates.length) {
       const [game] = candidates.splice(Math.floor(rand() * candidates.length), 1);
       taken.add(game!.id);
-      picks.push({ game: game!, why });
+      picks.push({ game: game!, why: why(game!) });
     }
     return picks;
   };
+  const top = games.filter((g) => g.playtime >= 5 * 3600).sort((a, b) => b.playtime - a.playtime).slice(0, 15).map((g) => g.id);
   const tonight = [
-    ...take((g) => g.pad === 3 && g.duration !== "I" && g.playtime < 3600, 2, "Pépite oubliée"),
-    ...take((g) => has(g, "L"), 2, "À deux sur le canapé"),
-    ...take((g) => g.duration === "C", 2, "Une soirée suffit"),
-    ...take((g) => has(g, "O"), 1, "En ligne avec les potes"),
-    ...take((g) => g.duration === "L", 1, "Grosse aventure"),
+    ...take((g) => g.favorite && since(g) > 14 * DAY, 1, () => "Un de tes favoris"),
+    ...take((g) => g.installed && g.playtime === 0 && knownTime(g), 2, () => "Installé, jamais lancé"),
+    ...take((g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity, 2, (g) => `Pas joué depuis ${Math.max(3, Math.round(since(g) / (30 * DAY)))} mois`),
+    ...take((g) => top.includes(g.id) && since(g) > 7 * DAY, 1, () => "Valeur sûre"),
+    ...take((g) => g.pad === 3 && g.duration !== "I", 1, () => "Fait pour la manette"),
+    ...take((g) => has(g, "L"), 1, () => "À deux sur le canapé"),
+    ...take((g) => g.duration === "C", 1, () => "Une soirée suffit"),
   ];
-  if (tonight.length) tonight.push({ game: null, why: "Le dé a choisi", dice: true });
 
   const installed = resume.length ? [] : games
     .filter((g) => g.installed)
@@ -55,11 +60,10 @@ export function buildRows(games: Game[], seed: number): Row[] {
   return [
     { title: "Reprendre", sub: "Le dernier lancé d'abord", items: resume },
     { title: "Installés", sub: "Prêts à lancer", items: installed },
-    { title: "Pour ce soir", sub: "Tirage du jour", items: tonight },
+    { title: "Pour ce soir", sub: "Des idées choisies pour toi aujourd'hui", items: tonight },
   ].filter((r) => r.items.length);
 }
 
-export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
 
 export const FILTERS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Ma collection", test: (g) => g.playtime > 0 || g.installed || g.pad !== null },
