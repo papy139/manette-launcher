@@ -10,6 +10,7 @@ let setFrame: (url: string | null) => void = () => {};
 let canvas: HTMLCanvasElement | null = null;
 let current: Game | null = null;
 let metaTimer = 0;
+let bgTimer = 0;
 
 export function initAmbience(bgLayers: HTMLElement[], frameLayers: HTMLElement[], fxCanvas: HTMLCanvasElement): void {
   setBg = fader(bgLayers);
@@ -42,8 +43,8 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
   if (!same) {
     applyAccent((id && ACCENTS.get(id)) || NEUTRAL);
     const hero = id ? artUrl(id, "library_hero") : null;
-    setBg(hero);
-    setFrame(hero);
+    clearTimeout(bgTimer);
+    bgTimer = window.setTimeout(() => { setBg(hero); setFrame(hero); }, 140);
     if (id) {
       void accentFor(id).then((a) => {
         if (current !== g) return;
