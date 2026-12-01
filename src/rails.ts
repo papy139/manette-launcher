@@ -142,9 +142,18 @@ export const PLATFORMS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Autres", test: (g) => !on(g, "Steam") && !on(g, "Steam Shortcuts") && !on(g, "Epic") },
 ];
 
-export function libraryList(games: Game[], filter: number, sort = 0, platform = 0, mood = 0): Game[] {
+export const PADS: { label: string; test: (g: Game) => boolean }[] = [
+  { label: "Tout", test: () => true },
+  { label: "Fait pour la manette", test: (g) => padLevel(g) === 3 },
+  { label: "Bien à la manette", test: (g) => (padLevel(g) ?? -1) >= 2 },
+  { label: "Jouable à la manette", test: (g) => (padLevel(g) ?? -1) >= 1 },
+  { label: "Plutôt clavier", test: (g) => padLevel(g) === 0 },
+];
+
+export function libraryList(games: Game[], filter: number, sort = 0, platform = 0, mood = 0, pad = 0): Game[] {
   const test = FILTERS[filter]?.test ?? (() => true);
   const plat = PLATFORMS[platform]?.test ?? (() => true);
   const want = MOODS[mood]?.test ?? (() => true);
-  return games.filter((g) => test(g) && plat(g) && want(g)).sort(SORTS[sort]?.cmp ?? name);
+  const hand = PADS[pad]?.test ?? (() => true);
+  return games.filter((g) => test(g) && plat(g) && want(g) && hand(g)).sort(SORTS[sort]?.cmp ?? name);
 }

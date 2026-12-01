@@ -174,6 +174,12 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
   const act = (i: number, dir: -1 | 1) => {
     const r = latest.current.rows[i]!;
     if (r.kind === "link") { SFX.ok(); st().setQmSub(r.to ?? null); return; }
+    if (r.kind === "text" && currentDevice() === "pad") {
+      SFX.ok();
+      const key = r.key as "name" | "splashText";
+      st().openKbd({ title: r.label, value: String(st().settings[key]), max: r.max ?? 24, onChange: (v) => set({ [key]: v }) });
+      return;
+    }
     if (r.kind === "text") {
       const f = fields.current[i];
       if (document.activeElement === f) { SFX.ok(); f?.blur(); } else { SFX.ok(); f?.focus(); }

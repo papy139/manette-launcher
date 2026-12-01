@@ -7,6 +7,7 @@ type Entry = { fn: Listener; scope: string | null };
 const listeners = new Set<Entry>();
 let scope: string | null = null;
 export const setInputScope = (s: string | null): void => { scope = s; };
+export const getInputScope = (): string | null => scope;
 const deviceListeners = new Set<(d: Device) => void>();
 
 export function onAction(fn: Listener, only: string | null = null): () => void {

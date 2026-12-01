@@ -13,6 +13,7 @@ import { Search } from "./components/Search";
 import { landDice } from "./dice";
 import { Splash } from "./components/Splash";
 import { Welcome } from "./components/Welcome";
+import { PadKeyboard } from "./components/PadKeyboard";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { holdFx, setFxEnabled, startFx } from "./fx";
@@ -184,6 +185,7 @@ export default function App() {
       <Search />
       <Confirm />
       <Welcome />
+      <PadKeyboard />
       <Toast />
       <Splash />
     </>

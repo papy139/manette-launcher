@@ -69,8 +69,9 @@ export function Home() {
 
   const select = (ri: number, ci: number, withScroll: boolean) => {
     setHr(ri);
-    setHc((h) => h.map((c, k) => (k === ri ? ci : c)));
-    if (withScroll) setScroll((s) => s.map((c, k) => (k === ri ? ci : c)));
+    const at = (arr: number[]) => { const n = [...arr]; n[ri] = ci; return n; };
+    setHc(at);
+    if (withScroll) setScroll(at);
   };
   const openPage = (g: Game | null) => { if (g?.free) return claim(g); if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); } };
 
@@ -134,7 +135,7 @@ export function Home() {
             {game?.free ? <span className="fact hl">{game.free.now ? `Offert par ${game.free.store === "Epic" ? "Epic Games" : "Steam"} · à toi pour toujours une fois récupéré` : `Gratuit sur Epic Games à partir du ${day(game.free.from)}`}</span> : game && <Facts game={game} where="home" />}
           </div>
           <div id="actions">
-            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? "Récupérer" : "Voir la page") : "Jouer"}</span>
+            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? "Récupérer" : "Voir la page") : game && !game.installed ? "Installer" : "Jouer"}</span>
             {!game?.free && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />Fiche</span>}
           </div>
         </div>

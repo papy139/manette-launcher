@@ -198,6 +198,9 @@ body[data-input="mouse"] .btn:not(.primary):not(.sel):hover { background: rgba(2
 
 .libScreen { display: flex; flex-direction: column; padding: calc(var(--safe-y) + 4.2rem) var(--safe-x) calc(var(--safe-y) + 2.6rem); }
 #libHead { flex: none; position: relative; }
+.sortReset b { color: var(--ink-2); }
+.sortReset.sel b { color: var(--accent); }
+.sortReset.idle { opacity: .5; }
 .rowArrow.libUp { top: auto; bottom: -2.4rem; }
 #libTitle { display: flex; align-items: baseline; gap: 1.6rem; }
 #libHead h2 { font-family: var(--f-display); font-weight: 900; font-size: 1.9rem; text-transform: uppercase; }
@@ -493,6 +496,10 @@ body.egg480::after { content: ""; position: fixed; inset: 0; z-index: 40; pointe
 .noFav span { font-weight: 600; color: var(--ink-2); }
 @keyframes heartBeat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.15); } 30% { transform: scale(.96); } 45% { transform: scale(1.08); } }
 
+#padKb { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4rem; background: color-mix(in oklab, var(--bg) 97%, transparent); }
+.pkValue { min-width: min(640px, 80vw); padding: .9rem 1.2rem; border: 2px solid var(--accent); font: 700 1.5rem var(--f-text); color: var(--ink); background: rgba(255,255,255,.05); }
+.pkCaret { display: inline-block; width: 2px; height: 1.2em; margin-left: 2px; vertical-align: -.2em; background: var(--accent); animation: pulse 1s steps(1) infinite; }
+.srKey.on { color: var(--accent); }
 #search { position: fixed; inset: 0; z-index: 26; display: flex; flex-direction: column; align-items: center; gap: 1.4rem; padding: calc(var(--safe-y) + 2rem) var(--safe-x) var(--safe-y);
   background: rgba(5,5,8,.9); backdrop-filter: blur(14px); animation: fade 160ms linear both; }
 .srBar { display: flex; align-items: center; gap: 1rem; width: min(52rem, 90vw); padding: .4rem 1.1rem; border-bottom: 3px solid var(--accent); }

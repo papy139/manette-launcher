@@ -145,12 +145,12 @@ async fn free_games() -> Result<Vec<meta::FreeGame>, String> {
 fn open_free(app: tauri::AppHandle, store: String, id: String) -> Result<(), String> {
     let steam_ok = !id.is_empty() && id.len() <= 10 && id.bytes().all(|b| b.is_ascii_digit());
     let epic_ok = !id.is_empty() && id.len() <= 120 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'/') && !id.contains("//");
-    let url = match store.as_str() {
-        "Steam" if steam_ok => format!("https://store.steampowered.com/app/{id}"),
-        "Epic" if epic_ok => format!("https://store.epicgames.com/fr/p/{id}"),
+    let (native, web) = match store.as_str() {
+        "Steam" if steam_ok => (format!("steam://store/{id}"), format!("https://store.steampowered.com/app/{id}")),
+        "Epic" if epic_ok => (format!("com.epicgames.launcher://store/p/{id}"), format!("https://store.epicgames.com/fr/p/{id}")),
         _ => return Err("page refusée".into()),
     };
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    app.opener().open_url(native, None::<&str>).or_else(|_| app.opener().open_url(web, None::<&str>)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

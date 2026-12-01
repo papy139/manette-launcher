@@ -156,7 +156,7 @@ export function Page() {
     ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
   const review = showReviews && game.revScore && game.revPct !== null ? game : null;
-  const LABEL: Record<Btn, string> = { play: "Jouer", dice: "Relancer", fav: "Favori", store: "Magasin", remove: "Retirer", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
+  const LABEL: Record<Btn, string> = { play: game.installed ? "Jouer" : "Installer", dice: "Relancer", fav: "Favori", store: "Magasin", remove: "Retirer", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };

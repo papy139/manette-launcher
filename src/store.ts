@@ -31,6 +31,7 @@ export interface Settings {
   libSort: number;
   libPlatform: number;
   libMood: number;
+  libPad: number;
   randPool: number;
   randMood: number;
   vibration: boolean;
@@ -44,13 +45,15 @@ type Toggle = "music" | "ui" | "fx";
 export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "advanced" | "steam" | "options" | "power" | "hidden";
 export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", steam: "advanced", hidden: "advanced" };
 
+export interface KbdRequest { title: string; value: string; max: number; onChange: (v: string) => void }
+
 const SETTINGS_KEY = "launcher-settings";
 const split = (all: Game[], hideAdult: boolean) => ({
   allGames: all,
   games: all.filter((g) => !g.hidden && !(hideAdult && isAdult(g))),
   hiddenGames: all.filter((g) => g.hidden),
 });
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, randPool: 0, randMood: 0, randHistory: [], vibration: true, theme: "auto", autostart: false, showUpdates: true, showRecent: true, showGems: true, showSizes: true, showReviews: true, onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1 };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], vibration: true, theme: "auto", autostart: false, showUpdates: true, showRecent: true, showGems: true, showSizes: true, showReviews: true, onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1 };
 function loadSettings(): Settings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
@@ -76,6 +79,9 @@ interface State {
   confirm: Game | null;
   egg: boolean;
   search: boolean;
+  kbd: KbdRequest | null;
+  openKbd: (r: KbdRequest) => void;
+  closeKbd: () => void;
   dice: Game | null;
   wheel: { strip: Game[]; win: number; total: number } | null;
   pageDice: boolean;
@@ -138,6 +144,9 @@ export const useStore = create<State>((set) => ({
   setQmSub: (qmSub) => set({ qmSub }),
   setConfirm: (confirm) => set({ confirm }),
   setSearch: (search) => set({ search }),
+  kbd: null,
+  openKbd: (kbd) => set({ kbd }),
+  closeKbd: () => set({ kbd: null }),
   setDice: (dice) => set({ dice }),
   setWheel: (wheel) => set({ wheel }),
   setReader: (reader) => set({ reader }),

@@ -63,7 +63,10 @@ function NameStep({ next }: { next: () => void }) {
   };
   const act = (i: number) => {
     setSel(i);
-    if (i === 0) { SFX.ok(); if (document.activeElement === field.current) field.current?.blur(); else field.current?.focus(); }
+    if (i === 0 && currentDevice() === "pad") {
+      SFX.ok();
+      useStore.getState().openKbd({ title: "Ton pseudo", value: useStore.getState().settings.name, max: 20, onChange: (v) => useStore.getState().setProfile({ name: v }) });
+    } else if (i === 0) { SFX.ok(); if (document.activeElement === field.current) field.current?.blur(); else field.current?.focus(); }
     if (i === 1) { SFX.ok(); file.current?.click(); }
     if (i === 2) { SFX.ok(); field.current?.blur(); next(); }
   };
