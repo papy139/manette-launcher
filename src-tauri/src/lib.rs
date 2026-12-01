@@ -167,6 +167,19 @@ async fn steam_assets(appids: Vec<String>) -> Result<std::collections::HashMap<S
 }
 
 #[tauri::command]
+async fn achievements(db: State<'_, Db>, game_id: i64) -> Result<steamapi::Achievements, String> {
+    let (key, appid) = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let appid = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?.into_iter().find(|s| s.0 == "Steam").map(|s| s.1);
+        (steamapi::get_key(&conn), appid)
+    };
+    let key = key.ok_or("nokey")?;
+    let appid = appid.filter(|a| !a.is_empty() && a.len() <= 10 && a.bytes().all(|b| b.is_ascii_digit())).ok_or("Pas un jeu Steam")?;
+    let steamid = steamapi::steam_id().ok_or("Compte Steam introuvable sur ce PC")?;
+    tauri::async_runtime::spawn_blocking(move || steamapi::fetch_achievements(&key, &steamid, &appid)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn steam_persona() -> Option<String> {
     steamapi::persona()
 }
@@ -253,7 +266,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_finished, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, achievements
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
