@@ -79,9 +79,10 @@ async fn get_meta(db: State<'_, Db>, app_id: String) -> Result<Option<meta::Stea
 /// Ouvre la base (dans le dossier de données de l'utilisateur).
 /// 1. Si elle est vide et qu'un export Playnite a été déposé dans `<données de l'app>\seed\`
 ///    (game.csv + data.js facultatif), il est importé (facultatif, pour garder ses notes).
-/// 2. À chaque démarrage, les jeux installés sur le PC (Steam, Epic) sont détectés et ajoutés.
-// ponytail: seuls les jeux INSTALLÉS sont détectés ; les jeux possédés non installés et le
-// temps de jeu viendront de localconfig.vdf / l'API Steam (docs/sources-de-jeux.md).
+/// 2. À chaque démarrage, les jeux installés (Steam, Epic) et les jeux Steam déjà lancés
+///    (avec temps de jeu et dernière partie) sont détectés et ajoutés.
+// ponytail: les jeux Steam possédés mais jamais lancés ne sont pas visibles sans l'API Steam
+// (clé personnelle, docs/sources-de-jeux.md) ; à ajouter si quelqu'un les réclame.
 fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?; // %APPDATA%\dev.local.manettelauncher
     std::fs::create_dir_all(&dir)?;
@@ -100,6 +101,11 @@ fn init_db(app: &tauri::App) -> Result<rusqlite::Connection, Box<dyn std::error:
     match scan::sync_installed(&mut conn, &found) {
         Ok(added) => println!("Jeux installés détectés : {} ({added} nouveaux)", found.len()),
         Err(e) => eprintln!("Détection des jeux installés impossible : {e}"), // l'app démarre quand même
+    }
+    let (played, names) = scan::steam_played();
+    match scan::sync_played(&mut conn, &played, &names) {
+        Ok(added) => println!("Jeux Steam déjà lancés : {} ({added} nouveaux)", played.len()),
+        Err(e) => eprintln!("Lecture du temps de jeu Steam impossible : {e}"),
     }
     Ok(conn)
 }

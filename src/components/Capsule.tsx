@@ -5,6 +5,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { ICONS } from "../icons";
 import { CDN } from "../media";
+import { DefaultArt } from "./DefaultArt";
 import type { Item } from "../rails";
 import type { Game } from "../types";
 
@@ -34,7 +35,7 @@ export function Capsule({ item, game, index, focused, rolling, onHover, onClick 
       ) : game.steamAppId && !failed ? (
         <img alt={game.name} src={CDN(game.steamAppId) + "header.jpg"} onError={() => setFailed(true)} />
       ) : (
-        <span className="ph">{game.name}</span>
+        <DefaultArt game={game} />
       )}
       {game && label && <span className="why">{label}</span>}
     </div>

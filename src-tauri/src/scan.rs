@@ -1,10 +1,10 @@
-//! Détection automatique des jeux INSTALLÉS sur le PC (Steam et Epic), à chaque démarrage.
-//! Première étape vers la détection complète (docs/sources-de-jeux.md) : sans export Playnite,
-//! l'app trouve déjà les jeux installés.
+//! Détection automatique des jeux du PC, à chaque démarrage (docs/sources-de-jeux.md) :
+//! jeux installés Steam et Epic, plus tous les jeux Steam déjà lancés avec leur temps de jeu.
 
 use crate::db::normalize;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Deserialize;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 /// Un jeu installé trouvé sur le disque.
@@ -63,43 +63,256 @@ pub fn epic_installed(manifests: &Path) -> Vec<Found> {
         .collect()
 }
 
+/// Ajoute un jeu inconnu et sa source. Même règle de fusion que l'import : même nom normalisé
+/// non vide et magasin différent → c'est le même jeu (ex. Brotato sur Steam et sur Epic).
+/// Renvoie vrai si une nouvelle ligne `games` a été créée.
+fn add_game(tx: &Transaction, store: &str, id: &str, name: &str, installed: bool, playtime: i64, last: i64) -> rusqlite::Result<bool> {
+    let norm = normalize(name);
+    let same: Option<i64> = if norm.is_empty() {
+        None
+    } else {
+        tx.query_row(
+            "SELECT g.id FROM games g WHERE g.norm = ?1
+             AND NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id = g.id AND s.store = ?2) LIMIT 1",
+            params![norm, store],
+            |r| r.get(0),
+        )
+        .optional()?
+    };
+    let game_id = match same {
+        Some(id) => id,
+        None => {
+            tx.execute("INSERT INTO games (name, norm) VALUES (?1, ?2)", params![name.trim(), norm])?;
+            tx.last_insert_rowid()
+        }
+    };
+    tx.execute(
+        "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions, last_played)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, NULLIF(?6, 0))",
+        params![game_id, store, id, installed, playtime, last],
+    )?;
+    Ok(same.is_none())
+}
+
 /// Met la base à jour avec les jeux installés trouvés. Renvoie le nombre de jeux ajoutés.
-/// - Tous les jeux Steam/Epic sont d'abord marqués « non installés », puis ceux trouvés « installés ».
-/// - Un jeu inconnu est ajouté. Même règle de fusion que l'import : même nom normalisé non vide
-///   et magasin différent → c'est le même jeu (ex. Brotato sur Steam et sur Epic).
+/// Tous les jeux Steam/Epic sont d'abord marqués « non installés », puis ceux trouvés « installés ».
 pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Result<usize> {
     let tx = conn.transaction()?;
     tx.execute("UPDATE game_sources SET installed = 0 WHERE store IN ('Steam', 'Epic')", [])?;
     let mut added = 0;
     for f in found {
         let known = tx.execute("UPDATE game_sources SET installed = 1 WHERE store = ?1 AND store_id = ?2", params![f.store, f.id])?;
+        if known == 0 && add_game(&tx, f.store, &f.id, &f.name, true, 0, 0)? {
+            added += 1;
+        }
+    }
+    tx.commit()?;
+    Ok(added)
+}
+
+/// Un jeu Steam déjà lancé, lu dans `localconfig.vdf`.
+#[derive(Debug, PartialEq)]
+pub struct Played {
+    pub appid: u32,
+    pub minutes: i64,
+    /// Dernière partie, en secondes depuis 1970 (0 si inconnue).
+    pub last: i64,
+}
+
+/// Lit le bloc `…/Software/Valve/Steam/apps` d'un `localconfig.vdf` (VDF texte) :
+/// `"<appid>" { "LastPlayed" "<secondes>" "Playtime" "<minutes>" … }`.
+pub fn parse_localconfig(vdf: &str) -> Vec<Played> {
+    let mut out: BTreeMap<u32, Played> = BTreeMap::new();
+    let mut path: Vec<String> = vec![];
+    let mut key: Option<String> = None;
+    let mut chars = vdf.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' => path.push(key.take().unwrap_or_default()),
+            '}' => {
+                path.pop();
+                key = None;
+            }
+            '"' => {
+                let mut s = String::new();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '\\' => s.extend(chars.next()),
+                        '"' => break,
+                        _ => s.push(c),
+                    }
+                }
+                let Some(k) = key.take() else {
+                    key = Some(s);
+                    continue;
+                };
+                // une valeur : on ne garde que …/Steam/apps/<appid>/{Playtime,LastPlayed}
+                let n = path.len();
+                let in_apps = n >= 3 && path[n - 2].eq_ignore_ascii_case("apps") && path[n - 3].eq_ignore_ascii_case("Steam");
+                let appid = path.last().and_then(|a| a.parse::<u32>().ok()).filter(|_| in_apps);
+                let (Some(appid), Ok(v)) = (appid, s.parse::<i64>()) else { continue };
+                let p = out.entry(appid).or_insert(Played { appid, minutes: 0, last: 0 });
+                match k.as_str() {
+                    "Playtime" => p.minutes = v,
+                    "LastPlayed" => p.last = v,
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    out.into_values().filter(|p| p.minutes > 0 || p.last > 0).collect()
+}
+
+/// Curseur de lecture binaire (little-endian) qui renvoie None au lieu de déborder.
+struct Cur<'a> {
+    b: &'a [u8],
+    p: usize,
+}
+impl<'a> Cur<'a> {
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let s = self.b.get(self.p..self.p.checked_add(n)?)?;
+        self.p += n;
+        Some(s)
+    }
+    fn u8(&mut self) -> Option<u8> {
+        Some(self.take(1)?[0])
+    }
+    fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    fn cstr(&mut self) -> Option<String> {
+        let len = self.b.get(self.p..)?.iter().position(|&c| c == 0)?;
+        let s = String::from_utf8_lossy(self.take(len)?).into_owned();
+        self.p += 1;
+        Some(s)
+    }
+}
+
+/// Nom et type (« game », « dlc », « tool »…) des appids demandés, lus dans `appcache/appinfo.vdf`
+/// (cache binaire du client Steam, formats v28 et v29). Fichier illisible : table vide.
+pub fn appinfo_names(data: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, (String, String)> {
+    let mut out = HashMap::new();
+    let mut c = Cur { b: data, p: 0 };
+    let magic = c.u32();
+    c.u32(); // univers
+    // v29 : les clés sont des numéros dans une table de chaînes placée en fin de fichier.
+    let strings: Option<Vec<String>> = match magic {
+        Some(0x0756_4429) => {
+            let Some(off) = c.take(8).and_then(|b| Some(u64::from_le_bytes(b.try_into().ok()?) as usize)) else { return out };
+            let mut t = Cur { b: data, p: off };
+            let Some(v) = t.u32().and_then(|n| (0..n).map(|_| t.cstr()).collect()) else { return out };
+            Some(v)
+        }
+        Some(0x0756_4428) => None,
+        _ => return out,
+    };
+    while let Some(appid) = c.u32().filter(|&a| a != 0) {
+        let Some(end) = c.u32().map(|size| c.p + size as usize) else { break };
+        if wanted.contains(&appid) {
+            // en-tête de l'entrée (60 octets) : état, date, jeton, sha1, n° de changement, sha1 binaire
+            let mut kv = Cur { b: data.get(..end).unwrap_or(&[]), p: c.p + 60 };
+            if let Some(found) = common_name_type(&mut kv, strings.as_deref()) {
+                out.insert(appid, found);
+            }
+        }
+        c.p = end;
+    }
+    out
+}
+
+/// Parcourt le KeyValues binaire d'une entrée et renvoie `appinfo/common/{name,type}`.
+fn common_name_type(c: &mut Cur, strings: Option<&[String]>) -> Option<(String, String)> {
+    let mut path: Vec<String> = vec![];
+    let (mut name, mut kind) = (None, None);
+    loop {
+        let t = c.u8()?;
+        if t == 8 || t == 11 {
+            path.pop();
+            if path.is_empty() {
+                break;
+            }
+            continue;
+        }
+        let key = match strings {
+            Some(s) => s.get(c.u32()? as usize)?.clone(),
+            None => c.cstr()?,
+        };
+        match t {
+            0 => path.push(key),
+            1 => {
+                let v = c.cstr()?;
+                if path.len() == 2 && path[1] == "common" {
+                    match key.as_str() {
+                        "name" => name = Some(v),
+                        "type" => kind = Some(v),
+                        _ => {}
+                    }
+                    if name.is_some() && kind.is_some() {
+                        break;
+                    }
+                }
+            }
+            2..=4 | 6 => {
+                c.take(4)?;
+            }
+            7 | 10 => {
+                c.take(8)?;
+            }
+            5 => while u16::from_le_bytes(c.take(2)?.try_into().ok()?) != 0 {},
+            _ => return None,
+        }
+    }
+    Some((name?, kind.unwrap_or_default()))
+}
+
+/// Jeux Steam déjà lancés (tous les comptes du PC), avec leur nom et leur type.
+pub fn steam_played() -> (Vec<Played>, HashMap<u32, (String, String)>) {
+    let Ok(steam) = steamlocate::SteamDir::locate() else { return Default::default() };
+    let mut played: Vec<Played> = std::fs::read_dir(steam.path().join("userdata"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|d| std::fs::read_to_string(d.path().join(r"config\localconfig.vdf")).ok())
+        .flat_map(|s| parse_localconfig(&s))
+        .collect();
+    // plusieurs comptes : on garde le plus grand temps et la date la plus récente
+    played.sort_by_key(|p| p.appid);
+    played.dedup_by(|b, a| {
+        let same = a.appid == b.appid;
+        if same {
+            a.minutes = a.minutes.max(b.minutes);
+            a.last = a.last.max(b.last);
+        }
+        same
+    });
+    let wanted = played.iter().map(|p| p.appid).collect();
+    let names = std::fs::read(steam.path().join(r"appcache\appinfo.vdf"))
+        .map(|d| appinfo_names(&d, &wanted))
+        .unwrap_or_default();
+    (played, names)
+}
+
+/// Reporte le temps de jeu et la dernière partie Steam dans la base (sans jamais baisser une
+/// valeur connue) et ajoute les jeux lancés mais absents. Renvoie le nombre de jeux ajoutés.
+pub fn sync_played(conn: &mut Connection, played: &[Played], names: &HashMap<u32, (String, String)>) -> rusqlite::Result<usize> {
+    let tx = conn.transaction()?;
+    let mut added = 0;
+    for p in played {
+        let id = p.appid.to_string();
+        let known = tx.execute(
+            "UPDATE game_sources SET playtime = max(playtime, ?1), last_played = NULLIF(max(coalesce(last_played, 0), ?2), 0)
+             WHERE store = 'Steam' AND store_id = ?3",
+            params![p.minutes * 60, p.last, id],
+        )?;
         if known > 0 {
             continue;
         }
-        let norm = normalize(&f.name);
-        let same: Option<i64> = if norm.is_empty() {
-            None
-        } else {
-            tx.query_row(
-                "SELECT g.id FROM games g WHERE g.norm = ?1
-                 AND NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id = g.id AND s.store = ?2) LIMIT 1",
-                params![norm, f.store],
-                |r| r.get(0),
-            )
-            .optional()?
-        };
-        let game_id = match same {
-            Some(id) => id,
-            None => {
-                tx.execute("INSERT INTO games (name, norm) VALUES (?1, ?2)", params![f.name.trim(), norm])?;
-                added += 1;
-                tx.last_insert_rowid()
-            }
-        };
-        tx.execute(
-            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES (?1, ?2, ?3, 1, 0, 0)",
-            params![game_id, f.store, f.id],
-        )?;
+        // inconnu : ajouté seulement si appinfo dit que c'est un jeu (pas un outil, une démo, un DLC)
+        let Some((name, _)) = names.get(&p.appid).filter(|(_, t)| t.eq_ignore_ascii_case("game")) else { continue };
+        if add_game(&tx, "Steam", &id, name, false, p.minutes * 60, p.last)? {
+            added += 1;
+        }
     }
     tx.commit()?;
     Ok(added)
@@ -141,7 +354,7 @@ mod tests {
     fn sync_marks_installed_adds_new_and_unmarks_removed() {
         let mut c = mem();
         c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Portal 2', 'portal2'), (2, 'Team Fortress 2', 'teamfortress2')", []).unwrap();
-        c.execute("INSERT INTO game_sources VALUES (1, 'Steam', '620', 0, 0, 0), (2, 'Steam', '440', 1, 0, 0)", []).unwrap();
+        c.execute("INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES (1, 'Steam', '620', 0, 0, 0), (2, 'Steam', '440', 1, 0, 0)", []).unwrap();
         let new = sync_installed(&mut c, &[found("Steam", "620", "Portal 2"), found("Steam", "400", "Portal")]).unwrap();
         assert_eq!(new, 1); // Portal ajouté
         assert_eq!(installed(&c, "Steam", "620"), Some(true)); // Portal 2 installé
@@ -153,10 +366,106 @@ mod tests {
     fn sync_merges_an_epic_game_with_the_same_steam_game() {
         let mut c = mem();
         c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Brotato', 'brotato')", []).unwrap();
-        c.execute("INSERT INTO game_sources VALUES (1, 'Steam', '1942280', 0, 0, 0)", []).unwrap();
+        c.execute("INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES (1, 'Steam', '1942280', 0, 0, 0)", []).unwrap();
         let new = sync_installed(&mut c, &[found("Epic", "abc", "Brotato")]).unwrap();
         assert_eq!(new, 0);
         let game: i64 = c.query_row("SELECT game_id FROM game_sources WHERE store='Epic'", [], |r| r.get(0)).unwrap();
         assert_eq!(game, 1);
+    }
+
+    #[test]
+    fn localconfig_playtime_is_read_only_under_steam_apps() {
+        let vdf = r#""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" {
+            "7" { "cloud" { "last_sync_state" "synchronized" } }
+            "440" { "LastPlayed" "1796076472" "Playtime" "44794" "autocloud" { "lastlaunch" "1" } }
+            "620" { "Playtime" "30" }
+        } } } } "apps" { "999" { "Playtime" "5" } } }"#;
+        assert_eq!(
+            parse_localconfig(vdf),
+            vec![Played { appid: 440, minutes: 44794, last: 1796076472 }, Played { appid: 620, minutes: 30, last: 0 }]
+        );
+    }
+
+    /// Petit appinfo.vdf v29 : deux entrées (un jeu, un outil), table de chaînes à la fin.
+    fn appinfo_v29() -> Vec<u8> {
+        let strings = ["appinfo", "common", "name", "type"];
+        let entry = |appid: u32, name: &str, kind: &str| {
+            let mut kv = vec![0u8];
+            kv.extend(0u32.to_le_bytes()); // appinfo {
+            kv.push(0);
+            kv.extend(1u32.to_le_bytes()); // common {
+            for (k, v) in [(2u32, name), (3, kind)] {
+                kv.push(1);
+                kv.extend(k.to_le_bytes());
+                kv.extend(v.as_bytes());
+                kv.push(0);
+            }
+            kv.extend([8, 8]); // } }
+            let mut e = appid.to_le_bytes().to_vec();
+            e.extend(((60 + kv.len()) as u32).to_le_bytes());
+            e.extend([0u8; 60]);
+            e.extend(kv);
+            e
+        };
+        let mut body = [entry(440, "Team Fortress 2", "Game"), entry(228980, "Redist", "Tool")].concat();
+        body.extend(0u32.to_le_bytes()); // fin des entrées
+        let mut f = 0x0756_4429u32.to_le_bytes().to_vec();
+        f.extend(1u32.to_le_bytes());
+        f.extend(((16 + body.len()) as u64).to_le_bytes());
+        f.extend(body);
+        f.extend((strings.len() as u32).to_le_bytes());
+        for s in strings {
+            f.extend(s.as_bytes());
+            f.push(0);
+        }
+        f
+    }
+
+    #[test]
+    fn appinfo_v29_gives_name_and_type() {
+        let names = appinfo_names(&appinfo_v29(), &HashSet::from([440, 228980, 1]));
+        assert_eq!(names.get(&440), Some(&("Team Fortress 2".into(), "Game".into())));
+        assert_eq!(names.get(&228980), Some(&("Redist".into(), "Tool".into())));
+        assert_eq!(names.len(), 2);
+        assert!(appinfo_names(b"pas un appinfo", &HashSet::from([440])).is_empty());
+    }
+
+    #[test]
+    fn sync_played_updates_known_and_adds_only_games() {
+        let mut c = mem();
+        c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Portal 2', 'portal2')", []).unwrap();
+        c.execute("INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES (1, 'Steam', '620', 1, 99999, 0)", []).unwrap();
+        let played = [
+            Played { appid: 620, minutes: 10, last: 1700000000 },
+            Played { appid: 440, minutes: 60, last: 1800000000 },
+            Played { appid: 228980, minutes: 5, last: 0 },
+        ];
+        let names = HashMap::from([(440, ("Team Fortress 2".into(), "game".into())), (228980, ("Redist".into(), "Tool".into()))]);
+        assert_eq!(sync_played(&mut c, &played, &names).unwrap(), 1);
+        let get = |id: &str| c.query_row("SELECT playtime, last_played FROM game_sources WHERE store_id=?1", [id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?))).ok();
+        assert_eq!(get("620"), Some((99999, Some(1700000000)))); // temps jamais baissé
+        assert_eq!(get("440"), Some((3600, Some(1800000000))));
+        assert_eq!(get("228980"), None); // un outil n'est pas ajouté
+    }
+
+    /// Lecture des vrais fichiers Steam du PC (ignoré si Steam est absent, comme en CI).
+    #[test]
+    fn real_steam_files() {
+        let (played, names) = steam_played();
+        if played.is_empty() {
+            eprintln!("Steam absent : test ignoré");
+            return;
+        }
+        let games = names.values().filter(|(_, t)| t.eq_ignore_ascii_case("game")).count();
+        eprintln!("{} jeux lancés, {} noms trouvés dont {games} jeux", played.len(), names.len());
+        assert!(names.len() * 2 > played.len(), "la plupart des noms doivent être trouvés");
+        // nouvel utilisateur (base vide) : ses jeux lancés arrivent avec temps et date
+        let mut c = mem();
+        sync_installed(&mut c, &steam_installed()).unwrap();
+        sync_played(&mut c, &played, &names).unwrap();
+        let all = crate::db::all_games(&c).unwrap().len();
+        let with_time: i64 = c.query_row("SELECT count(DISTINCT game_id) FROM game_sources WHERE playtime > 0", [], |r| r.get(0)).unwrap();
+        eprintln!("base neuve : {all} jeux, {with_time} avec temps de jeu");
+        assert!(with_time > 0);
     }
 }

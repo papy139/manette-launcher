@@ -101,9 +101,19 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .card { position: relative; flex: 0 0 auto; aspect-ratio: 2 / 3; background: linear-gradient(160deg, #1b1b22, #0c0c10); cursor: pointer;
   transition: transform var(--t-focus) var(--ease), opacity 160ms linear, box-shadow var(--t-focus) var(--ease), filter var(--t-focus) linear; }
 .card img { width: 100%; height: 100%; object-fit: cover; }
-.card .ph { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: .8rem; border: 1px solid var(--line-2);
-  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 18%, #1d1d25), #0b0b0e);
-  font-family: var(--f-display); font-weight: 900; font-size: 1rem; line-height: 1.1; text-transform: uppercase; overflow-wrap: anywhere; }
+/* Jaquette par défaut (DefaultArt) : --h = teinte propre au jeu */
+.card .ph { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: .8rem; overflow: hidden;
+  border: 1px solid oklch(78% .15 var(--h) / .35);
+  background:
+    repeating-linear-gradient(135deg, transparent 0 .7rem, oklch(78% .15 var(--h) / .06) .7rem calc(.7rem + 1px)),
+    radial-gradient(120% 70% at 100% 0%, oklch(50% .19 var(--h) / .6), transparent 65%),
+    linear-gradient(165deg, oklch(24% .05 var(--h)), #0b0b0e 75%);
+  font-family: var(--f-display); font-weight: 900; font-size: .8rem; line-height: 1.15; text-transform: uppercase; overflow-wrap: break-word; hyphens: auto; }
+.ph b { position: relative; font: inherit; padding-left: .5rem; border-left: 3px solid oklch(80% .16 var(--h));
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.ph-mono { position: absolute; top: 22%; left: 0; right: 0; text-align: center; font-style: normal; font-size: 3rem; line-height: 1; letter-spacing: -.02em; white-space: nowrap;
+  color: transparent; -webkit-text-stroke: 2px oklch(80% .16 var(--h) / .4); }
+.ph-store { position: absolute; top: .8rem; left: .8rem; font-family: var(--f-text); font-weight: 700; font-size: .6rem; letter-spacing: .22em; color: var(--ink-2); }
 .card.focus { opacity: 1 !important; filter: none !important; transform: scale(1.08); box-shadow: var(--halo); z-index: 2; }
 .card.focus::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%) no-repeat; background-size: 260% 100%; animation: glint 450ms var(--ease) both; }
@@ -149,7 +159,9 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .strip { display: flex; gap: 1.1rem; transition: transform var(--t) var(--ease); }
 .card.cap { height: var(--rh); aspect-ratio: 460 / 215; filter: brightness(.5) saturate(.7); }
 .row.on .card.cap { filter: brightness(.75); }
-.cap .ph { align-items: flex-start; } /* le nom en haut, l'étiquette en bas */
+.cap .ph { justify-content: flex-start; } /* le nom en haut, l'étiquette en bas */
+.cap .ph-mono { font-size: 2.6rem; top: auto; bottom: .3rem; left: auto; right: .8rem; }
+.cap .ph-store { display: none; }
 .cap .why { position: absolute; left: 0; bottom: 0; padding: .25rem .55rem; background: rgba(6,6,8,.78); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink);
   border-left: 3px solid var(--accent); }
 .cap.dice { display: grid; place-items: center; background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 22%, #17171d), #0b0b0e); border: 1px solid var(--line-2); }

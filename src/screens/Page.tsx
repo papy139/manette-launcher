@@ -99,7 +99,7 @@ export function Page() {
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const stats: [string, string, boolean][] = [
     [game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h", game.playtime ? "Jouées" : "Jamais lancé", true],
-    [game.lastPlayed ? shortDate(game.lastPlayed) : "-", "Dernière partie", false],
+    [game.lastPlayed ? shortDate(game.lastPlayed) : game.playtime ? "Inconnue" : "Jamais", "Dernière partie", false],
     ...(dur ? [[dur[0], dur[1], false] as [string, string, boolean]] : []),
     ...(meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [string, string, boolean]] : []),
   ];

@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS game_sources (
     installed INTEGER NOT NULL,
     playtime  INTEGER NOT NULL,   -- secondes
     sessions  INTEGER NOT NULL,
+    last_played INTEGER,          -- secondes depuis 1970, NULL si inconnue
     PRIMARY KEY (store, store_id)
 );
 
@@ -62,6 +63,11 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch("PRAGMA foreign_keys = ON;")?;
     conn.execute_batch(SCHEMA)?;
+    // base créée par la v0.1.0 : la colonne last_played n'existait pas
+    let has: bool = conn.query_row("SELECT count(*) FROM pragma_table_info('game_sources') WHERE name = 'last_played'", [], |r| r.get(0))?;
+    if !has {
+        conn.execute_batch("ALTER TABLE game_sources ADD COLUMN last_played INTEGER")?;
+    }
     Ok(conn)
 }
 
@@ -228,7 +234,7 @@ pub struct GameRow {
     playtime: i64, // cumul de tous les magasins, en secondes
     steam_app_id: Option<String>,
     epic_app_name: Option<String>,
-    last_played: Option<i64>, // pas encore alimenté : toujours None
+    last_played: Option<i64>, // la plus récente de tous les magasins
 }
 
 /// Sources d'un jeu : (magasin, id, installé).
@@ -251,7 +257,7 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
         "SELECT g.id, g.name, g.norm, g.tags, g.finished, g.pad, g.genre, g.modes, g.duration, g.pitch,
                 group_concat(s.store), max(s.installed), sum(s.playtime),
                 max(CASE WHEN s.store = 'Steam' THEN s.store_id END),
-                max(CASE WHEN s.store = 'Epic' THEN s.store_id END)
+                max(CASE WHEN s.store = 'Epic' THEN s.store_id END), max(s.last_played)
          FROM games g JOIN game_sources s ON s.game_id = g.id
          GROUP BY g.id",
     )?;
@@ -272,7 +278,7 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             playtime: r.get(12)?,
             steam_app_id: r.get(13)?,
             epic_app_name: r.get(14)?,
-            last_played: None,
+            last_played: r.get(15)?,
         })
     })?;
     rows.collect()
