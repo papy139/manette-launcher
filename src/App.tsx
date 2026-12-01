@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
-import { FONTS } from "./components/Customize";
+import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
 import { Splash } from "./components/Splash";
 import { Toast } from "./components/Toast";
@@ -14,8 +14,9 @@ import { initMedia, refreshVolume } from "./media";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
 import { Page } from "./screens/Page";
+import { startMusic } from "./music";
 import { SFX, unlockAudio } from "./sfx";
-import { loadGames, useStore } from "./store";
+import { loadGames, QM_PARENT, useStore } from "./store";
 
 let artStarted = false;
 const findArt = async () => {
@@ -44,6 +45,7 @@ export default function App() {
     initAmbience([...bgRef.current!.children] as HTMLElement[], [...frameRef.current!.querySelectorAll<HTMLElement>(".fimg")], fxRef.current!);
     initMedia(frameRef.current!);
     const stopFx = startFx(fxRef.current!);
+    startMusic();
     const stopInput = startInput();
     const offDevice = onDevice(setDevice);
     if (!useStore.getState().settings.name) {
@@ -83,7 +85,7 @@ export default function App() {
     }
     if (s.confirm) { if (a === "b") { SFX.back(); s.setConfirm(null); } return; }
     if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
-    if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(null) : s.setQm(false); } return; }
+    if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(QM_PARENT[s.qmSub] ?? null) : s.setQm(false); } return; }
     if (a === "x") return s.showToast("La recherche arrive bientôt");
     if ((a === "lb" || a === "rb") && s.screen !== "page") {
       const next = a === "lb" ? "home" : "lib";

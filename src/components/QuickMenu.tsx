@@ -1,102 +1,41 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useRef, useState } from "react";
-import { ICONS, type IconName } from "../icons";
-import { currentDevice, onAction } from "../input";
-import { moveInRow } from "../nav";
+import { useEffect, useState } from "react";
 import { SFX } from "../sfx";
-import { useStore } from "../store";
+import { useStore, type QmSub } from "../store";
 import { Glyph } from "./Glyph";
-import { Profile } from "./Profile";
-import { Customize } from "./Customize";
+import { AvatarPicker } from "./Profile";
+import { advancedRows, mainRows, Panel, PANELS } from "./Settings";
 import { SteamKey } from "./SteamKey";
 
-type Key = "profile" | "custom" | "music" | "ui" | "fx" | "volume" | "full" | "steam";
-const ITEMS: { k: Key; icon: IconName; label: string }[] = [
-  { k: "profile", icon: "solo", label: "Profil" },
-  { k: "custom", icon: "brush", label: "Personnalisation" },
-  { k: "music", icon: "music", label: "Son des bandes-annonces" },
-  { k: "ui", icon: "click", label: "Sons d'interface" },
-  { k: "fx", icon: "spark", label: "Effets d'ambiance" },
-  { k: "volume", icon: "vol", label: "Volume" },
-  { k: "full", icon: "full", label: "Plein écran" },
-  { k: "steam", icon: "key", label: "Tous mes jeux Steam" },
-];
+const TITLES: Record<NonNullable<QmSub>, string> = {
+  profile: "Profil", avatar: "Avatar", sound: "Son", display: "Affichage", advanced: "Avancé", steam: "Tous mes jeux Steam",
+};
 
 export function QuickMenu() {
   const open = useStore((s) => s.qmOpen);
   const sub = useStore((s) => s.qmSub);
   const [hasKey, setHasKey] = useState(false);
-  const settings = useStore((s) => s.settings);
-  const [sel, setSel] = useState(0);
-  const selRef = useRef(0);
-  selRef.current = sel;
   const [full, setFull] = useState(false);
 
   useEffect(() => {
     document.body.classList.toggle("qm", open);
-    if (open) { setSel(0); void getCurrentWindow().isFullscreen().then(setFull); invoke<boolean>("steam_key_status").then(setHasKey, () => {}); }
+    if (open) { void getCurrentWindow().isFullscreen().then(setFull); invoke<boolean>("steam_key_status").then(setHasKey, () => {}); }
   }, [open]);
-
-  const change = (i: number, dir: -1 | 1) => {
-    const s = useStore.getState();
-    const k = ITEMS[i]!.k;
-    SFX.toggle();
-    if (k === "steam" || k === "profile" || k === "custom") return s.setQmSub(k);
-    if (k === "volume") return s.setVolume(s.settings.volume + dir * 0.1);
-    if (k === "full") { const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); return; }
-    s.toggleSetting(k);
-  };
-
-  useEffect(() => onAction((a) => {
-    const s = useStore.getState();
-    if (!s.qmOpen || s.qmSub) return;
-    const cur = selRef.current;
-    if (a === "up" || a === "down") {
-      const n = moveInRow(cur, ITEMS.length, a === "up" ? -1 : 1);
-      if (n === null) return SFX.edge();
-      SFX.move();
-      setSel(n);
-    } else if (a === "left" || a === "right") {
-      const k = ITEMS[cur]!.k;
-      if (k === "volume") change(cur, a === "left" ? -1 : 1);
-    } else if (a === "a") {
-      change(cur, 1);
-    }
-  }), []);
 
   return (
     <>
       <div id="qmDim" onClick={() => { SFX.back(); useStore.getState().setQm(false); }} />
       <aside id="qm">
-        <h3>{sub === "steam" ? "Tous mes jeux Steam" : sub === "profile" ? "Profil" : sub === "custom" ? "Personnalisation" : "Paramètres"}</h3>
+        <h3>{sub ? TITLES[sub] : "Paramètres"}</h3>
+        {open && sub === null && <Panel key="main" id={null} rows={mainRows(full, setFull, hasKey)} />}
+        {sub === "profile" && <Panel key="profile" id="profile" rows={PANELS.profile} />}
+        {sub === "sound" && <Panel key="sound" id="sound" rows={PANELS.sound} />}
+        {sub === "display" && <Panel key="display" id="display" rows={PANELS.display} />}
+        {sub === "advanced" && <Panel key="advanced" id="advanced" rows={advancedRows(hasKey)} />}
+        {sub === "avatar" && <AvatarPicker />}
         {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
-        {sub === "profile" && <Profile />}
-        {sub === "custom" && <Customize />}
-        <div id="qmList" hidden={!!sub}>
-          {ITEMS.map((it, i) => (
-            <div key={it.k} className={`qi${i === sel ? " sel" : ""}`}
-              onMouseEnter={() => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } }}
-              onClick={() => change(i, 1)}>
-              {ICONS[it.icon]}
-              <span>{it.label}</span>
-              <span className="val">
-                {it.k === "custom" ? (
-                  <span className="txt">›</span>
-                ) : it.k === "profile" ? (
-                  <span className="txt">{settings.name || "Joueur"}</span>
-                ) : it.k === "steam" ? (
-                  <span className="txt">{hasKey ? "Activé" : "Non"}</span>
-                ) : it.k === "volume" ? (
-                  <span className="vol">{Array.from({ length: 10 }, (_, j) => <i key={j} className={j < Math.round(settings.volume * 10) ? "on" : ""} />)}</span>
-                ) : (
-                  <span className={`sw${(it.k === "full" ? full : settings[it.k as "music" | "ui" | "fx"]) ? " on" : ""}`} />
-                )}
-              </span>
-            </div>
-          ))}
-        </div>
-        <p id="qmHint" hidden={!!sub}><Glyph a="b" /> pour fermer · <Glyph a="sound" /> coupe le son à tout moment</p>
+        <p id="qmHint"><Glyph a="b" /> {sub ? "pour revenir" : "pour fermer"} · <Glyph a="sound" /> coupe le son à tout moment</p>
       </aside>
     </>
   );

@@ -5,10 +5,8 @@ import { ICONS } from "../icons";
 import { moveInGrid } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
-import { Glyph } from "./Glyph";
 
 const COLS = 5;
-const MAX_NAME = 20;
 
 export function Avatar({ appid, name, className }: { appid: string | null; name: string; className?: string }) {
   const photo = useStore((s) => s.settings.photo);
@@ -27,7 +25,7 @@ async function squarePhoto(file: File): Promise<string> {
   return c.toDataURL("image/jpeg", 0.88);
 }
 
-export function Profile() {
+export function AvatarPicker() {
   const games = useStore((s) => s.games);
   const { name, avatar, photo } = useStore((s) => s.settings);
   const choices = useMemo(() => {
@@ -43,12 +41,9 @@ export function Profile() {
       () => { SFX.edge(); useStore.getState().showToast("Cette image est illisible"); },
     );
   };
-  const [sel, setSel] = useState(-1);
-  const field = useRef<HTMLInputElement>(null);
+  const [sel, setSel] = useState(0);
   const latest = useRef({ sel, choices });
   latest.current = { sel, choices };
-
-  useEffect(() => { if (sel !== -1) field.current?.blur(); }, [sel]);
 
   const pick = (i: number) => {
     setSel(i);
@@ -60,21 +55,12 @@ export function Profile() {
 
   useEffect(() => onAction((a) => {
     const s = useStore.getState();
-    if (!s.qmOpen || s.qmSub !== "profile") return;
+    if (!s.qmOpen || s.qmSub !== "avatar") return;
     const { sel, choices } = latest.current;
-    if (a === "a") {
-      if (sel === -1) { SFX.ok(); field.current?.focus(); } else pick(sel);
-      return;
-    }
+    if (a === "a") return pick(sel);
     if (a !== "up" && a !== "down" && a !== "left" && a !== "right") return;
-    if (sel === -1) {
-      if (a !== "down") return SFX.edge();
-      SFX.rail();
-      return setSel(0);
-    }
     const n = moveInGrid(sel, choices.length, COLS, a);
-    if (n === "out-up") { SFX.rail(); return setSel(-1); }
-    if (n === null) return SFX.edge();
+    if (n === null || n === "out-up") return SFX.edge();
     SFX.move();
     setSel(n);
   }), []);
@@ -86,13 +72,7 @@ export function Profile() {
         <Avatar appid={avatar} name={name} className="big" />
         <b>{name || "Joueur"}</b>
       </div>
-      <div className="label">Pseudo</div>
-      <div className={`qi${sel === -1 ? " sel" : ""}`} onMouseEnter={hover(-1)} onClick={() => field.current?.focus()}>
-        <input ref={field} id="nameField" type="text" spellCheck={false} autoComplete="off" maxLength={MAX_NAME}
-          value={name} placeholder="Joueur" onFocus={() => setSel(-1)}
-          onChange={(e) => useStore.getState().setProfile({ name: e.target.value })} />
-      </div>
-      <div className="label">Avatar · votre photo ou vos jeux les plus joués</div>
+      <div className="label">Votre photo ou vos jeux les plus joués</div>
       <div className="avGrid">
         {choices.map((c, i) => (
           <span key={c ?? "none"} className={`avCell${sel === i ? " sel" : ""}${c === avatar ? " on" : ""}`}
@@ -102,7 +82,6 @@ export function Profile() {
         ))}
       </div>
       <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
-      <p className="qmText dim"><Glyph a="a" /> pour choisir · <Glyph a="b" /> pour revenir</p>
     </div>
   );
 }

@@ -38,8 +38,8 @@ export function initMedia(frame: HTMLElement): void {
 }
 
 const target = () => {
-  const { music, volume } = useStore.getState().settings;
-  return music ? VOL[kind] * volume : 0;
+  const { music, volume, volTrailer } = useStore.getState().settings;
+  return music ? VOL[kind] * volume * volTrailer : 0;
 };
 
 function ramp(p: Player, to: number, ms: number, done?: () => void) {
@@ -112,3 +112,5 @@ export function setFrameShot(url: string | null): void {
     if (active && active.v.readyState >= 2) active.v.classList.add("on");
   }
 }
+
+export const trailerAudible = (): boolean => players.some((p) => p.url !== null && !p.v.paused && !p.v.muted && p.v.volume > 0.03);

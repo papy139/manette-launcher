@@ -12,15 +12,20 @@ export interface Settings {
   sfxPack: SfxPack;
   font: FontKind;
   clock24: boolean;
+  bgm: boolean;
+  volTrailer: number;
+  volUi: number;
+  volBgm: number;
 }
 export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
 export type FontKind = "neon" | "sport" | "systeme" | "terminal";
 export type SplashKind = "neon" | "blocs" | "jaquettes" | "aucun";
 type Toggle = "music" | "ui" | "fx";
-export type QmSub = null | "steam" | "profile" | "custom";
+export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "advanced" | "steam";
+export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", steam: "advanced" };
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5 };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };

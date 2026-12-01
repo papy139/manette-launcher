@@ -1,6 +1,7 @@
 import { useStore, type SfxPack } from "./store";
 
 let ctx: AudioContext | null = null;
+export const audioCtx = (): AudioContext | null => ctx;
 
 export function unlockAudio(): void {
   ctx ??= new AudioContext();
@@ -17,7 +18,7 @@ export const SFX_PACKS: Record<SfxPack, Pack> = {
   bulle: { label: "Bulles", type: "sine", f: 0.8, sweep: 1.7, dur: 1.3, vol: 1 },
 };
 function blip(b: Blip): void {
-  const { ui, volume, sfxPack } = useStore.getState().settings;
+  const { ui, volume, volUi, sfxPack } = useStore.getState().settings;
   if (!ui || !ctx) return;
   const p = SFX_PACKS[sfxPack] ?? SFX_PACKS.neon;
   const f = b.f * p.f, f2 = p.sweep ? f * p.sweep : (b.f2 ?? b.f) * p.f;
@@ -27,7 +28,7 @@ function blip(b: Blip): void {
   o.frequency.setValueAtTime(f, t);
   o.frequency.exponentialRampToValueAtTime(f2, t + dur);
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(vol * volume, t + 0.004);
+  g.gain.linearRampToValueAtTime(vol * volume * volUi, t + 0.004);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(ctx.destination);
   o.start(t);
