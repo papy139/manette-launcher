@@ -20,16 +20,18 @@ export interface Settings {
   libSort: number;
   libPlatform: number;
   libMood: number;
+  completion: boolean;
+  showFps: boolean;
 }
 export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
 export type FontKind = "neon" | "sport" | "systeme" | "terminal";
 export type SplashKind = "neon" | "blocs" | "jaquettes" | "aucun";
 type Toggle = "music" | "ui" | "fx";
-export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "advanced" | "steam";
+export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "extras" | "advanced" | "steam";
 export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", steam: "advanced" };
 
 const SETTINGS_KEY = "launcher-settings";
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0 };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, completion: false, showFps: false };
 function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
@@ -50,12 +52,16 @@ interface State {
   confirm: Game | null;
   egg: boolean;
   search: boolean;
+  dice: Game | null;
+  wheel: { strip: Game[]; win: number } | null;
+  pageDice: boolean;
+  reader: boolean;
   settings: Settings;
   splashReplay: number;
   toast: { text: string; icon?: string; at: number } | null;
   setGames: (g: Game[]) => void;
   setScreen: (s: Section) => void;
-  openPage: (id: number, from: Section) => void;
+  openPage: (id: number, from: Section, dice?: boolean) => void;
   closePage: () => void;
   setDevice: (d: Device) => void;
   setQm: (open: boolean) => void;
@@ -63,6 +69,9 @@ interface State {
   setConfirm: (g: Game | null) => void;
   setEgg: (on: boolean) => void;
   setSearch: (open: boolean) => void;
+  setDice: (g: Game | null) => void;
+  setWheel: (w: { strip: Game[]; win: number } | null) => void;
+  setReader: (open: boolean) => void;
   setProfile: (p: Partial<Pick<Settings, "name" | "avatar" | "photo">>) => void;
   setSplash: (k: SplashKind) => void;
   setOpt: (p: Partial<Settings>) => void;
@@ -84,18 +93,25 @@ export const useStore = create<State>((set) => ({
   confirm: null,
   egg: false,
   search: false,
+  dice: null,
+  wheel: null,
+  pageDice: false,
+  reader: false,
   settings: loadSettings(),
   splashReplay: 0,
   toast: null,
   setGames: (games) => set({ games }),
   setScreen: (screen) => set({ screen }),
-  openPage: (id, from) => set({ screen: "page", pageGameId: id, from }),
-  closePage: () => set((s) => ({ screen: s.from })),
+  openPage: (id, from, dice = false) => set({ screen: "page", pageGameId: id, from, pageDice: dice }),
+  closePage: () => set((s) => ({ screen: s.from, pageDice: false, reader: false })),
   setDevice: (device) => set({ device }),
   setQm: (qmOpen) => set({ qmOpen, qmSub: null }),
   setQmSub: (qmSub) => set({ qmSub }),
   setConfirm: (confirm) => set({ confirm }),
   setSearch: (search) => set({ search }),
+  setDice: (dice) => set({ dice }),
+  setWheel: (wheel) => set({ wheel }),
+  setReader: (reader) => set({ reader }),
   setEgg: (egg) => set((s) => (s.egg === egg ? s : { egg })),
   setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
   setOpt: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),

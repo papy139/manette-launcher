@@ -3,7 +3,7 @@ import { focusGame } from "../ambience";
 import { Capsule } from "../components/Capsule";
 import { Glyph } from "../components/Glyph";
 import { Ident } from "../components/Ident";
-import { Roulette } from "../components/Roulette";
+import { pickGame, rollDice } from "../dice";
 import { bump, press } from "../feedback";
 import { Facts } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
@@ -12,7 +12,6 @@ import { moveInRow } from "../nav";
 import { buildRows, daySeed } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
-import type { Game } from "../types";
 
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
@@ -24,10 +23,8 @@ export function Home() {
   const [hr, setHr] = useState(0);
   const [hc, setHc] = useState([0, 0, 0]);
   const [scroll, setScroll] = useState([0, 0, 0]);
-  const [dice, setDice] = useState<Game | null>(null);
-  const [rolling, setRolling] = useState(false);
-  const [wheel, setWheel] = useState<{ strip: Game[]; win: number } | null>(null);
-  const rollingRef = useRef(false);
+  const dice = useStore((s) => s.dice);
+  const rolling = useStore((s) => s.wheel !== null);
   const stripRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rowsRef = useRef<HTMLDivElement>(null);
 
@@ -35,28 +32,10 @@ export function Home() {
   const item = row?.items[hc[hr] ?? 0];
   const game = item ? (item.dice ? dice : item.game) : null;
 
-  const pick = () => { const all = useStore.getState().games; return all[Math.floor(Math.random() * all.length)] ?? null; };
-  const roll = () => {
-    if (rollingRef.current || !useStore.getState().games.length) return;
-    rollingRef.current = true;
-    setRolling(true);
-    const win = 40 + Math.floor(Math.random() * 6);
-    const strip = Array.from({ length: win + 6 }, pick) as Game[];
-    setWheel({ strip, win });
-  };
-  const landed = () => {
-    if (!wheel) return;
-    setDice(wheel.strip[wheel.win]!);
-    setWheel(null);
-    rollingRef.current = false;
-    setRolling(false);
-    const card = document.querySelector(".cap.dice");
-    card?.classList.add("jackpot");
-    setTimeout(() => card?.classList.remove("jackpot"), 600);
-  };
+  const roll = rollDice;
 
   useEffect(() => { if (visible) focusGame(game, rolling ? "none" : "home"); }, [game, visible, rolling]);
-  useEffect(() => { if (visible && item?.dice && !dice) setDice(pick()); }, [item, visible]);
+  useEffect(() => { if (visible && item?.dice && !dice) useStore.getState().setDice(pickGame()); }, [item, visible]);
 
   const select = (ri: number, ci: number, withScroll: boolean) => {
     setHr(ri);
@@ -73,7 +52,7 @@ export function Home() {
   latest.current = { rows, hr, hc, item, game };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== "home" || s.qmOpen || s.confirm || s.search || rollingRef.current) return;
+    if (s.screen !== "home" || s.qmOpen || s.confirm || s.search || s.wheel) return;
     const { rows, hr, hc, item, game } = latest.current;
     const count = rows[hr]?.items.length ?? 0;
     if (a === "left" || a === "right") {
@@ -144,8 +123,8 @@ export function Home() {
                     index={ci}
                     focused={ri === hr && ci === (hc[ri] ?? 0)}
                     rolling={rolling}
-                    onHover={() => { if (currentDevice() === "mouse" && !rollingRef.current && (ri !== hr || ci !== hc[ri])) { SFX.move(); select(ri, ci, false); } }}
-                    onClick={() => { if (!rollingRef.current) openOrRoll(it, it.dice ? dice : it.game); }}
+                    onHover={() => { if (currentDevice() === "mouse" && !useStore.getState().wheel && (ri !== hr || ci !== hc[ri])) { SFX.move(); select(ri, ci, false); } }}
+                    onClick={() => { if (!useStore.getState().wheel) openOrRoll(it, it.dice ? dice : it.game); }}
                   />
                 ))}
               </div>
@@ -153,7 +132,6 @@ export function Home() {
           </div>
         ))}
       </div>
-      {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={games.length} onDone={landed} />}
     </section>
   );
 }

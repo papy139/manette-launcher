@@ -14,10 +14,10 @@ import { useStore } from "../store";
 function metrics(w: number, h: number) {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   const cardH = Math.min(600, Math.max(140, innerHeight * 0.25));
-  const cardW = (cardH * 2) / 3, gapX = 1.3 * rem, gapY = 1.8 * rem;
-  const cols = Math.max(1, Math.floor((w + gapX) / (cardW + gapX)));
+  const cardW = (cardH * 2) / 3, gapX = 1.3 * rem, gapY = 1.8 * rem, content = w - 1.6 * rem, inner = content - 0.8 * rem;
+  const cols = Math.max(1, Math.floor((inner + gapX) / (cardW + gapX)));
   const fullRows = Math.max(1, Math.floor((h - 4.4 * rem + gapY) / (cardH + gapY)));
-  return { cardH, cardW, gapX, rowH: cardH + gapY, cols, fullRows, rowsVisible: Math.max(1, Math.ceil(h / (cardH + gapY))) };
+  return { cardH, cardW, gapX, content, rowH: cardH + gapY, cols, fullRows, rowsVisible: Math.max(1, Math.ceil(h / (cardH + gapY))) };
 }
 
 export function Library({ fav = false }: { fav?: boolean }) {
@@ -49,7 +49,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
   }, []);
   const m = metrics(box.w, box.h);
   const { from, to, firstRow } = visibleRange(scrollSel, m.cols, list.length, m.rowsVisible, m.fullRows);
-  const offsetX = (box.w - (m.cols * m.cardW + (m.cols - 1) * m.gapX)) / 2;
+  const offsetX = (m.content - (m.cols * m.cardW + (m.cols - 1) * m.gapX)) / 2;
 
   const game = list[sel] ?? null;
   useEffect(() => { if (visible) focusGame(game, "none"); }, [game, visible]);
@@ -62,7 +62,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
 
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== me || s.qmOpen || s.confirm || s.search) return;
+    if (s.screen !== me || s.qmOpen || s.confirm || s.search || s.wheel) return;
     const { list, sel, zone, filter, cols, game, sortOpen, sortRow } = latest.current;
     const filtersEl = filtersRef.current;
     if (sortOpen) {

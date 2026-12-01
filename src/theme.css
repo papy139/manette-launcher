@@ -247,7 +247,7 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #pCredit { font-size: .95rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 #pWhy { font-size: 1.3rem; font-weight: 600; line-height: 1.3; margin-top: -.3rem; }
 #pDesc { font-size: 1rem; line-height: 1.5; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-#pActions { display: flex; gap: .8rem; margin-top: auto; padding-top: .4rem; flex: none; }
+#pActions { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: auto; padding-top: .4rem; flex: none; }
 #pActions .btn { white-space: nowrap; padding-right: 1.2em; }
 #pActions .btn .gl { display: none; }
 #pActions .btn.sel { background: var(--accent); color: var(--on-accent); }
@@ -467,3 +467,14 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .srRes .card:not(.focus) { --dim: .25; }
 .srNone { color: var(--ink-2); font-weight: 600; }
 .srHint { margin-top: auto; color: var(--ink-3); font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+
+#pMore { display: inline-flex; align-items: center; gap: .5rem; align-self: flex-start; cursor: pointer; font-size: .8rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.diceBtn svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#reader { position: fixed; inset: 0; z-index: 24; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
+  background: rgba(4,4,6,.82); backdrop-filter: blur(12px); animation: fade 160ms linear both; opacity: 1 !important; translate: none !important; }
+.rdBox { width: min(46rem, 86vw); max-height: 72vh; overflow-y: auto; padding: 2rem 2.2rem; background: color-mix(in oklab, var(--tint) 92%, transparent);
+  border-left: 4px solid var(--accent); box-shadow: 0 2rem 4rem -1rem rgba(0,0,0,.7); scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
+.rdBox h2 { font: 900 1.4rem var(--f-display); text-transform: uppercase; margin-bottom: 1rem; }
+.rdBox p { font-size: 1.05rem; line-height: 1.7; color: var(--ink); white-space: pre-line; }
+.rdHint { color: var(--ink-3); font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+#fps { position: fixed; left: .6rem; bottom: .5rem; z-index: 60; padding: .2rem .5rem; font: 700 .8rem Consolas, monospace; color: #8dff6b; background: rgba(0,0,0,.65); pointer-events: none; }

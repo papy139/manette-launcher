@@ -4,10 +4,13 @@ import { useEffect, useRef } from "react";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
+import { Fps } from "./components/Fps";
 import { Cracktro } from "./components/Cracktro";
 import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
+import { Roulette } from "./components/Roulette";
 import { Search } from "./components/Search";
+import { landDice } from "./dice";
 import { Splash } from "./components/Splash";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
@@ -40,6 +43,8 @@ export default function App() {
   const screen = useStore((s) => s.screen);
   const settings = useStore((s) => s.settings);
   const egg = useStore((s) => s.egg);
+  const wheel = useStore((s) => s.wheel);
+  const total = useStore((s) => s.games.length);
   useEffect(() => { document.body.classList.toggle("egg480", egg); }, [egg]);
   const bgRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -89,6 +94,8 @@ export default function App() {
       const on = useStore.getState().settings.music;
       return s.showToast(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé", on ? "vol" : "mute");
     }
+    if (s.wheel) return;
+    if (s.reader) { if (a === "b") { SFX.back(); s.setReader(false); } return; }
     if (s.search) { if (a === "b") { SFX.back(); s.setSearch(false); } return; }
     if (s.confirm) { if (a === "b") { SFX.back(); s.setConfirm(null); } return; }
     if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
@@ -125,6 +132,8 @@ export default function App() {
       </main>
       <QuickMenu />
       <Legend />
+      {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={total} onDone={landDice} />}
+      {settings.showFps && <Fps />}
       <Search />
       <Confirm />
       <Toast />

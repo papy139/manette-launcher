@@ -51,7 +51,7 @@ const text = (label: string, key: "name" | "splashText", placeholder: string, ma
 });
 const link = (label: string, to: QmSub, icon?: IconName, get: (s: Settings) => Val = () => ""): Row => ({ label, icon, kind: "link", to, get });
 
-export const PANELS: Record<"profile" | "sound" | "display", Row[]> = {
+export const PANELS: Record<"profile" | "sound" | "display" | "extras", Row[]> = {
   profile: [
     text("Pseudo", "name", "Joueur", 20, "solo"),
     link("Avatar", "avatar", "photo"),
@@ -73,6 +73,10 @@ export const PANELS: Record<"profile" | "sound" | "display", Row[]> = {
     cycle("Police", "font", Object.entries(FONTS).map(([v, f]) => ({ v, label: f.label })), "brush"),
     cycle("Heure", "clock24", [{ v: true, label: "24 h" }, { v: false, label: "12 h" }], "clock"),
   ],
+  extras: [
+    toggle("Mode complétion (marquer fini)", "completion", "check"),
+    toggle("Afficher les images par seconde", "showFps", "spark"),
+  ],
 };
 
 export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: boolean): Row[] {
@@ -80,6 +84,7 @@ export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: b
     link("Profil", "profile", "solo", (s) => s.name || "Joueur"),
     link("Son", "sound", "vol"),
     link("Affichage", "display", "brush"),
+    link("Extras", "extras", "spark"),
     {
       label: "Plein écran", icon: "full", kind: "toggle", get: () => full,
       change: () => { SFX.toggle(); const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); },
