@@ -3,6 +3,7 @@ import { focusGame } from "../ambience";
 import { Capsule } from "../components/Capsule";
 import { Glyph } from "../components/Glyph";
 import { Ident } from "../components/Ident";
+import { Roulette } from "../components/Roulette";
 import { bump, press } from "../feedback";
 import { Facts } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
@@ -25,6 +26,7 @@ export function Home() {
   const [scroll, setScroll] = useState([0, 0, 0]);
   const [dice, setDice] = useState<Game | null>(null);
   const [rolling, setRolling] = useState(false);
+  const [wheel, setWheel] = useState<{ strip: Game[]; win: number } | null>(null);
   const rollingRef = useRef(false);
   const stripRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rowsRef = useRef<HTMLDivElement>(null);
@@ -33,29 +35,28 @@ export function Home() {
   const item = row?.items[hc[hr] ?? 0];
   const game = item ? (item.dice ? dice : item.game) : null;
 
+  const pick = () => { const all = useStore.getState().games; return all[Math.floor(Math.random() * all.length)] ?? null; };
   const roll = () => {
-    const all = useStore.getState().games;
-    if (rollingRef.current || !all.length) return;
+    if (rollingRef.current || !useStore.getState().games.length) return;
     rollingRef.current = true;
     setRolling(true);
-    const steps = 14 + Math.floor(Math.random() * 6);
-    let i = 0;
-    const step = () => {
-      setDice(all[Math.floor(Math.random() * all.length)]!);
-      SFX.tick();
-      if (++i < steps) { setTimeout(step, 45 + 300 * (i / steps) ** 3); return; }
-      rollingRef.current = false;
-      setRolling(false);
-      SFX.win();
-      const card = document.querySelector(".cap.dice");
-      card?.classList.add("jackpot");
-      setTimeout(() => card?.classList.remove("jackpot"), 600);
-    };
-    step();
+    const win = 40 + Math.floor(Math.random() * 6);
+    const strip = Array.from({ length: win + 6 }, pick) as Game[];
+    setWheel({ strip, win });
+  };
+  const landed = () => {
+    if (!wheel) return;
+    setDice(wheel.strip[wheel.win]!);
+    setWheel(null);
+    rollingRef.current = false;
+    setRolling(false);
+    const card = document.querySelector(".cap.dice");
+    card?.classList.add("jackpot");
+    setTimeout(() => card?.classList.remove("jackpot"), 600);
   };
 
   useEffect(() => { if (visible) focusGame(game, rolling ? "none" : "home"); }, [game, visible, rolling]);
-  useEffect(() => { if (visible && item?.dice && !dice) roll(); }, [item, visible]);
+  useEffect(() => { if (visible && item?.dice && !dice) setDice(pick()); }, [item, visible]);
 
   const select = (ri: number, ci: number, withScroll: boolean) => {
     setHr(ri);
@@ -152,6 +153,7 @@ export function Home() {
           </div>
         ))}
       </div>
+      {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={games.length} onDone={landed} />}
     </section>
   );
 }

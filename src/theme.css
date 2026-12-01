@@ -118,10 +118,9 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .stores i { display: grid; place-items: center; width: 1.05rem; height: 1.05rem; font-style: normal; color: #fff; }
 .stores svg { width: 100%; height: 100%; fill: currentColor; }
 .stores b { font: 900 .7rem var(--f-display); }
-.stores .st { width: 1.05rem; height: 1.05rem; border-radius: 50%; color: rgba(255,255,255,.7); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.45); }
-.stores .st svg { width: 72%; height: 72%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.stores .st.on { color: #fff; background: #22c55e; box-shadow: 0 0 .5rem rgba(34,197,94,.7); }
-.stores .st.on svg { stroke-width: 3.2; }
+.stores .st { width: 1.15rem; height: 1.15rem; }
+.stores .st svg { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.stores .st.on svg { filter: drop-shadow(0 0 .3rem rgba(34,197,94,.75)); }
 .cap .stores { height: 1.4rem; }
 .cap .why { max-width: calc(100% - 4.6rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.focus { opacity: 1 !important; filter: none !important; transform: scale(1.08); box-shadow: var(--halo); z-index: 2; }
@@ -174,7 +173,7 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
   border-left: 3px solid var(--accent); }
 .cap.dice { display: grid; place-items: center; background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 22%, #17171d), #0b0b0e); border: 1px solid var(--line-2); }
 .cap.dice .die { display: flex; align-items: center; gap: .7rem; font-family: var(--f-display); font-weight: 900; font-size: 1rem; text-transform: uppercase; }
-.cap.dice svg { width: 2.2rem; height: 2.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cap.dice .die svg { width: 2.2rem; height: 2.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .cap.dice.rolled { display: block; border: none; }
 
 .facts { display: flex; flex-wrap: wrap; gap: .6rem 1.6rem; }
@@ -379,3 +378,21 @@ body.qm #qm { translate: 0 0; }
 .cfBtns .btn.sel { background: var(--accent); color: var(--on-accent); }
 .cfBtns .btn.ghost:not(.sel) { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
 .cfLogo { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; }
+
+#roulette { position: fixed; inset: 0; z-index: 28; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem;
+  background: radial-gradient(ellipse at center, rgba(10,10,14,.82), rgba(4,4,6,.96)); backdrop-filter: blur(8px); animation: fade 200ms linear both; }
+.rlHead { font: 700 .9rem var(--f-text); letter-spacing: .24em; text-transform: uppercase; color: var(--ink-2); }
+#roulette.won .rlHead { color: var(--accent); }
+.rlBox { position: relative; width: 82vw; height: 38vh; overflow: hidden; display: flex; align-items: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+.rlTrack { display: flex; gap: 16px; will-change: transform; }
+.card.rlCard { height: 32vh; flex: none; filter: none; transition: transform 300ms var(--ease), opacity 300ms linear, box-shadow 300ms var(--ease); }
+.rlCard img { width: 100%; height: 100%; object-fit: cover; }
+#roulette.won .rlCard:not(.win) { opacity: .25; }
+.rlCard.win { transform: scale(1.1); box-shadow: var(--halo); z-index: 2; }
+.rlMark { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; translate: -50% 0; background: var(--accent); box-shadow: 0 0 1.2rem var(--accent), 0 0 .3rem var(--accent); z-index: 3; }
+.rlMark::before, .rlMark::after { content: ""; position: absolute; left: 50%; translate: -50% 0; border: .55rem solid transparent; }
+.rlMark::before { top: 0; border-top-color: var(--accent); }
+.rlMark::after { bottom: 0; border-bottom-color: var(--accent); }
+#roulette.won .rlMark { opacity: 0; transition: opacity 300ms linear; }
+.rlName { min-height: 2rem; font: 900 1.7rem var(--f-display); text-transform: uppercase; text-align: center; animation: rise 300ms var(--ease-in) both; }

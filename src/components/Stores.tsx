@@ -20,9 +20,9 @@ export function Stores({ game }: { game: Pick<Game, "stores" | "installed"> }) {
         </i>
       ))}
       {game.installed ? (
-        <i className="st on" title="Installé"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.6 3.6 7.4-7.6" /></svg></i>
+        <i className="st on" title="Installé"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#22c55e" /><path d="M7 12.4l3.3 3.3L17 9" stroke="#fff" strokeWidth="2.8" /></svg></i>
       ) : (
-        <i className="st" title="Pas installé"><svg viewBox="0 0 24 24"><path d="M12 7v10m-4-4 4 4 4-4" /></svg></i>
+        <i className="st" title="Pas installé"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.6" stroke="rgba(255,255,255,.55)" strokeWidth="1.6" /><path d="M12 7v10m-4-4 4 4 4-4" stroke="#fff" strokeWidth="2.4" /></svg></i>
       )}
     </span>
   );
