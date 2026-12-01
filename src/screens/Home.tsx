@@ -112,6 +112,8 @@ export function Home() {
         </div>
       )}
       <div id="rows">
+        <i className={`rowArrow up${hr > 0 ? " on" : ""}`}><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></i>
+        <i className={`rowArrow down${hr < rows.length - 1 ? " on" : ""}`}><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></i>
         <div id="rowsIn" ref={rowsRef} style={{ transform: `translateY(${-offset}px)` }}>
         {rows.map((r, ri) => (
           <div key={r.title} className={`row${ri === hr ? " on" : ri < hr ? " past" : ""}`}>

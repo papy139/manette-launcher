@@ -152,6 +152,14 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 #rowsIn .row { transition: opacity var(--t-focus) var(--ease); }
 #rowsIn .row:not(.on) { opacity: .45; }
 #rowsIn .row.past { opacity: 0; }
+.rowArrow { position: absolute; z-index: 3; left: 50%; width: 2.2rem; height: 2.2rem; margin-left: -1.1rem; opacity: 0; pointer-events: none; transition: opacity var(--t) var(--ease); }
+.rowArrow svg { width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 .4rem rgba(0,0,0,.8)); }
+.rowArrow.up { top: -.3rem; }
+.rowArrow.down { bottom: 0; }
+.rowArrow.on { opacity: .5; animation: nudge 1.8s var(--ease) infinite; }
+.rowArrow.up.on { --ny: -.25rem; }
+.rowArrow.down.on { --ny: .25rem; }
+@keyframes nudge { 50% { translate: 0 var(--ny); } }
 .row h2 { display: flex; align-items: baseline; gap: .8rem; margin: 0 0 .9rem var(--safe-x); font-family: var(--f-display); font-weight: 700; font-size: .95rem; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-3);
   transition: color var(--t-focus) var(--ease); }
 .row h2 small { font-family: var(--f-text); font-weight: 600; font-size: .78rem; letter-spacing: .1em; color: var(--ink-3); }
