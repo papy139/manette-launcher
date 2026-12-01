@@ -197,7 +197,8 @@ body[data-input="mouse"] .btn:not(.primary):not(.sel):hover { background: rgba(2
 .g.key { border-radius: 0; border-width: 1.5px; padding: 0 .5em; box-shadow: 0 2px 0 currentColor; text-transform: none; }
 
 .libScreen { display: flex; flex-direction: column; padding: calc(var(--safe-y) + 4.2rem) var(--safe-x) calc(var(--safe-y) + 2.6rem); }
-#libHead { flex: none; }
+#libHead { flex: none; position: relative; }
+.rowArrow.libUp { top: auto; bottom: -2.4rem; }
 #libTitle { display: flex; align-items: baseline; gap: 1.6rem; }
 #libHead h2 { font-family: var(--f-display); font-weight: 900; font-size: 1.9rem; text-transform: uppercase; }
 #libCount { color: var(--ink-2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: .95rem; }

@@ -109,7 +109,7 @@ export const PANELS: Record<"profile" | "sound" | "display" | "options" | "power
     toggle("Avis des joueurs sur la fiche", "showReviews", "heart"),
     toggle("Place prise par les jeux", "showSizes", "sort"),
     toggle("Mises à jour en attente (Steam)", "showUpdates", "down"),
-    toggle("Rangée « Gratuit sur Epic »", "showEpicFree", "play"),
+    toggle("Rangée « Jeux gratuits » (Epic, Steam)", "showEpicFree", "play"),
     toggle("Masquer les jeux pour adultes (PEGI 18, NSFW)", "hideAdult", "search"),
   ],
   power: [
@@ -137,7 +137,7 @@ export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: b
     },
     link("Options", "options", "spark"),
     link("Avancé", "advanced", "key", () => (hasKey ? "Clé Steam" : "")),
-    link("Éteindre le PC", "power", "full"),
+    link("Veille et arrêt du PC", "power", "clock"),
     ...(update ? [action("Mettre à jour", "down", update, installUpdate)] : []),
   ];
 }

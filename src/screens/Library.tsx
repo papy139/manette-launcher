@@ -172,6 +172,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
             </div>
           )}
         </div>
+        <i className={`rowArrow up libUp${zone === "grid" && sel < m.cols && !sortOpen ? " on" : ""}`}><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></i>
       </div>
       <div id="gridWrap" ref={wrapRef}>
         <div id="grid" ref={gridRef} style={{ display: "block", position: "relative", transform: `translateY(${-firstRow * m.rowH}px)` }}>

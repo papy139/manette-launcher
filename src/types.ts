@@ -32,6 +32,7 @@ export interface Game {
 }
 
 export interface FreeGame {
+  store: "Epic" | "Steam";
   title: string;
   slug: string;
   wide: string | null;

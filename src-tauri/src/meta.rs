@@ -236,6 +236,7 @@ pub fn fetch_info(appids: &[String]) -> Option<HashMap<String, SteamInfo>> {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct FreeGame {
+    pub store: &'static str,
     pub title: String,
     pub slug: String,
     pub wide: Option<String>,
@@ -274,6 +275,7 @@ pub fn parse_epic_free(json: &str) -> Option<Vec<FreeGame>> {
         let img = |t: &str| e["keyImages"].as_array().and_then(|a| a.iter().find(|i| i["type"] == t)).and_then(|i| i["url"].as_str()).map(String::from);
         let Some(title) = e["title"].as_str() else { continue };
         out.push(FreeGame {
+            store: "Epic",
             title: title.to_string(),
             slug,
             wide: img("OfferImageWide"),
@@ -284,6 +286,35 @@ pub fn parse_epic_free(json: &str) -> Option<Vec<FreeGame>> {
         });
     }
     Some(out)
+}
+
+pub fn parse_steam_free(json: &str) -> Option<Vec<FreeGame>> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    Some(
+        v["items"]
+            .as_array()?
+            .iter()
+            .filter_map(|it| {
+                let logo = it["logo"].as_str()?;
+                let rest = &logo[logo.find("/apps/")? + 6..];
+                let appid: String = rest.chars().take_while(char::is_ascii_digit).collect();
+                (!appid.is_empty()).then(|| FreeGame {
+                    store: "Steam",
+                    title: it["name"].as_str().unwrap_or_default().to_string(),
+                    slug: appid,
+                    wide: None,
+                    tall: None,
+                    from: String::new(),
+                    until: String::new(),
+                    now: true,
+                })
+            })
+            .collect(),
+    )
+}
+
+pub fn steam_free() -> Option<Vec<FreeGame>> {
+    parse_steam_free(&fetch_plain("https://store.steampowered.com/search/results/?maxprice=free&specials=1&json=1&cc=FR&l=french")?)
 }
 
 pub fn epic_free() -> Option<Vec<FreeGame>> {
@@ -352,6 +383,8 @@ mod info_tests {
         let got: Vec<_> = f.iter().map(|g| (g.title.as_str(), g.slug.as_str(), g.now)).collect();
         assert_eq!(got, vec![("Libre", "libre-1", true), ("Bientot", "bientot", false)]);
         assert_eq!(f[0].wide.as_deref(), Some("https://cdn1.epicgames.com/w.jpg"));
+        let s = parse_steam_free(r#"{"desc":"","items":[{"name":"Jeu","logo":"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/701160/b7/capsule.jpg"},{"name":"Sans","logo":"x"}]}"#).unwrap();
+        assert_eq!(s.iter().map(|g| (g.store, g.slug.as_str())).collect::<Vec<_>>(), vec![("Steam", "701160")]);
     }
 }
 

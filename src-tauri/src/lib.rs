@@ -131,16 +131,26 @@ fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64) -> Result<(), 
 }
 
 #[tauri::command]
-async fn epic_free() -> Result<Vec<meta::FreeGame>, String> {
-    tauri::async_runtime::spawn_blocking(meta::epic_free).await.map_err(|e| e.to_string())?.ok_or_else(|| "Epic injoignable".into())
+async fn free_games() -> Result<Vec<meta::FreeGame>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut all = meta::epic_free().unwrap_or_default();
+        all.extend(meta::steam_free().unwrap_or_default());
+        all
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn open_epic_page(app: tauri::AppHandle, slug: String) -> Result<(), String> {
-    if slug.is_empty() || slug.len() > 120 || !slug.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'/') || slug.contains("//") {
-        return Err("page refusée".into());
-    }
-    app.opener().open_url(format!("https://store.epicgames.com/fr/p/{slug}"), None::<&str>).map_err(|e| e.to_string())
+fn open_free(app: tauri::AppHandle, store: String, id: String) -> Result<(), String> {
+    let steam_ok = !id.is_empty() && id.len() <= 10 && id.bytes().all(|b| b.is_ascii_digit());
+    let epic_ok = !id.is_empty() && id.len() <= 120 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'/') && !id.contains("//");
+    let url = match store.as_str() {
+        "Steam" if steam_ok => format!("https://store.steampowered.com/app/{id}"),
+        "Epic" if epic_ok => format!("https://store.epicgames.com/fr/p/{id}"),
+        _ => return Err("page refusée".into()),
+    };
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -501,7 +511,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch, epic_free, open_epic_page
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch, free_games, open_free
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

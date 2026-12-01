@@ -11,7 +11,7 @@ import { SteamKey } from "./SteamKey";
 
 const TITLES: Record<NonNullable<QmSub>, string> = {
   profile: "Profil", avatar: "Avatar", sound: "Son", display: "Affichage", advanced: "Avancé", steam: "Tous mes jeux Steam",
-  options: "Options", power: "Éteindre le PC", hidden: "Jeux masqués",
+  options: "Options", power: "Veille et arrêt du PC", hidden: "Jeux masqués",
 };
 
 export function QuickMenu() {
