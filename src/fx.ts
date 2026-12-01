@@ -41,16 +41,30 @@ interface Effect {
 }
 
 let c2: CanvasRenderingContext2D | null = null;
-let W = 0, H = 0, K = 1, fxT = 0, enabled = true;
+let W = 0, H = 0, K = 1, fxT = 0, enabled = true, clean = false;
 let parts: P[] = [], mode = "none", cols: string[] = ["#ffffff"];
 const R = Math.random, TAU = Math.PI * 2;
 const col = () => cols[Math.floor(R() * cols.length)]!;
 const ctx = () => c2!;
 
+const sprites = new Map<string, HTMLCanvasElement>();
+function glow(color: string): HTMLCanvasElement {
+  let s = sprites.get(color);
+  if (!s) {
+    s = document.createElement("canvas");
+    s.width = s.height = 64;
+    const g = s.getContext("2d")!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, color); gr.addColorStop(0.22, color); gr.addColorStop(0.45, color + "55"); gr.addColorStop(1, color + "00");
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    sprites.set(color, s);
+  }
+  return s;
+}
 function dot(p: P, blur = 0) {
-  const c = ctx();
-  c.fillStyle = p.c; c.shadowBlur = blur * K; c.shadowColor = p.c;
-  c.beginPath(); c.arc(p.x, p.y, p.r * K, 0, TAU); c.fill(); c.shadowBlur = 0;
+  const c = ctx(), r = p.r * K;
+  if (blur && /^#[0-9a-f]{6}$/i.test(p.c)) { const s = (r + blur * K) * 2.2; c.drawImage(glow(p.c), p.x - s / 2, p.y - s / 2, s, s); return; }
+  c.fillStyle = p.c;
+  c.beginPath(); c.arc(p.x, p.y, r, 0, TAU); c.fill();
 }
 const fall = (p: P, init: boolean, vy: number) => Object.assign(p, { x: R() * W, y: init ? R() * H : -20 * K, ph: R() * TAU, c: col(), vy: vy * K });
 const rise = (p: P, init: boolean, vy: number) => Object.assign(p, { x: R() * W, y: init ? R() * H : H + 20 * K, ph: R() * TAU, c: col(), vy: -vy * K });
@@ -81,8 +95,8 @@ const EFFECTS: Record<string, Effect> = {
     draw: (p, t) => { const c = ctx(); c.fillStyle = p.c; c.save(); c.translate(p.x, p.y); c.rotate(t / 600 + p.ph); c.scale(1, Math.abs(Math.sin(t / 400 + p.ph)) * 0.8 + 0.2); c.beginPath(); c.ellipse(0, 0, p.r * 1.4 * K, p.r * K, 0, 0, TAU); c.fill(); c.restore(); } },
   butterflies: { n: 12, cols: ["#5ab4ff"], spawn: (p, i) => Object.assign(rise(p, i, 0.3 + R() * 0.4), { r: 4 + R() * 3, a: 0.75 }),
     move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 1100 + p.ph) * 1.1 * K; return p.y > -30 * K; },
-    draw: (p, t) => { const c = ctx(), f = Math.abs(Math.sin(t / 110 + p.ph)) * 0.9 + 0.1; c.fillStyle = p.c; c.shadowBlur = 10 * K; c.shadowColor = p.c;
-      for (const s of [-1, 1]) { c.beginPath(); c.ellipse(p.x + s * p.r * f * K, p.y, p.r * f * K, p.r * 1.3 * K, s * 0.4, 0, TAU); c.fill(); } c.shadowBlur = 0; } },
+    draw: (p, t) => { const c = ctx(), f = Math.abs(Math.sin(t / 110 + p.ph)) * 0.9 + 0.1; c.fillStyle = p.c;
+      for (const s of [-1, 1]) { c.beginPath(); c.ellipse(p.x + s * p.r * f * K, p.y, p.r * f * K, p.r * 1.3 * K, s * 0.4, 0, TAU); c.fill(); } } },
   bubbles: { n: 36, cols: ["#ffffff"], spawn: (p, i) => Object.assign(rise(p, i, 0.3 + R() * 0.7), { r: 2 + R() * 5, a: 0.25 + R() * 0.3 }),
     move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 700 + p.ph) * 0.5 * K; return p.y > -20 * K; },
     draw: (p) => { const c = ctx(); c.strokeStyle = p.c; c.lineWidth = K; c.beginPath(); c.arc(p.x, p.y, p.r * K, 0, TAU); c.stroke(); } },
@@ -101,7 +115,7 @@ const EFFECTS: Record<string, Effect> = {
       parts.filter((p) => p.life <= 0).slice(0, 16).forEach((p) => { const a = R() * TAU, s = (2 + R() * 5) * K; Object.assign(p, { x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, c, a: 1 }); });
     },
     move: (p) => { if (p.life <= 0) return true; p.x += p.vx; p.y += p.vy; p.vx *= 0.93; p.vy = p.vy * 0.93 + 0.08 * K; p.life -= 0.025; p.a = Math.max(0, p.life); return true; },
-    draw: (p) => { if (p.life <= 0) return; const c = ctx(); c.strokeStyle = p.c; c.lineWidth = 1.6 * K; c.shadowBlur = 8 * K; c.shadowColor = p.c; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * 3, p.y - p.vy * 3); c.stroke(); c.shadowBlur = 0; } },
+    draw: (p) => { if (p.life <= 0) return; const c = ctx(); c.strokeStyle = p.c; c.lineWidth = 1.8 * K; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * 3, p.y - p.vy * 3); c.stroke(); } },
   confetti: { n: 70, cols: ["#ff4d6d", "#ffd23f", "#3bceac", "#5e8bff", "#c77dff"], spawn: (p, i) => Object.assign(fall(p, i, 0.8 + R() * 1.2), { r: 3 + R() * 3, a: 0.85, rot: R() * TAU }),
     move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 600 + p.ph) * 0.8 * K; p.rot += 0.05; return p.y < H + 20 * K; },
     draw: (p) => { const c = ctx(); c.fillStyle = p.c; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(1, Math.cos(p.rot * 2)); c.fillRect(-p.r * K, -p.r * 0.5 * K, p.r * 2 * K, p.r * K); c.restore(); } },
@@ -122,7 +136,7 @@ const EFFECTS: Record<string, Effect> = {
 };
 
 function resize(canvas: HTMLCanvasElement) {
-  K = devicePixelRatio;
+  K = Math.min(devicePixelRatio, 1);
   W = canvas.width = innerWidth * K;
   H = canvas.height = innerHeight * K;
 }
@@ -136,9 +150,12 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
   const frame = (t: number) => {
     raf = requestAnimationFrame(frame);
     const c = ctx();
-    c.clearRect(0, 0, W, H);
     const E = EFFECTS[mode];
-    if (!enabled || !E || mode === "none") return;
+    const idle = !enabled || !E || mode === "none";
+    if (idle && clean) return;
+    c.clearRect(0, 0, W, H);
+    clean = idle;
+    if (idle) return;
     E.tick?.(t);
     for (const p of parts) {
       if (!E.move!(p, t)) { E.spawn!(p, false); continue; }
