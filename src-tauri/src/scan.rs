@@ -183,6 +183,29 @@ pub fn add_manual(conn: &mut Connection, path: &str, name: &str) -> rusqlite::Re
     Ok(!known)
 }
 
+pub fn rename_merge(conn: &mut Connection, game_id: i64, name: &str) -> rusqlite::Result<Option<i64>> {
+    let norm = normalize(name);
+    let tx = conn.transaction()?;
+    let target: Option<i64> = tx.query_row("SELECT id FROM games WHERE norm = ?1 AND id != ?2 LIMIT 1", params![norm, game_id], |r| r.get(0)).optional()?;
+    match target {
+        Some(t) => {
+            tx.execute("UPDATE game_sources SET game_id = ?1 WHERE game_id = ?2", params![t, game_id])?;
+            tx.execute(
+                "UPDATE games SET custom_art = coalesce(custom_art, (SELECT custom_art FROM games WHERE id = ?2)),
+                 note = coalesce(note, (SELECT note FROM games WHERE id = ?2)),
+                 favorite = max(favorite, (SELECT favorite FROM games WHERE id = ?2)) WHERE id = ?1",
+                params![t, game_id],
+            )?;
+            tx.execute("DELETE FROM games WHERE id = ?1", [game_id])?;
+        }
+        None => {
+            tx.execute("UPDATE games SET name = ?1, norm = ?2, art_appid = NULL, pick = NULL WHERE id = ?3", params![name, norm, game_id])?;
+        }
+    }
+    tx.commit()?;
+    Ok(target)
+}
+
 pub fn remove_manual(conn: &mut Connection, game_id: i64) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM game_sources WHERE game_id = ?1 AND store = 'Manuel'", [game_id])?;
@@ -221,14 +244,42 @@ pub fn clean_name(raw: &str) -> String {
     if out.is_empty() { raw.trim().to_string() } else { out }
 }
 
+fn stem_name(stem: &str) -> String {
+    let mut s = String::new();
+    let mut prev = ' ';
+    for c in stem.chars() {
+        let c = if matches!(c, '-' | '_' | '.') { ' ' } else { c };
+        if c.is_uppercase() && prev.is_lowercase() {
+            s.push(' ');
+        }
+        s.push(c);
+        prev = c;
+    }
+    let s = clean_name(&s);
+    let words: Vec<&str> = s.split_whitespace().take_while(|w| !matches!(w.to_lowercase().as_str(), "setup" | "install" | "installer" | "launcher")).collect();
+    let s = if words.is_empty() { clean_name(stem) } else { words.join(" ") };
+    if s.chars().any(char::is_uppercase) {
+        return s;
+    }
+    s.split(' ')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+        })
+        .collect::<Vec<String>>()
+        .join(" ")
+}
+
 pub fn manual_name(path: &Path) -> String {
     const GENERIC: [&str; 13] = ["bin", "binaries", "engine", "win64", "win32", "x64", "x86", "game", "retail", "shipping", "client", "app", "windows"];
+    const PLACES: [&str; 14] = ["downloads", "téléchargements", "desktop", "bureau", "documents", "games", "jeux", "program files", "program files (x86)", "programs", "common", "users", "user", "public"];
     path.ancestors()
         .skip(1)
         .filter_map(|p| p.file_name()?.to_str())
         .find(|n| !GENERIC.contains(&n.to_lowercase().as_str()))
+        .filter(|n| !PLACES.contains(&n.to_lowercase().as_str()))
         .map(clean_name)
-        .or_else(|| path.file_stem()?.to_str().map(clean_name))
+        .or_else(|| path.file_stem()?.to_str().map(stem_name))
         .unwrap_or_else(|| "Jeu".into())
 }
 
@@ -591,6 +642,29 @@ mod tests {
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Half-Life 2\hl2.exe")), "Half-Life 2");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Spider-Man\Spider-Man.exe")), "Spider-Man");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Cyberpunk.2077-RUNE\bin\x64\Cyberpunk2077.exe")), "Cyberpunk 2077");
+        assert_eq!(manual_name(Path::new(r"C:\Users\Pierre\Downloads\horizon-launcher-setup.exe")), "Horizon");
+        assert_eq!(manual_name(Path::new(r"C:\Users\Pierre\Desktop\MoonSweepers.exe")), "Moon Sweepers");
+        assert_eq!(manual_name(Path::new(r"D:\Jeux\celeste.exe")), "Celeste");
+        assert_eq!(manual_name(Path::new(r"D:\hollow_knight.exe")), "Hollow Knight");
+    }
+
+    #[test]
+    fn rename_merges_same_game() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(crate::db::SCHEMA).unwrap();
+        let tx = conn.transaction().unwrap();
+        add_game(&tx, "Steam", "367520", "Hollow Knight", true, 60, 0).unwrap();
+        tx.commit().unwrap();
+        add_manual(&mut conn, r"C:\x\hk.exe", "Hk").unwrap();
+        let m: i64 = conn.query_row("SELECT game_id FROM game_sources WHERE store = 'Manuel'", [], |r| r.get(0)).unwrap();
+        conn.execute("UPDATE games SET note = 'n' WHERE id = ?1", [m]).unwrap();
+        assert_eq!(rename_merge(&mut conn, m, "Autre").unwrap(), None);
+        let t = rename_merge(&mut conn, m, "Hollow Knight").unwrap().unwrap();
+        assert_ne!(t, m);
+        let (games, sources, note): (i64, i64, String) = conn.query_row(
+            "SELECT (SELECT count(*) FROM games), (SELECT count(*) FROM game_sources WHERE game_id = ?1), (SELECT note FROM games WHERE id = ?1)",
+            [t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!((games, sources, note.as_str()), (1, 2, "n"));
     }
     use rusqlite::Connection;
 

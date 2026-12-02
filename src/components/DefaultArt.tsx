@@ -1,8 +1,26 @@
-import type { CSSProperties } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { Game } from "../types";
-import { t } from "../i18n";
+
+const icons = new Map<string, Promise<string>>();
+const exeIcon = (path: string) => {
+  if (!icons.has(path)) icons.set(path, invoke<string>("exe_icon", { path }).catch(() => ""));
+  return icons.get(path)!;
+};
+
+export function useExeIcon(path: string | null) {
+  const [icon, setIcon] = useState("");
+  useEffect(() => {
+    let alive = true;
+    setIcon("");
+    if (path) void exeIcon(path).then((b) => { if (alive) setIcon(b); });
+    return () => { alive = false; };
+  }, [path]);
+  return icon && `data:image/png;base64,${icon}`;
+}
 
 export function DefaultArt({ game }: { game: Game }) {
+  const icon = useExeIcon(game.exe);
   const hue = [...game.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
   const initials = game.name
     .split(/[\s:\-–_.]+/)
@@ -11,18 +29,20 @@ export function DefaultArt({ game }: { game: Game }) {
     .slice(0, 2)
     .join("")
     .toUpperCase();
-  if (game.steamAppId === "480") {
+  if (game.egg !== undefined) {
     return (
       <span className="ph egg">
-        <i className="ph-mono" aria-hidden>480</i>
-        <b>Spacewar</b>
-        <small>{t("appid de test · aucune question")}</small>
+        <i className="ph-mono" aria-hidden>?</i>
+        <b>???</b>
       </span>
     );
   }
   return (
-    <span className="ph" style={{ "--h": hue } as CSSProperties}>
-      <i className="ph-mono" aria-hidden>{initials}</i>
+    <span className={`ph${icon ? " exe" : ""}`} style={{ "--h": hue } as CSSProperties}>
+      {icon ? <>
+        <img className="exeBg" alt="" src={icon} />
+        <img className="exeIco" alt="" src={icon} />
+      </> : <i className="ph-mono" aria-hidden>{initials}</i>}
       <b>{game.name}</b>
     </span>
   );

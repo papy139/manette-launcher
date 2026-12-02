@@ -4,9 +4,12 @@ import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
 import { Glyph } from "./Glyph";
-import { t } from "../i18n";
+import { getLang, t } from "../i18n";
 
-const ROWS = ["1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn-'.!", "⇧⎵⌫✓"];
+export const keyRows = (): string[] => getLang() === "en"
+  ? ["1234567890", "QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-"]
+  : ["1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN-'"];
+const rows = () => { const r = keyRows(); return [...r.slice(0, 3), r[3] + ".:", "⇧⎵⌫✓"]; };
 const LABEL: Record<string, string> = { "⇧": "Maj", "⎵": "Espace", "⌫": "Effacer", "✓": "Valider" };
 const SCOPE = "kbd";
 
@@ -28,7 +31,7 @@ export function PadKeyboard() {
   }, [req]);
 
   const update = (v: string) => { setValue(v); latest.current.req?.onChange(v); };
-  const close = () => { SFX.ok(); useStore.getState().closeKbd(); };
+  const close = () => { SFX.ok(); latest.current.req?.onDone?.(latest.current.value); useStore.getState().closeKbd(); };
   const type = (k: string) => {
     const { value, caps, req } = latest.current;
     if (!req) return;
@@ -37,28 +40,46 @@ export function PadKeyboard() {
     if (k === "⌫") { SFX.back(); return update(value.slice(0, -1)); }
     if (value.length >= req.max) return SFX.edge();
     SFX.tick();
-    update(value + (k === "⎵" ? " " : caps ? k.toUpperCase() : k));
+    update(value + (k === "⎵" ? " " : caps ? k : k.toLowerCase()));
     if (caps && k !== "⎵") setCaps(false);
   };
+
+  useEffect(() => {
+    if (!req) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === "Backspace") type("⌫");
+      else if (e.key === "Enter" || e.key === "Escape") close();
+      else if (e.key.length === 1) {
+        const { value, req } = latest.current;
+        if (!req || value.length >= req.max) SFX.edge();
+        else { SFX.tick(); update(value + e.key); }
+      } else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  }, [req]);
 
   useEffect(() => onAction((a) => {
     const { r, c } = latest.current;
     if (a === "b") return close();
     if (a === "x") return type("⌫");
     if (a === "y") return type("⎵");
-    if (a === "a") return type([...ROWS[r]!][c]!);
+    if (a === "a") return type([...rows()[r]!][c]!);
     if (a === "left" || a === "right") {
-      const n = moveInRow(c, [...ROWS[r]!].length, a === "left" ? -1 : 1);
+      const n = moveInRow(c, [...rows()[r]!].length, a === "left" ? -1 : 1);
       if (n === null) return SFX.edge();
       SFX.move();
       return setC(n);
     }
     if (a === "up" || a === "down") {
-      const n = moveInRow(r, ROWS.length, a === "up" ? -1 : 1);
+      const n = moveInRow(r, rows().length, a === "up" ? -1 : 1);
       if (n === null) return SFX.edge();
       SFX.move();
       setR(n);
-      setC((x) => Math.min(x, [...ROWS[n]!].length - 1));
+      setC((x) => Math.min(x, [...rows()[n]!].length - 1));
     }
   }, SCOPE), []);
 
@@ -66,14 +87,14 @@ export function PadKeyboard() {
   return (
     <div id="padKb">
       <div className="label">{t(req.title)}</div>
-      <div className="pkValue">{value}<i className="pkCaret" /></div>
+      <div className="srBar"><span className="pkText">{value}<i className="pkCaret" /></span></div>
       <div className="srKb">
-        {ROWS.map((row, i) => (
+        {rows().map((row, i) => (
           <div key={row} className="srRow">
             {[...row].map((k, j) => (
-              <span key={k} className={`srKey${LABEL[k] ? " wide" : ""}${k === "⇧" && caps ? " on" : ""}${r === i && c === j ? " sel" : ""}`}
+              <span key={k} className={`srKey${k === "⎵" ? " wide" : ""}${k === "⇧" && caps ? " on" : ""}${r === i && c === j ? " sel" : ""}`}
                 onMouseEnter={() => { setR(i); setC(j); }} onClick={() => type(k)}>
-                {LABEL[k] ? t(LABEL[k]!) : (caps ? k.toUpperCase() : k)}
+                {LABEL[k] ? t(LABEL[k]!) : (caps ? k : k.toLowerCase())}
               </span>
             ))}
           </div>

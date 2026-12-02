@@ -1,14 +1,17 @@
-import { EGG_APPID, EggPitch } from "../components/Cracktro";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { focusGame } from "../ambience";
+import { useExeIcon } from "../components/DefaultArt";
+import { GameEdit } from "../components/GameEdit";
 import { Glyph } from "../components/Glyph";
+import { gameArt } from "../art";
 import { Ident } from "../components/Ident";
 import { press } from "../feedback";
 import { Facts, ICONS, sizeLabel } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { rollDice } from "../dice";
 import { launchGame } from "../launch";
+import { readMore } from "../components/Cracktro";
 import { setFrameShot, setVolumeTarget } from "../media";
 import { locale, t } from "../i18n";
 import { moveInRow } from "../nav";
@@ -21,7 +24,7 @@ import type { Game } from "../types";
 const DUR_SHORT: Record<string, [ReactNode, string]> = { C: ["<10h", "Pour le finir"], M: ["10-30h", "Pour le finir"], L: ["30h+", "Pour le finir"] };
 const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 
-type Btn = "play" | "dice" | "fav" | "store" | "remove" | "hide";
+type Btn = "play" | "dice" | "fav" | "store" | "edit" | "hide";
 
 const REVIEW: Record<number, string> = { 9: "Extrêmement positif", 8: "Très positif", 7: "Positif", 6: "Plutôt positif", 5: "Moyen", 4: "Plutôt négatif", 3: "Négatif", 2: "Très négatif", 1: "Extrêmement négatif" };
 const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", t(","))} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
@@ -29,9 +32,6 @@ const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", t(
 export function Page() {
   const visible = useStore((s) => s.screen === "page");
   const game = useStore((s) => s.games.find((g) => g.id === s.pageGameId) ?? s.hiddenGames.find((g) => g.id === s.pageGameId) ?? null);
-  const showReviews = useStore((s) => s.settings.showReviews);
-  const showSizes = useStore((s) => s.settings.showSizes);
-  const showUpdates = useStore((s) => s.settings.showUpdates);
   const [meta, setMeta] = useState<SteamMeta | null>(null);
   const [zone, setZone] = useState<"btn" | "shot">("btn");
   const [idx, setIdx] = useState(0);
@@ -42,7 +42,9 @@ export function Page() {
   const [long, setLong] = useState(false);
   const pageDice = useStore((s) => s.pageDice);
   const manual = !!game?.stores.split(",").includes("Manuel");
-  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), manual ? "remove" : "store", "fav", "hide"];
+  const exeIcon = useExeIcon(game && !gameArt(game, "library_hero") ? game.exe : null);
+  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), ...(manual ? ["edit" as const] : game?.egg !== undefined ? [] : ["store" as const]), "fav", "hide"];
+  const [editing, setEditing] = useState<false | "edit" | "new">(false);
 
   useEffect(() => {
     setMeta(null);
@@ -52,9 +54,13 @@ export function Page() {
   }, [game?.id, game?.steamAppId]);
 
   useEffect(() => {
+    const ed = useStore.getState().pageEdit;
+    setEditing(visible && !!game && ed === game.id ? "new" : false);
+    if (visible && ed !== null) useStore.setState({ pageEdit: null });
     if (visible && game) { setZone("btn"); setIdx(0); focusGame(game, "page"); }
     if (!visible) { setFrameShot(null); setVolumeTarget("home", 600); }
   }, [visible, game?.id]);
+  useEffect(() => { if (visible && game) focusGame(game, "page"); }, [game?.steamAppId, game?.customArt, game?.pick]);
 
   useEffect(() => {
     const el = descRef.current;
@@ -85,13 +91,7 @@ export function Page() {
         () => { useStore.getState().setFavorite(g.id, !v); showToast(t("Impossible d'enregistrer")); },
       );
     }
-    if (k === "remove") {
-      SFX.back();
-      invoke("remove_game", { gameId: g.id }).then(
-        () => { showToast(t("{name} retiré de la bibliothèque", { name: g.name })); useStore.getState().closePage(); void loadGames(); },
-        () => showToast(t("Impossible de retirer ce jeu")),
-      );
-    }
+    if (k === "edit") { SFX.ok(); setEditing("edit"); }
     if (k === "hide") {
       const v = !g.hidden;
       SFX.toggle();
@@ -124,7 +124,7 @@ export function Page() {
     if (a === "y") {
       if (!latest.current.long) return SFX.edge();
       SFX.ok();
-      return s.setReader(true);
+      return readMore(latest.current.game!);
     }
     if (a === "left" || a === "right") {
       const n = moveInRow(idx, zone === "btn" ? keys.length : shots.length, a === "left" ? -1 : 1);
@@ -148,16 +148,16 @@ export function Page() {
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const why = game.pitch && !/clavier|souris/i.test(game.pitch) ? game.pitch : null;
   const known = knownTime(game);
-  const stats: [ReactNode, string, boolean][] = [
+  const stats: [ReactNode, string, boolean][] = game.egg !== undefined ? [["?", "???", true], ["?", "???", false]] : [
     ...(game.playtime > 0 || known ? [[game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h", game.playtime ? "Jouées" : "Jamais lancé", true] as [ReactNode, string, boolean]] : []),
     ...(game.lastPlayed ? [[shortDate(game.lastPlayed), "Dernière partie", false] as [ReactNode, string, boolean]] : []),
     ...(dur ? [[`${game.durGuess ? "~" : ""}${dur[0]}`, dur[1], false] as [ReactNode, string, boolean]] : []),
-    ...(showSizes && game.size ? [[sizeLabel(game.size), game.installed ? "Sur le disque" : "À prévoir", false] as [ReactNode, string, boolean]] : []),
-    ...(showUpdates && game.installed && game.needsUpdate ? [[game.updateSize ? sizeLabel(game.updateSize) : ICONS.down, game.updateSize ? "Mise à jour" : "Mise à jour à faire", false] as [ReactNode, string, boolean]] : []),
-    ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
+    ...(game.size ? [[sizeLabel(game.size), game.installed ? "Sur le disque" : "À prévoir", false] as [ReactNode, string, boolean]] : []),
+    ...(game.installed && game.needsUpdate ? [[game.updateSize ? sizeLabel(game.updateSize) : ICONS.down, game.updateSize ? "Mise à jour" : "Mise à jour à faire", false] as [ReactNode, string, boolean]] : []),
+    ...(!game.revScore && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
-  const review = showReviews && game.revScore && game.revPct !== null ? game : null;
-  const LABEL: Record<Btn, string> = { play: game.installed ? "Jouer" : "Installer", dice: "Relancer", fav: "Favori", store: "Magasin", remove: "Retirer", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
+  const review = game.revScore && game.revPct !== null ? game : null;
+  const LABEL: Record<Btn, string> = { play: game.installed || game.egg !== undefined ? "Jouer" : "Installer", dice: "Relancer", fav: "Favori", store: "Magasin", edit: "Modifier", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };
@@ -167,13 +167,16 @@ export function Page() {
       <div id="pMain">
         <Ident game={game} id="pIdent" />
         {credit && <div id="pCredit">{credit}</div>}
-        {game.steamAppId === EGG_APPID ? <EggPitch key={game.id} hours={Math.round(game.playtime / 3600)} /> : <>
+        <>
+          {game.note && <div className="label">{t("Ma note")}</div>}
+          {game.note && <p id="pWhy">{game.note}</p>}
           {why && <div className="label">{t("Pourquoi y jouer")}</div>}
           {why && <p id="pWhy">{why}</p>}
           {(meta?.desc || game.epicDesc) && <p id="pDesc" className={long ? "long" : ""} ref={descRef}>{meta?.desc || game.epicDesc}</p>}
-          {long && <span id="pMore" onClick={() => { SFX.ok(); useStore.getState().setReader(true); }}><Glyph a="y" /> {t("Lire la suite")}</span>}
-        </>}
+          {long && <span id="pMore" onClick={() => { SFX.ok(); readMore(game); }}><Glyph a="y" /> {t("Lire la suite")}</span>}
+        </>
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
+        {game.exe && <div id="pPath" title={game.exe}><span>{t("Emplacement")}</span>{game.exe}</div>}
         <div id="pActions">
           {keys.map((k, i) => (
             <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}${k === "fav" ? ` heartBtn${game.favorite ? " on" : ""}` : ""}${k === "dice" ? " diceBtn" : ""}`}
@@ -191,6 +194,9 @@ export function Page() {
           ))}
         </div>
       </div>
+      {editing && visible && <GameEdit game={game} fresh={editing === "new"} onClose={() => setEditing(false)} />}
+      {visible && game.egg !== undefined && <div id="pExe" className="mys"><b>?</b></div>}
+      {exeIcon && <div id="pExe"><img className="exeBg" alt="" src={exeIcon} /><img className="exeIco" alt="" src={exeIcon} /></div>}
       <aside id="pStats" className={stats.length + (review ? 1 : 0) >= 5 ? "many" : ""}>
         {review && (
           <div className={`stat rev r${review.revScore}`} title={t("{n} avis Steam", { n: count(review.revCount ?? 0) })}>

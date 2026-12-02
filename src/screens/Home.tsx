@@ -21,7 +21,7 @@ const asGame = (f: FreeGame, i: number): Game => ({
   id: -1 - i, name: f.title, norm: flat(f.title), tags: "", pad: null, genre: null, modes: null, duration: null, pitch: null,
   stores: f.store, installed: false, playtime: 0, steamAppId: f.store === "Steam" ? f.slug : null, epicAppName: null, lastPlayed: null, favorite: false,
   epicTall: f.tall, epicWide: f.wide, epicDesc: null, steamTags: "", controller: null, hidden: false, recent: null, size: null,
-  needsUpdate: false, revPct: null, revCount: null, revScore: null, descriptors: "", updateSize: null, steamModes: "", storeGenre: null, free: f,
+  needsUpdate: false, revPct: null, revCount: null, revScore: null, descriptors: "", updateSize: null, steamModes: "", storeGenre: null, exe: null, customArt: null, note: null, pick: null, free: f,
 });
 const claim = (g: Game) => {
   SFX.ok();
@@ -34,12 +34,11 @@ export function Home() {
   const games = useStore((s) => s.games);
   const visible = useStore((s) => s.screen === "home");
   const showRecent = useStore((s) => s.settings.showRecent);
-  const showGems = useStore((s) => s.settings.showGems);
   const showEpicFree = useStore((s) => s.settings.showEpicFree);
   const [free, setFree] = useState<FreeGame[]>([]);
   useEffect(() => { if (showEpicFree) invoke<FreeGame[]>("free_games").then(setFree, () => {}); }, [showEpicFree]);
   const rows = useMemo(() => {
-    const base = buildRows(games, daySeed(new Date())).filter((r) => (showRecent || r.title !== "Ajoutés récemment") && (showGems || r.title !== "Pépites"));
+    const base = buildRows(games, daySeed(new Date())).filter((r) => (showRecent || r.title !== "Ajoutés récemment"));
     const owned = new Set(games.flatMap((g) => [g.norm, g.steamAppId ?? ""]));
     const items = free
       .filter((f) => !owned.has(flat(f.title)) && !(f.store === "Steam" && owned.has(f.slug)))
@@ -48,7 +47,7 @@ export function Home() {
     const at = base.findIndex((r) => r.title === "Pour ce soir");
     base.splice(at < 0 ? base.length : at + 1, 0, { title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
     return base;
-  }, [games, showRecent, showGems, showEpicFree, free]);
+  }, [games, showRecent, showEpicFree, free]);
 
   const [hr, setHr] = useState(0);
   const [hc, setHc] = useState([0, 0, 0]);
@@ -136,7 +135,7 @@ export function Home() {
             {game?.free ? <span className="fact hl">{game.free.now ? t("Offert par {store} · à toi pour toujours une fois récupéré", { store: game.free.store === "Epic" ? "Epic Games" : "Steam" }) : t("Gratuit sur Epic Games à partir du {d}", { d: day(game.free.from) })}</span> : game && <Facts game={game} where="home" />}
           </div>
           <div id="actions">
-            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? t("Récupérer") : t("Voir la page")) : game && !game.installed ? t("Installer") : t("Jouer")}</span>
+            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? t("Récupérer") : t("Voir la page")) : game && !game.installed && game.egg === undefined ? t("Installer") : t("Jouer")}</span>
             {!game?.free && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />{t("Fiche")}</span>}
           </div>
         </div>

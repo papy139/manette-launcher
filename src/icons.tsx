@@ -2,7 +2,6 @@ import type { CSSProperties, JSX } from "react";
 import { LABELS, LOGOS } from "./components/Stores";
 import { genreLabel, knownTime, padLevel } from "./rails";
 import { t } from "./i18n";
-import { useStore } from "./store";
 import type { Game } from "./types";
 
 export const ICONS = {
@@ -26,6 +25,7 @@ export const ICONS = {
   full: <svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>,
   play: <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M10 9v6l5-3z" /></svg>,
   photo: <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.2" /><path d="M19 3v4M17 5h4" /></svg>,
+  font: <svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6" /></svg>,
   brush: <svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5L11 18l-5-5zM6 13l-2.5 7 7-2.5" /></svg>,
   sort: <svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h7M4 18h4M17 5v14m-3-3 3 3 3-3" /></svg>,
   heart: <svg viewBox="0 0 24 24"><path d="M12 20.5s-7.8-4.7-9.3-9.6C1.6 7.4 3.9 4 7.4 4c2 0 3.6 1.1 4.6 2.7C13 5.1 14.6 4 16.6 4c3.5 0 5.8 3.4 4.7 6.9-1.5 4.9-9.3 9.6-9.3 9.6Z" /></svg>,
@@ -52,8 +52,7 @@ export function sizeLabel(bytes: number): string {
 }
 
 export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
-  const showUpdates = useStore((s) => s.settings.showUpdates);
-  const size = useStore((s) => s.settings.showSizes) && where !== "page" ? g.size : null;
+  const size = where !== "page" ? g.size : null;
   const pad = padLevel(g);
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
@@ -63,11 +62,12 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   if (where !== "page" && dur) icon("", dur[0], `${g.durGuess ? "~" : ""}${t(dur[1])}`);
   for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) icon("", mode[0], t(mode[1])); }
   if (where !== "page") icon(g.playtime ? "" : "dim", "clock", playedLabel(g.playtime, knownTime(g)));
-  for (const s of new Set(g.stores.split(","))) {
+  for (const s of new Set(g.egg !== undefined ? [] : g.stores.split(","))) {
     if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, where === "lib" ? "" : t(LABELS[s] ?? s)]);
   }
-  const update = showUpdates && where !== "page" && g.installed && g.needsUpdate;
+  const update = where !== "page" && g.installed && g.needsUpdate;
   if (update) icon("warn", "down", g.updateSize ? t("Mise à jour : {size} à télécharger", { size: sizeLabel(g.updateSize) }) : t("Mise à jour à faire"));
+  else if (g.egg !== undefined) icon("", "clock", "???");
   else if (g.installed) icon("ok", "check", size ? `${t("Installé")} · ${sizeLabel(size)}` : t("Installé"));
   else icon("no", "down", size ? `${t("Non installé")} · ${sizeLabel(size)}` : t("Non installé"));
   return (

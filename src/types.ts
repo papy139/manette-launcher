@@ -31,7 +31,12 @@ export interface Game {
   updateSize: number | null;
   steamModes: string;
   storeGenre: string | null;
+  exe: string | null;
+  customArt: string | null;
+  note: string | null;
+  pick: string | null;
   durGuess?: boolean;
+  egg?: number;
   free?: FreeGame;
 }
 

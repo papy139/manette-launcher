@@ -1,3 +1,4 @@
+import { findArt } from "../App";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { THEMES } from "../accent";
@@ -12,7 +13,7 @@ import { SPLASHES } from "./Splash";
 import { t } from "../i18n";
 
 export const FONTS: Record<FontKind, { label: string; display: string; text: string }> = {
-  neon: { label: "Néon", display: "'Unbounded', sans-serif", text: "'Chakra Petch', sans-serif" },
+  neon: { label: "Par défaut", display: "'Unbounded', sans-serif", text: "'Chakra Petch', sans-serif" },
   sport: { label: "Sport", display: "Bahnschrift, 'Segoe UI', sans-serif", text: "Bahnschrift, 'Segoe UI', sans-serif" },
   systeme: { label: "Windows", display: "'Segoe UI Variable Display', 'Segoe UI', sans-serif", text: "'Segoe UI Variable Text', 'Segoe UI', sans-serif" },
   terminal: { label: "Terminal", display: "Consolas, monospace", text: "Consolas, monospace" },
@@ -50,16 +51,28 @@ const cycle = (label: string, key: keyof Settings, opts: { v: Val; label: string
     (after ?? SFX.toggle)();
   },
 });
-const text = (label: string, key: "name" | "splashText", placeholder: string, max: number, icon?: IconName): Row => ({
+const text = (label: string, key: "name", placeholder: string, max: number, icon?: IconName): Row => ({
   label, icon, kind: "text", get: (s) => s[key], key, placeholder, max,
 });
 const link = (label: string, to: QmSub, icon?: IconName, get: (s: Settings) => Val = () => ""): Row => ({ label, icon, kind: "link", to, get });
 const action = (label: string, icon: IconName, value: string, run: () => void): Row => ({ label, icon, kind: "action", get: () => value, change: run });
 
-const addGame = () => {
+export const addGame = () => {
   SFX.ok();
-  invoke<string | null>("add_game_exe").then(
-    (name) => { if (name) { st().showToast(t("{name} ajouté à la bibliothèque", { name })); void loadGames(); } },
+  invoke<number | null>("add_game_exe").then(
+    async (id) => {
+      if (!id) return;
+      await loadGames();
+      const s = st();
+      s.setQm(false);
+      useStore.setState({ pageEdit: id });
+      s.openPage(id, s.screen === "page" ? s.from : (s.screen as Section));
+      await findArt();
+      const g = st().allGames.find((x) => x.id === id);
+      if (!g || g.steamAppId || g.pick || st().settings.igdbTip) return;
+      st().setOpt({ igdbTip: true });
+      if (!(await invoke<boolean>("igdb_key_status").catch(() => true))) st().showToast(t("Astuce : une clé IGDB (Paramètres › Avancé) aide à trouver les jeux absents de Steam"));
+    },
     () => st().showToast(t("Impossible d'ajouter ce jeu")),
   );
 };
@@ -87,11 +100,16 @@ export const hiddenRows = (games: Game[]): Row[] =>
     ? games.map((g) => action(g.name, "search", "Voir ›", () => { SFX.ok(); st().setQm(false); st().openPage(g.id, st().screen === "page" ? st().from : (st().screen as Section)); }))
     : [{ label: "Aucun jeu masqué", kind: "action", get: () => "" }];
 
-export const PANELS: Record<"profile" | "sound" | "display" | "options" | "power", Row[]> = {
+export const optionRows = (s: Settings): Row[] => [
+  ...PANELS.options,
+  { label: "Easter eggs", icon: "spark", kind: "toggle", get: (x) => x.eggs, change: () => { SFX.toggle(); const on = !st().settings.eggs; set(on ? { eggs: true } : { eggs: false, rgb: false, chip: false }); } },
+  ...(s.eggs && s.eggFound ? [toggle("Thème RGB", "rgb", "brush"), toggle("Musique secrète", "chip", "music")] : []),
+];
+
+export const PANELS: Record<"profile" | "sound" | "display" | "graphics" | "options" | "region" | "power", Row[]> = {
   profile: [
     text("Pseudo", "name", "Joueur", 20, "solo"),
     link("Avatar", "avatar", "photo"),
-    text("Texte au lancement", "splashText", "Manette Launcher", 24, "play"),
   ],
   sound: [
     level("Volume général", "volume", "vol"),
@@ -105,13 +123,9 @@ export const PANELS: Record<"profile" | "sound" | "display" | "options" | "power
     cycle("Sons de navigation", "sfxPack", Object.entries(SFX_PACKS).map(([v, p]) => ({ v, label: p.label })), "click", () => SFX.ok()),
   ],
   options: [
-    toggle("Rangée « Ajoutés récemment »", "showRecent", "down"),
-    toggle("Rangée « Pépites »", "showGems", "spark"),
-    toggle("Avis des joueurs sur la fiche", "showReviews", "heart"),
-    toggle("Place prise par les jeux", "showSizes", "sort"),
-    toggle("Mises à jour en attente (Steam)", "showUpdates", "down"),
-    toggle("Rangée « Jeux gratuits » (Epic, Steam)", "showEpicFree", "play"),
-    toggle("Masquer les jeux pour adultes (PEGI 18, NSFW)", "hideAdult", "search"),
+    toggle("Jeux gratuits", "showEpicFree", "play"),
+    toggle("Jeux récents", "showRecent", "down"),
+    { label: "Jeux NSFW", icon: "search", kind: "toggle", get: (s) => !s.hideAdult, change: () => { SFX.toggle(); set({ hideAdult: !st().settings.hideAdult }); } },
   ],
   power: [
     action("Mettre en veille", "clock", "", () => power("sleep", "mettre le PC en veille")),
@@ -119,26 +133,33 @@ export const PANELS: Record<"profile" | "sound" | "display" | "options" | "power
     action("Éteindre", "full", "", () => power("off", "éteindre le PC")),
   ],
   display: [
+    link("Graphique", "graphics", "brush"),
+    link("Options", "options", "spark"),
+  ],
+  graphics: [
     cycle("Effet de lancement", "splash", SPLASHES.map((s) => ({ v: s.k, label: s.label })), "play"),
     toggle("Effets d'ambiance", "fx", "spark"),
+    cycle("Qualité vidéo", "trailerQ", [{ v: "auto", label: "Auto" }, { v: "max", label: "Maximale" }, { v: "eco", label: "Éco" }], "play"),
     cycle("Couleur", "theme", THEMES.map((t) => ({ v: t.v, label: t.label })), "brush"),
-    cycle("Police", "font", Object.entries(FONTS).map(([v, f]) => ({ v, label: f.label })), "brush"),
+    cycle("Police", "font", Object.entries(FONTS).map(([v, f]) => ({ v, label: f.label })), "font"),
+  ],
+  region: [
     cycle("Langue", "lang", [{ v: "fr", label: "Français" }, { v: "en", label: "English" }], "online"),
     cycle("Heure", "clock24", [{ v: true, label: "24 h" }, { v: false, label: "12 h" }], "clock"),
   ],
 };
 
-export function mainRows(full: boolean, setFull: (f: boolean) => void, hasKey: boolean, update: string | null): Row[] {
+export function mainRows(full: boolean, setFull: (f: boolean) => void, update: string | null): Row[] {
   return [
     link("Profil", "profile", "solo", (s) => s.name || "Joueur"),
     link("Son", "sound", "vol"),
     link("Affichage", "display", "brush"),
+    link("Langue et région", "region", "online"),
+    link("Avancé", "advanced", "key"),
     {
       label: "Plein écran", icon: "full", kind: "toggle", get: () => full,
       change: () => { SFX.toggle(); const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); },
     },
-    link("Options", "options", "spark"),
-    link("Avancé", "advanced", "key", () => (hasKey ? "Clé Steam" : "")),
     link("Veille et arrêt du PC", "power", "clock"),
     ...(update ? [action("Mettre à jour", "down", update, installUpdate)] : []),
   ];
@@ -154,8 +175,9 @@ const autostart: Row = {
   },
 };
 
-export const advancedRows = (hasKey: boolean, hidden: number): Row[] => [
-  link("Tous mes jeux Steam", "steam", "key", () => (hasKey ? "Activé" : "Non")),
+export const advancedRows = (hasKey: boolean, hasIgdb: boolean, hidden: number): Row[] => [
+  link("Steam API", "steam", "key", () => (hasKey ? "Activé" : "Non")),
+  link("IGDB API", "igdb", "key", () => (hasIgdb ? "Activé" : "Non")),
   autostart,
   link("Jeux masqués", "hidden", "search", () => (hidden ? String(hidden) : "")),
   action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),
@@ -164,27 +186,20 @@ export const advancedRows = (hasKey: boolean, hidden: number): Row[] => [
 export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
   const settings = useStore((s) => s.settings);
   const [sel, setSel] = useState(0);
-  const fields = useRef<(HTMLInputElement | null)[]>([]);
   const latest = useRef({ sel, rows });
   latest.current = { sel, rows };
 
   useEffect(() => {
-    fields.current.forEach((f, i) => { if (f && i !== sel) f.blur(); });
     document.querySelectorAll("#qm .panel .qi")[sel]?.scrollIntoView({ block: "nearest" });
   }, [sel]);
 
   const act = (i: number, dir: -1 | 1) => {
     const r = latest.current.rows[i]!;
     if (r.kind === "link") { SFX.ok(); st().setQmSub(r.to ?? null); return; }
-    if (r.kind === "text" && currentDevice() === "pad") {
-      SFX.ok();
-      const key = r.key as "name" | "splashText";
-      st().openKbd({ title: t(r.label), value: String(st().settings[key]), max: r.max ?? 24, onChange: (v) => set({ [key]: v }) });
-      return;
-    }
     if (r.kind === "text") {
-      const f = fields.current[i];
-      if (document.activeElement === f) { SFX.ok(); f?.blur(); } else { SFX.ok(); f?.focus(); }
+      SFX.ok();
+      const key = r.key as "name";
+      st().openKbd({ title: r.label, value: String(st().settings[key]), max: r.max ?? 24, onChange: (v) => set({ [key]: v }) });
       return;
     }
     r.change?.(dir);
@@ -222,12 +237,7 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
               {r.kind === "level" && <span className="vol">{Array.from({ length: 10 }, (_, j) => <i key={j} className={j < Math.round((v as number) * 10) ? "on" : ""} />)}</span>}
               {r.kind === "cycle" && <span className="txt">‹ {t(r.opts?.find((o) => o.v === v)?.label ?? "")} ›</span>}
               {(r.kind === "link" || r.kind === "action") && <span className="txt">{t(String(v))}{r.kind === "link" ? " ›" : ""}</span>}
-              {r.kind === "text" && (
-                <input ref={(el) => { fields.current[i] = el; }} className="qiField" type="text" spellCheck={false} autoComplete="off"
-                  maxLength={r.max} value={String(v)} placeholder={r.placeholder ? t(r.placeholder) : undefined} onFocus={() => setSel(i)}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) => set({ [r.key!]: e.target.value })} />
-              )}
+              {r.kind === "text" && <span className="txt">{String(v) || (r.placeholder ? t(r.placeholder) : "")} ›</span>}
             </span>
           </div>
         );

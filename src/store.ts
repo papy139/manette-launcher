@@ -11,15 +11,11 @@ export interface Settings {
   music: boolean; ui: boolean; fx: boolean; volume: number;
   name: string; avatar: string | null; photo: string | null;
   splash: SplashKind;
-  splashText: string;
   sfxPack: SfxPack;
   font: FontKind;
   clock24: boolean;
-  showUpdates: boolean;
   showRecent: boolean;
-  showGems: boolean;
-  showSizes: boolean;
-  showReviews: boolean;
+  trailerQ: "auto" | "max" | "eco";
   onboarded: boolean;
   hideAdult: boolean;
   showEpicFree: boolean;
@@ -39,15 +35,20 @@ export interface Settings {
   vibration: boolean;
   theme: string;
   randHistory: number[];
+  igdbTip: boolean;
+  rgb: boolean;
+  chip: boolean;
+  eggs: boolean;
+  eggFound: boolean;
 }
 export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
 export type FontKind = "neon" | "sport" | "systeme" | "terminal";
-export type SplashKind = "neon" | "blocs" | "jaquettes" | "aucun";
+export type SplashKind = "jaquettes" | "mosaique" | "retour" | "console" | "manette" | "aucun";
 type Toggle = "music" | "ui" | "fx";
-export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "advanced" | "steam" | "options" | "power" | "hidden";
-export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", steam: "advanced", hidden: "advanced" };
+export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "graphics" | "region" | "advanced" | "steam" | "igdb" | "options" | "power" | "hidden";
+export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", graphics: "display", options: "display", steam: "advanced", igdb: "advanced", hidden: "advanced" };
 
-export interface KbdRequest { title: string; value: string; max: number; onChange: (v: string) => void }
+export interface KbdRequest { title: string; value: string; max: number; onChange: (v: string) => void; onDone?: (v: string) => void }
 
 const SETTINGS_KEY = "launcher-settings";
 const split = (all: Game[], hideAdult: boolean) => ({
@@ -55,12 +56,13 @@ const split = (all: Game[], hideAdult: boolean) => ({
   games: all.filter((g) => !g.hidden && !(hideAdult && isAdult(g))),
   hiddenGames: all.filter((g) => g.hidden),
 });
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "neon", splashText: "Manette Launcher", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], vibration: true, theme: "auto", autostart: false, showUpdates: true, showRecent: true, showGems: true, showSizes: true, showReviews: true, onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1, lang: defaultLang() };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "jaquettes", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], igdbTip: false, rgb: false, chip: false, eggs: false, eggFound: false, vibration: true, theme: "auto", autostart: false, showRecent: true, trailerQ: "auto", onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1, lang: defaultLang() };
 function loadSettings(): Settings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
     const s: Settings = { ...DEFAULTS, onboarded: saved !== null, ...JSON.parse(saved ?? "{}") };
-    if (s.optsV !== 1) Object.assign(s, { showRecent: true, showGems: true, showReviews: true, showSizes: true, showUpdates: true, optsV: 1 });
+    if (s.optsV !== 1) Object.assign(s, { showRecent: true, optsV: 1 });
+    if ((s.splash as string) === "neon" || (s.splash as string) === "blocs") s.splash = "jaquettes";
     setLang(s.lang);
     return s;
   } catch {
@@ -82,6 +84,8 @@ interface State {
   confirm: Game | null;
   egg: boolean;
   search: boolean;
+  libAdd: boolean;
+  pageEdit: number | null;
   kbd: KbdRequest | null;
   openKbd: (r: KbdRequest) => void;
   closeKbd: () => void;
@@ -129,6 +133,8 @@ export const useStore = create<State>((set) => ({
   confirm: null,
   egg: false,
   search: false,
+  libAdd: false,
+  pageEdit: null,
   dice: null,
   wheel: null,
   pageDice: false,

@@ -65,7 +65,7 @@ function tick() {
   const ctx = audioCtx();
   if (!ctx) return;
   const { settings: { bgm, volume, volBgm }, egg } = useStore.getState();
-  const level = bgm && !egg ? volume * volBgm * (trailerAudible() ? 0.15 : 1) : 0;
+  const level = bgm && !egg && !(useStore.getState().settings.eggs && useStore.getState().settings.chip) ? volume * volBgm * (trailerAudible() ? 0.15 : 1) : 0;
   if (!out) setup(ctx);
   out!.gain.setTargetAtTime(level, ctx.currentTime, 0.6);
   if (level > 0) {

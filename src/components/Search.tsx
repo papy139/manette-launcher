@@ -4,25 +4,16 @@ import { currentDevice, onAction } from "../input";
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
+import { search } from "../rails";
 import type { Game } from "../types";
 import { GameArt } from "./Cover";
 import { Glyph } from "./Glyph";
+import { keyRows } from "./PadKeyboard";
 import { Stores } from "./Stores";
 import { t } from "../i18n";
 
-const ROWS = ["1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN-'", "⎵⌫"];
+const rows = () => [...keyRows(), "⎵⌫"];
 const MAX = 10;
-const norm = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
-
-export function search(games: Game[], q: string): Game[] {
-  const n = norm(q);
-  if (!n) return [];
-  return games
-    .filter((g) => g.norm.includes(n))
-    .sort((a, b) => Number(b.norm.startsWith(n)) - Number(a.norm.startsWith(n)) || Number(b.installed) - Number(a.installed) || b.playtime - a.playtime)
-    .slice(0, MAX);
-}
-
 export function Search() {
   const open = useStore((s) => s.search);
   const games = useStore((s) => s.games);
@@ -65,7 +56,7 @@ export function Search() {
     if (a === "a") {
       if (zone === "res") return openGame(results[ri]);
       if (typing) return openGame(results[0]);
-      return type([...ROWS[r]!][c]!);
+      return type([...rows()[r]!][c]!);
     }
     if (zone === "res") {
       if (a === "up") { SFX.rail(); return setZone("kb"); }
@@ -79,20 +70,20 @@ export function Search() {
     }
     if (a === "left" || a === "right") {
       if (typing) return;
-      const n = moveInRow(c, [...ROWS[r]!].length, a === "left" ? -1 : 1);
+      const n = moveInRow(c, [...rows()[r]!].length, a === "left" ? -1 : 1);
       if (n === null) return SFX.edge();
       SFX.move();
       return setC(n);
     }
     if (a === "up" || a === "down") {
-      const n = moveInRow(r, ROWS.length, a === "up" ? -1 : 1);
+      const n = moveInRow(r, rows().length, a === "up" ? -1 : 1);
       if (n === null) {
         if (a === "down" && results.length) { SFX.rail(); field.current?.blur(); return setZone("res"); }
         return SFX.edge();
       }
       SFX.move();
       setR(n);
-      setC((x) => Math.min(x, [...ROWS[n]!].length - 1));
+      setC((x) => Math.min(x, [...rows()[n]!].length - 1));
     }
   }), []);
 
@@ -106,7 +97,7 @@ export function Search() {
         <span className="srCount">{q ? t(results.length > 1 ? "{n} résultats" : "{n} résultat", { n: results.length === MAX ? `${MAX}+` : results.length }) : ""}</span>
       </div>
       <div className="srKb">
-        {ROWS.map((row, i) => (
+        {rows().map((row, i) => (
           <div key={row} className="srRow">
             {[...row].map((k, j) => (
               <span key={k} className={`srKey${k === "⎵" ? " wide" : ""}${zone === "kb" && r === i && c === j ? " sel" : ""}`}

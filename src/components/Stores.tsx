@@ -16,7 +16,7 @@ LOGOS.Manuel = "M3 3h18v18H3zm2 4v12h14V7zm2.5 2.5h5v1.6h-5zm0 3.2h9v1.6h-9zm0 3
 export const LABELS: Record<string, string> = { "Steam Shortcuts": "Raccourci Steam", Epic: "Epic Games", Manuel: "Ajouté à la main" };
 
 export function Stores({ game }: { game: Game }) {
-  const list = [...new Set(game.stores.split(","))].filter((s) => s && s !== "Inconnu");
+  const list = game.egg !== undefined ? [] : [...new Set(game.stores.split(","))].filter((s) => s && s !== "Inconnu");
   const showRecent = useStore((s) => s.settings.showRecent);
   return (
     <>

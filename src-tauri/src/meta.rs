@@ -439,13 +439,187 @@ pub fn parse_search(json: &str, name: &str) -> Option<Option<String>> {
     Some(s.items.into_iter().find(|i| !want.is_empty() && core_name(&i.name) == want).map(|i| i.id.to_string()))
 }
 
-pub fn search_appid(name: &str) -> Option<Option<String>> {
-    let term = search_term(name);
-    let mut url = String::from("https://store.steampowered.com/api/storesearch/?l=english&cc=FR&term=");
-    for c in term.trim().chars() {
-        if c == ' ' { url.push_str("%20") } else if c.is_ascii() { url.push(c) } else { url.push_str(&c.to_string().bytes().map(|b| format!("%{b:02X}")).collect::<String>()) }
+fn enc(s: &str) -> String {
+    s.trim().bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+fn search_json(term: &str) -> Option<String> {
+    get(&format!("https://store.steampowered.com/api/storesearch/?l=english&cc=FR&term={}", enc(term)))
+}
+
+fn market(english: bool) -> (&'static str, &'static str) {
+    if english { ("US", "en-US") } else { ("FR", "fr-FR") }
+}
+
+pub fn parse_ms_search(json: &str) -> Vec<(String, String)> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    v["Results"].as_array().into_iter().flatten()
+        .flat_map(|r| r["Products"].as_array().into_iter().flatten())
+        .filter(|p| p["Type"] == "Game")
+        .filter_map(|p| Some((format!("ms:{}", p["ProductId"].as_str()?), p["Title"].as_str()?.to_string())))
+        .take(3)
+        .collect()
+}
+
+pub fn ms_search(name: &str, english: bool) -> Vec<(String, String)> {
+    let (m, l) = market(english);
+    fetch_plain(&format!("https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market={m}&languages={l}&query={}&productFamilyNames=Games", enc(name)))
+        .map_or_else(Vec::new, |b| parse_ms_search(&b))
+}
+
+pub struct WikiPage {
+    pub title: String,
+    pub extract: Option<String>,
+    pub image: Option<(String, u64, u64)>,
+}
+
+pub fn parse_wiki(json: &str, english: bool) -> Vec<WikiPage> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let (game, series) = if english { ("video game", "series") } else { ("jeu vidéo", "série") };
+    let mut pages: Vec<&serde_json::Value> = v["query"]["pages"].as_object().into_iter().flat_map(|o| o.values()).collect();
+    pages.sort_by_key(|p| p["index"].as_i64().unwrap_or(0));
+    pages.into_iter()
+        .filter(|p| p["description"].as_str().is_some_and(|d| { let d = d.to_lowercase(); d.contains(game) && !d.contains(series) }))
+        .filter_map(|p| Some(WikiPage {
+            title: p["title"].as_str()?.to_string(),
+            extract: p["extract"].as_str().map(|s| s.trim().chars().take(700).collect::<String>()).filter(|s| !s.is_empty()),
+            image: p["original"]["source"].as_str().map(|s| (s.to_string(), p["original"]["width"].as_u64().unwrap_or(0), p["original"]["height"].as_u64().unwrap_or(0))),
+        }))
+        .collect()
+}
+
+fn wiki(query: &str, english: bool) -> Vec<WikiPage> {
+    let url = format!(
+        "https://{}.wikipedia.org/w/api.php?action=query&format=json&prop=description%7Cextracts%7Cpageimages&exintro=1&explaintext=1&exlimit=max&piprop=original&{query}",
+        if english { "en" } else { "fr" }
+    );
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
+    agent.get(&url).header("User-Agent", "ManetteLauncher/0.8").call().ok()
+        .and_then(|mut r| r.body_mut().read_to_string().ok())
+        .map_or_else(Vec::new, |b| parse_wiki(&b, english))
+}
+
+pub fn wiki_search(name: &str, english: bool) -> Vec<(String, String)> {
+    let term = format!("{name} {}", if english { "video game" } else { "jeu vidéo" });
+    let want = name.trim().to_lowercase();
+    let mut pages = wiki(&format!("generator=search&gsrlimit=6&gsrsearch={}", enc(&term)), english);
+    pages.sort_by_key(|p| !p.title.to_lowercase().contains(&want));
+    pages.into_iter().take(3).map(|p| (format!("wiki:{}", p.title), p.title)).collect()
+}
+
+static IGDB_TOKEN: Mutex<Option<String>> = Mutex::new(None);
+
+const IGDB_GENRES: [(&str, &str); 17] = [
+    ("Shooter", "Tir"), ("Platform", "Plateforme"), ("Role-playing (RPG)", "RPG"), ("Strategy", "Stratégie"),
+    ("Real Time Strategy (RTS)", "Stratégie"), ("Turn-based strategy (TBS)", "Stratégie"), ("Tactical", "Stratégie"),
+    ("Simulator", "Simulation"), ("Sport", "Sport"), ("Racing", "Course"), ("Puzzle", "Casse-tête"), ("Fighting", "Combat"),
+    ("Hack and slash/Beat 'em up", "Combat"), ("Music", "Rythme"), ("MOBA", "MOBA"), ("Card & Board Game", "Jeu de cartes"),
+    ("Adventure", "Action et aventure"),
+];
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into()
+}
+
+fn igdb_token(id: &str, secret: &str) -> Option<String> {
+    let url = format!("https://id.twitch.tv/oauth2/token?client_id={}&client_secret={}&grant_type=client_credentials", enc(id), enc(secret));
+    let body = agent().post(&url).send_empty().ok()?.body_mut().read_to_string().ok()?;
+    serde_json::from_str::<serde_json::Value>(&body).ok()?["access_token"].as_str().map(String::from)
+}
+
+pub fn igdb_check(id: &str, secret: &str) -> bool {
+    let token = igdb_token(id, secret);
+    let ok = token.is_some();
+    if let Ok(mut t) = IGDB_TOKEN.lock() {
+        *t = token;
     }
-    parse_search(&get(&url)?, name)
+    ok
+}
+
+fn igdb(id: &str, secret: &str, query: &str) -> Option<serde_json::Value> {
+    for _ in 0..2 {
+        let token = {
+            let mut t = IGDB_TOKEN.lock().ok()?;
+            if t.is_none() {
+                *t = igdb_token(id, secret);
+            }
+            t.clone()?
+        };
+        match agent().post("https://api.igdb.com/v4/games").header("Client-ID", id).header("Authorization", &format!("Bearer {token}")).send(query) {
+            Ok(mut r) => return serde_json::from_str(&r.body_mut().read_to_string().ok()?).ok(),
+            Err(ureq::Error::StatusCode(401)) => *IGDB_TOKEN.lock().ok()? = None,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+pub fn igdb_search(id: &str, secret: &str, name: &str) -> Vec<(String, String)> {
+    let q = format!("search \"{}\"; fields name; where version_parent = null; limit 3;", name.replace('"', ""));
+    igdb(id, secret, &q).and_then(|v| v.as_array().cloned()).unwrap_or_default().iter()
+        .filter_map(|g| Some((format!("igdb:{}", g["id"].as_u64()?), g["name"].as_str()?.to_string())))
+        .collect()
+}
+
+pub fn parse_igdb_game(v: &serde_json::Value) -> Option<XboxArt> {
+    let g = &v[0];
+    if g.is_null() {
+        return None;
+    }
+    let img = |size: &str, id: Option<&str>| id.map(|i| format!("https://images.igdb.com/igdb/image/upload/t_{size}/{i}.jpg"));
+    let first = |k: &str| g[k][0]["image_id"].as_str();
+    Some(XboxArt {
+        tall: img("cover_big_2x", g["cover"]["image_id"].as_str()),
+        wide: img("1080p", first("artworks").or(first("screenshots"))),
+        about: g["summary"].as_str().map(|s| s.trim().chars().take(700).collect()),
+        genre: g["genres"].as_array().into_iter().flatten().find_map(|x| IGDB_GENRES.iter().find(|(k, _)| x["name"] == *k).map(|(_, v)| *v)),
+        rev_pct: g["total_rating"].as_f64().map(|r| r.round() as i64),
+        rev_count: g["total_rating_count"].as_i64(),
+    })
+}
+
+pub fn igdb_steam(v: &serde_json::Value) -> Option<String> {
+    ["websites", "external_games"].iter()
+        .flat_map(|k| v[0][*k].as_array().into_iter().flatten())
+        .filter_map(|w| w["url"].as_str()?.split("store.steampowered.com/app/").nth(1))
+        .map(|r| r.chars().take_while(char::is_ascii_digit).collect::<String>())
+        .find(|a| !a.is_empty())
+}
+
+pub fn igdb_meta(id: &str, secret: &str, game: &str) -> Option<(XboxArt, Option<String>)> {
+    let game: u64 = game.parse().ok()?;
+    let v = igdb(id, secret, &format!("fields summary,cover.image_id,artworks.image_id,screenshots.image_id,genres.name,total_rating,total_rating_count,websites.url,external_games.url; where id = {game};"))?;
+    Some((parse_igdb_game(&v)?, igdb_steam(&v)))
+}
+
+pub fn igdb_exact(id: &str, secret: &str, name: &str) -> Option<(String, XboxArt, Option<String>)> {
+    let want = core_name(name);
+    let (key, _) = igdb_search(id, secret, name).into_iter().find(|(_, n)| !want.is_empty() && core_name(n) == want)?;
+    let (art, steam) = igdb_meta(id, secret, key.strip_prefix("igdb:")?)?;
+    Some((key, art, steam))
+}
+
+pub fn store_meta(id: &str, english: bool) -> Option<XboxArt> {
+    if let Some(ms) = id.strip_prefix("ms:") {
+        let (m, l) = market(english);
+        return parse_xbox_catalog(&fetch_plain(&format!("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market={m}&languages={l}&fieldsTemplate=details", enc(ms)))?);
+    }
+    let p = wiki(&format!("titles={}", enc(id.strip_prefix("wiki:")?)), english).into_iter().next()?;
+    let (tall, wide) = match p.image {
+        Some((u, w, h)) if h > w => (Some(u), None),
+        Some((u, _, _)) => (None, Some(u)),
+        None => (None, None),
+    };
+    Some(XboxArt { tall, wide, about: p.extract, genre: None, rev_pct: None, rev_count: None })
+}
+
+pub fn search_appid(name: &str) -> Option<Option<String>> {
+    parse_search(&search_json(&search_term(name))?, name)
+}
+
+pub fn search_list(name: &str) -> Vec<(String, String)> {
+    let Some(s) = search_json(name).and_then(|j| serde_json::from_str::<Search>(&j).ok()) else { return Vec::new() };
+    s.items.into_iter().take(4).map(|i| (i.id.to_string(), i.name)).collect()
 }
 
 #[cfg(test)]
@@ -471,6 +645,31 @@ mod info_tests {
         assert_eq!(m["570"].modes, "O");
         assert_eq!((m["1"].tags.as_str(), m["1"].controller), ("", 0));
         assert!(!m.contains_key("2"));
+    }
+
+    #[test]
+    fn igdb_game() {
+        let v: serde_json::Value = serde_json::from_str(r#"[{"id":1,"summary":" Un jeu ","cover":{"image_id":"co1"},"screenshots":[{"image_id":"sc1"}],
+            "genres":[{"name":"Indie"},{"name":"Platform"}],"total_rating":84.6,"total_rating_count":120}]"#).unwrap();
+        let a = parse_igdb_game(&v).unwrap();
+        assert_eq!(a.tall.as_deref(), Some("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1.jpg"));
+        assert_eq!(a.wide.as_deref(), Some("https://images.igdb.com/igdb/image/upload/t_1080p/sc1.jpg"));
+        assert_eq!((a.about.as_deref(), a.genre, a.rev_pct, a.rev_count), (Some("Un jeu"), Some("Plateforme"), Some(85), Some(120)));
+        assert!(parse_igdb_game(&serde_json::json!([])).is_none());
+        assert_eq!(igdb_steam(&serde_json::json!([{"websites":[{"url":"https://x.com"},{"url":"https://store.steampowered.com/app/367520/Hollow_Knight/"}]}])).as_deref(), Some("367520"));
+        assert_eq!(igdb_steam(&v), None);
+    }
+
+    #[test]
+    fn other_store_search() {
+        let ms = r#"{"Results":[{"Products":[{"ProductId":"A1","Type":"Game","Title":"Rayman"}]},{"Products":[{"ProductId":"B2","Type":"Durable","Title":"DLC"}]}]}"#;
+        assert_eq!(parse_ms_search(ms), vec![("ms:A1".to_string(), "Rayman".to_string())]);
+        assert!(parse_ms_search("<html>").is_empty());
+        let wk = r#"{"query":{"pages":{"9":{"index":2,"title":"Rayman 2","description":"jeu vidéo de 1999","extract":" Un jeu. ","original":{"source":"u","width":280,"height":357}},
+            "5":{"index":1,"title":"Rayman (série de jeux vidéo)","description":"série de jeux vidéo"},"7":{"index":3,"title":"Rayman (personnage)","description":"personnage"}}}}"#;
+        let p = parse_wiki(wk, false);
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].title.as_str(), p[0].extract.as_deref(), p[0].image.as_ref().map(|i| i.2)), ("Rayman 2", Some("Un jeu."), Some(357)));
     }
 
     #[test]

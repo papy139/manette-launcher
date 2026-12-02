@@ -19,7 +19,10 @@ CREATE TABLE IF NOT EXISTS games (
     pitch    TEXT,
     art_appid TEXT,
     hidden   INTEGER NOT NULL DEFAULT 0,
-    added_at INTEGER
+    added_at INTEGER,
+    custom_art TEXT,
+    note     TEXT,
+    pick     TEXT
 );
 CREATE INDEX IF NOT EXISTS games_norm ON games(norm);
 
@@ -89,6 +92,9 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
         ("games", "favorite", "INTEGER NOT NULL DEFAULT 0"),
         ("games", "hidden", "INTEGER NOT NULL DEFAULT 0"),
         ("games", "added_at", "INTEGER"),
+        ("games", "custom_art", "TEXT"),
+        ("games", "note", "TEXT"),
+        ("games", "pick", "TEXT"),
         ("game_sources", "installed_at", "INTEGER"),
         ("game_sources", "size", "INTEGER"),
         ("game_sources", "needs_update", "INTEGER NOT NULL DEFAULT 0"),
@@ -284,6 +290,10 @@ pub struct GameRow {
     update_size: Option<i64>,
     steam_modes: String,
     store_genre: Option<String>,
+    exe: Option<String>,
+    custom_art: Option<String>,
+    note: Option<String>,
+    pick: Option<String>,
 }
 
 pub fn steam_info_todo(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<String>> {
@@ -321,7 +331,7 @@ pub fn set_epic_meta(conn: &mut Connection, rows: &[(String, Option<String>, Opt
         return Ok(());
     }
     let tx = conn.transaction()?;
-    tx.execute("DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%'", [])?;
+    tx.execute("DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%' AND app NOT LIKE 'ms:%' AND app NOT LIKE 'wiki:%' AND app NOT LIKE 'igdb:%'", [])?;
     for (app, tall, wide, desc) in rows {
         tx.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)", params![app, tall, wide, desc])?;
     }
@@ -341,7 +351,9 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
 
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
-        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, coalesce(si.rev_pct, em.rev_pct), coalesce(si.rev_count, em.rev_count), si.rev_score, coalesce(si.descriptors, ''), x.upd, coalesce(si.modes, ''), em.genre FROM (
+        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, coalesce(si.rev_pct, em.rev_pct), coalesce(si.rev_count, em.rev_count), si.rev_score, coalesce(si.descriptors, ''), x.upd, coalesce(si.modes, ''), em.genre,
+           (SELECT t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Manuel' LIMIT 1),
+           (SELECT custom_art FROM games WHERE id = x.id), (SELECT note FROM games WHERE id = x.id), (SELECT pick FROM games WHERE id = x.id) FROM (
            SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
                   coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS steam,
@@ -351,7 +363,7 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
                   max(s.installed = 1 AND s.needs_update = 1), max(CASE WHEN s.installed = 1 AND s.needs_update = 1 THEN s.update_size END) AS upd
            FROM games g JOIN game_sources s ON s.game_id = g.id
            GROUP BY g.id
-         ) x LEFT JOIN epic_meta em ON em.app = coalesce(x.epic, (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
+         ) x LEFT JOIN epic_meta em ON em.app = coalesce(x.epic, (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1), (SELECT pick FROM games WHERE id = x.id))
          LEFT JOIN steam_info si ON si.appid = x.steam",
     )?;
     let rows = stmt.query_map([], |r| {
@@ -388,6 +400,10 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             update_size: r.get(30)?,
             steam_modes: r.get(31)?,
             store_genre: r.get(32)?,
+            exe: r.get(33)?,
+            custom_art: r.get(34)?,
+            note: r.get(35)?,
+            pick: r.get(36)?,
         })
     })?;
     rows.collect()

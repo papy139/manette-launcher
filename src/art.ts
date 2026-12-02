@@ -14,7 +14,7 @@ let timer = 0;
 export const artUrl = (appid: string, kind: ArtKind): string => resolved.get(appid)?.[kind] ?? CDN(appid) + PLAIN[kind];
 
 export const gameArt = (g: Game, kind: ArtKind): string | null =>
-  g.steamAppId ? artUrl(g.steamAppId, kind) : (kind === "library_capsule" ? g.epicTall : g.epicWide);
+  g.customArt ?? (g.steamAppId ? artUrl(g.steamAppId, kind) : (kind === "library_capsule" ? g.epicTall : g.epicWide));
 
 export function resolveArt(appid: string): Promise<Urls> {
   let p = known.get(appid);

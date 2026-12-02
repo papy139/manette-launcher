@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { focusGame } from "../ambience";
 import { Cover } from "../components/Cover";
+import { addGame } from "../components/Settings";
 import { bump, press } from "../feedback";
 import { Facts, ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
@@ -40,7 +41,8 @@ export function Library({ fav = false }: { fav?: boolean }) {
   const [sortRow, setSortRow] = useState(0);
   const list = useMemo(() => libraryList(games, filter, sort, platform, mood, pad), [games, filter, sort, platform, mood, pad]);
   useEffect(() => { setSel(0); setScrollSel(0); }, [sort, platform, mood, pad]);
-  useEffect(() => { if (list.length && sel >= list.length) setSel(list.length - 1); }, [list.length, sel]);
+  const total = list.length + (fav ? 0 : 1);
+  useEffect(() => { if (total && sel >= total) setSel(total - 1); }, [total, sel]);
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -52,15 +54,17 @@ export function Library({ fav = false }: { fav?: boolean }) {
     return () => ro.disconnect();
   }, []);
   const m = metrics(box.w, box.h);
-  const { from, to, firstRow } = visibleRange(scrollSel, m.cols, list.length, m.rowsVisible, m.fullRows);
+  const { from, to, firstRow } = visibleRange(scrollSel, m.cols, total, m.rowsVisible, m.fullRows);
   const offsetX = (m.content - (m.cols * m.cardW + (m.cols - 1) * m.gapX)) / 2;
 
   const game = list[sel] ?? null;
   useEffect(() => { if (visible) focusGame(game, "none"); }, [game, visible]);
+  const onAdd = visible && zone === "grid" && !fav && sel === list.length;
+  useEffect(() => { useStore.setState({ libAdd: onAdd }); }, [onAdd]);
 
   const setFilterTo = (i: number) => { setFilter(i); setSel(0); setScrollSel(0); };
-  const latest = useRef({ list, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow });
-  latest.current = { list, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow };
+  const latest = useRef({ total, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow });
+  latest.current = { total, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow };
   const SORT_ROWS = [{ key: "libSort", title: "Trier par", opts: SORTS }, { key: "libPlatform", title: "Plateforme", opts: PLATFORMS }, { key: "libMood", title: "Envie de", opts: MOODS }, { key: "libPad", title: "Manette", opts: PADS }] as const;
   const RESET = SORT_ROWS.length;
   const reset = () => { SFX.toggle(); useStore.getState().setOpt({ libSort: 0, libPlatform: 0, libMood: 0, libPad: 0 }); useStore.getState().showToast(t("Filtres réinitialisés")); };
@@ -69,7 +73,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
     if (s.screen !== me || s.qmOpen || s.confirm || s.search || s.wheel) return;
-    const { list, sel, zone, filter, cols, game, sortOpen, sortRow } = latest.current;
+    const { total, sel, zone, filter, cols, game, sortOpen, sortRow } = latest.current;
     const filtersEl = filtersRef.current;
     if (sortOpen) {
       if (a === "a" && sortRow === RESET) return reset();
@@ -96,7 +100,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
     if (zone === "sort") {
       if (a === "left") { SFX.move(); return setZone("filter"); }
       if (a === "a") { SFX.ok(); setSortRow(0); return setSortOpen(true); }
-      if (a === "down" && list.length) { SFX.rail(); return setZone("grid"); }
+      if (a === "down" && total) { SFX.rail(); return setZone("grid"); }
       if (a === "right" || a === "up") bump(filtersEl, a);
       return;
     }
@@ -108,13 +112,13 @@ export function Library({ fav = false }: { fav?: boolean }) {
         SFX.move();
         return setFilterTo(n);
       }
-      if (a === "down" && list.length) { SFX.rail(); return setZone("grid"); }
+      if (a === "down" && total) { SFX.rail(); return setZone("grid"); }
       if (a === "up") bump(filtersEl, a);
       return;
     }
     if (a === "up" || a === "down" || a === "left" || a === "right") {
-      if (!list.length) { if (a === "up") { SFX.rail(); setZone("filter"); } return; }
-      const n = moveInGrid(sel, list.length, cols, a);
+      if (!total) { if (a === "up") { SFX.rail(); setZone("filter"); } return; }
+      const n = moveInGrid(sel, total, cols, a);
       if (n === "out-up") { SFX.rail(); return setZone("filter"); }
       if (n === null) return bump(gridRef.current, a);
       a === "up" || a === "down" ? SFX.rail() : SFX.move();
@@ -124,6 +128,9 @@ export function Library({ fav = false }: { fav?: boolean }) {
       SFX.ok();
       press(gridRef.current?.querySelector(".card.focus"));
       launchGame(game);
+    } else if (a === "a" && !fav) {
+      press(gridRef.current?.querySelector(".addCard.focus"));
+      addGame();
     } else if (a === "y" && game) {
       SFX.ok();
       s.openPage(game.id, me);
@@ -132,9 +139,9 @@ export function Library({ fav = false }: { fav?: boolean }) {
 
   const wheelAt = useRef(0);
   const onWheel = (e: React.WheelEvent) => {
-    if (performance.now() - wheelAt.current < 130 || !list.length) return;
+    if (performance.now() - wheelAt.current < 130 || !total) return;
     wheelAt.current = performance.now();
-    const n = moveInGrid(sel, list.length, m.cols, e.deltaY > 0 ? "down" : "up");
+    const n = moveInGrid(sel, total, m.cols, e.deltaY > 0 ? "down" : "up");
     if (typeof n !== "number") return;
     SFX.rail();
     setZone("grid");
@@ -196,6 +203,16 @@ export function Library({ fav = false }: { fav?: boolean }) {
               />
             );
           })}
+          {!fav && list.length >= from && list.length < to && (
+            <div className={`card addCard${zone === "grid" && sel === list.length ? " focus" : ""}`}
+              style={{ position: "absolute", left: offsetX + (list.length % m.cols) * (m.cardW + m.gapX), top: Math.floor(list.length / m.cols) * m.rowH, height: m.cardH, width: m.cardW }}
+              onMouseEnter={() => { if (currentDevice() === "mouse" && (sel !== list.length || zone !== "grid")) { SFX.move(); setZone("grid"); setSel(list.length); } }}
+              onClick={addGame}>
+              <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+              <span>{t("Tu ne trouves pas ton jeu ?")}</span>
+              <b>{t("Ajoute-le")}</b>
+            </div>
+          )}
         </div>
       </div>
       {!list.length && (fav && !games.length ? (

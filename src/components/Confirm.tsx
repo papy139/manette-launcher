@@ -80,14 +80,14 @@ export function Confirm() {
               ? targets.length > 1 ? t("Ce jeu est disponible sur plusieurs plateformes : choisissez où l'installer.")
                 : targets.length ? t("Le jeu n'est pas installé. {store} va s'ouvrir pour l'installer.", { store: name(targets[0]!.store) })
                 : t("Ce jeu ne peut pas être installé depuis l'app : ouvrez son launcher.")
-              : installed.length > 1 ? t("Ce jeu est installé sur plusieurs plateformes : choisissez laquelle utiliser.") : t("Le jeu va se lancer avec {store}.", { store: name(installed[0]!.store) })}
+              : installed.length > 1 ? t("Ce jeu est installé sur plusieurs plateformes : choisissez laquelle utiliser.") : installed[0]!.store === "Manuel" && game.exe ? <>{t("Le jeu va se lancer depuis :")}<span className="cfPath">{game.exe}</span></> : t("Le jeu va se lancer avec {store}.", { store: name(installed[0]!.store) })}
           </p>
           <div className="cfBtns">
             {platforms && choices.map((c, i) => (
               <span key={c.store ?? "none"} className={`btn cut${i === sel ? " sel" : ""}${c.store ? "" : " ghost"}`}
                 onMouseEnter={() => { if (currentDevice() === "mouse" && i !== sel) { SFX.move(); setSel(i); } }}
                 onClick={() => run(c)}>
-                {i === sel && <span className="gl"><Glyph a="a" /></span>}
+                <span className="gl"><Glyph a="a" /></span>
                 {c.store && LOGOS[c.store] && <svg className="cfLogo" viewBox="0 0 24 24"><path d={LOGOS[c.store]} /></svg>}
                 {c.label}
               </span>

@@ -1,133 +1,185 @@
-import { useEffect, useRef } from "react";
-import { audioCtx } from "../sfx";
+import { useEffect, useRef, useState } from "react";
+import { currentDevice, getInputScope, onAction, setInputScope } from "../input";
+import { moveInRow } from "../nav";
+import { audioCtx, SFX } from "../sfx";
+import { trailerAudible } from "../media";
 import { useStore } from "../store";
-import { locale, t } from "../i18n";
+import { Glyph } from "./Glyph";
+import { t } from "../i18n";
+import type { Game } from "../types";
 
-export const EGG_APPID = "480";
-
-const SCROLL = "     SPACEWAR.EXE  ///  APPID 480  ///  UN JEU QUE PERSONNE N'A JAMAIS INSTALLE EXPRES  ///  "
-  + "AUCUN BUG TROUVE, AUCUNE QUESTION POSEE  ///  SALUTATIONS A TOUS LES TESTEURS DU DIMANCHE  ///  "
-  + "STEAM A TOUT NOTE  ///  NOUS AUSSI  ///  TOUCHE A POUR CONTINUER COMME SI DE RIEN N'ETAIT  ///  ";
-
-const BASS = [45, 45, 57, 45, 41, 41, 53, 41, 48, 48, 60, 48, 43, 43, 55, 43];
-const ARP = [[69, 72, 76], [65, 69, 72], [72, 76, 79], [67, 71, 74]];
+const ROOTS = [45, 41, 48, 43];
+const CHORDS = [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]];
+const HOOK: [number, number, number][] = [
+  [0, 76, 3], [3, 74, 3], [6, 72, 2], [8, 69, 4], [12, 72, 2], [14, 74, 2],
+  [16, 76, 6], [22, 77, 2], [24, 76, 2], [26, 74, 2], [28, 72, 4],
+  [32, 79, 3], [35, 76, 3], [38, 72, 2], [40, 76, 4], [44, 79, 2], [46, 81, 2],
+  [48, 83, 4], [52, 81, 2], [54, 79, 2], [56, 74, 6], [62, 71, 2],
+];
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
-function chiptune(): () => void {
+export function chiptune(): () => void {
   const ctx = audioCtx();
   if (!ctx) return () => {};
   const out = ctx.createGain();
   out.gain.value = 0;
-  out.connect(ctx.destination);
-  const beep = (f: number, t: number, d: number, v: number, type: OscillatorType) => {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type;
+  const comp = ctx.createDynamicsCompressor();
+  out.connect(comp).connect(ctx.destination);
+  const echo = ctx.createDelay(1), fb = ctx.createGain();
+  echo.delayTime.value = 0.375;
+  fb.gain.value = 0.35;
+  echo.connect(fb).connect(echo);
+  echo.connect(out);
+  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  noise.getChannelData(0).forEach((_, k, d) => { d[k] = Math.random() * 2 - 1; });
+
+  const synth = (f: number, t: number, d: number, v: number, type: OscillatorType, cut: number, dest: AudioNode = out, attack = 0.005) => {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = o2.type = type;
     o.frequency.value = f;
+    o2.frequency.value = f * 1.006;
+    lp.frequency.value = cut;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(lp); o2.connect(lp);
+    lp.connect(g).connect(dest);
+    o.start(t); o2.start(t);
+    o.stop(t + d + 0.05); o2.stop(t + d + 0.05);
+  };
+  const hit = (t: number, d: number, v: number, hp: number) => {
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noise;
+    f.type = "highpass";
+    f.frequency.value = hp;
     g.gain.setValueAtTime(v, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    n.connect(f).connect(g).connect(out);
+    n.start(t);
+    n.stop(t + d + 0.02);
+  };
+  const kick = (t: number) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(0.9, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
     o.connect(g).connect(out);
     o.start(t);
-    o.stop(t + d + 0.02);
+    o.stop(t + 0.32);
   };
-  const step = 60 / 150 / 4;
+
+  const step = 60 / 116 / 4;
   let next = ctx.currentTime + 0.05, i = 0;
   const timer = window.setInterval(() => {
-    const { music, volume, volTrailer } = useStore.getState().settings;
-    out.gain.setTargetAtTime(music ? 0.22 * volume * volTrailer : 0, ctx.currentTime, 0.05);
-    while (next < ctx.currentTime + 0.25) {
-      beep(hz(BASS[i % 16]!), next, step * 0.9, 0.5, "square");
-      const chord = ARP[Math.floor(i / 16) % 4]!;
-      beep(hz(chord[i % 3]! + 12), next, step * 0.6, 0.18, "square");
-      if (i % 4 === 0) beep(90, next, 0.08, 0.6, "triangle");
-      if (i % 8 === 4) beep(2400, next, 0.03, 0.12, "square");
+    const { bgm, volume, volBgm } = useStore.getState().settings;
+    out.gain.setTargetAtTime(bgm ? 0.5 * volume * volBgm * (trailerAudible() ? 0.15 : 1) : 0, ctx.currentTime, 0.1);
+    while (next < ctx.currentTime + 0.3) {
+      const s = i % 16, bar = Math.floor(i / 16), c = bar % 4, chord = CHORDS[c]!;
+      if (s % 4 === 0) kick(next);
+      if (s === 4 || s === 12) { hit(next, 0.18, 0.35, 1200); synth(190, next, 0.08, 0.15, "triangle", 2000); }
+      hit(next, s % 2 ? 0.05 : 0.03, s % 4 === 2 ? 0.12 : 0.05, 7000);
+      if (s % 2 === 0) synth(hz(ROOTS[c]! + (s % 4 ? 12 : 0)), next, step * 1.8, 0.22, "sawtooth", 500);
+      synth(hz(chord[[0, 1, 2, 1][s % 4]!]! + 12), next, step * 0.9, 0.05, "square", 2400, echo);
+      if (s === 0) for (const n of chord) synth(hz(n), next, step * 16, 0.035, "sawtooth", 1200, out, 0.3);
+      if (bar % 8 >= 4) {
+        const n = HOOK.find(([at]) => at === i % 64);
+        if (n) synth(hz(n[1]), next, step * n[2] + 0.1, 0.09, "sawtooth", 3000, echo, 0.01);
+      }
       next += step;
       i++;
     }
   }, 60);
-  return () => { clearInterval(timer); out.gain.setTargetAtTime(0, ctx.currentTime, 0.05); setTimeout(() => out.disconnect(), 400); };
+  return () => { clearInterval(timer); out.gain.setTargetAtTime(0, ctx.currentTime, 0.1); setTimeout(() => { out.disconnect(); echo.disconnect(); }, 600); };
 }
 
-export function Cracktro() {
+function Stars() {
   const canvas = useRef<HTMLCanvasElement>(null);
-
   useEffect(() => {
-    const scroll = t(SCROLL);
     const c = canvas.current!, g = c.getContext("2d")!;
     const fit = () => { c.width = Math.round(innerWidth / 2); c.height = Math.round(innerHeight / 2); };
     fit();
     addEventListener("resize", fit);
-    const stars = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8 }));
+    const stars = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8 }));
     let raf = 0;
-    const t0 = performance.now();
-    const draw = (now: number) => {
-      const t = (now - t0) / 1000, W = c.width, H = c.height;
-      g.fillStyle = "rgba(2, 4, 3, 0.35)";
+    const draw = () => {
+      const W = c.width, H = c.height;
+      g.fillStyle = "rgba(2, 3, 6, 0.4)";
       g.fillRect(0, 0, W, H);
-      for (const s of stars) {
-        s.x -= 0.0025 * s.z;
-        if (s.x < 0) { s.x = 1; s.y = Math.random(); }
-        g.fillStyle = `rgba(190, 255, 200, ${s.z})`;
-        g.fillRect(s.x * W, s.y * H, s.z * 2.2, s.z * 2.2);
-      }
-      ["#39ff14", "#ff2bd6", "#00e5ff"].forEach((col, k) => {
-        const y = H * 0.5 + Math.sin(t * 1.6 + k * 2.1) * H * 0.3;
-        const grad = g.createLinearGradient(0, y - 10, 0, y + 10);
-        grad.addColorStop(0, "transparent");
-        grad.addColorStop(0.5, col);
-        grad.addColorStop(1, "transparent");
-        g.globalAlpha = 0.45;
-        g.fillStyle = grad;
-        g.fillRect(0, y - 10, W, 20);
-        g.globalAlpha = 1;
-      });
-      const logo = "SPACEWAR";
-      g.font = `900 ${Math.round(H * 0.16)}px Consolas, monospace`;
-      g.textBaseline = "middle";
-      const lw = g.measureText(logo).width / logo.length;
-      const glitch = Math.sin(t * 7.3) > 0.985;
-      [...logo].forEach((ch, k) => {
-        const x = W * 0.55 + (k - logo.length / 2) * lw;
-        const y = H * 0.32 + Math.sin(t * 3 + k * 0.6) * H * 0.04;
-        if (glitch) {
-          g.fillStyle = "#ff0040"; g.fillText(ch, x - 4, y);
-          g.fillStyle = "#00e5ff"; g.fillText(ch, x + 4, y);
-        }
-        g.fillStyle = `hsl(${(t * 80 + k * 25) % 360}, 100%, 62%)`;
-        g.fillText(ch, x, y);
-      });
-      g.font = `700 ${Math.round(H * 0.055)}px Consolas, monospace`;
-      const cw = g.measureText("M").width, off = (t * 140) % (scroll.length * cw);
-      for (let k = 0; k < scroll.length; k++) {
-        const x = W - off + k * cw;
-        if (x < -cw || x > W) continue;
-        g.fillStyle = "#c8ffd0";
-        g.fillText(scroll[k]!, x, H * 0.84 + Math.sin(t * 4 + x * 0.02) * H * 0.03);
-      }
-      if (Math.random() < 0.04) {
-        const y = Math.random() * H, h = 4 + Math.random() * 18;
-        g.drawImage(c, 0, y, W, h, (Math.random() - 0.5) * 40, y, W, h);
+      for (const st of stars) {
+        st.x -= 0.0022 * st.z;
+        if (st.x < 0) { st.x = 1; st.y = Math.random(); }
+        g.fillStyle = `rgba(220, 230, 255, ${st.z})`;
+        g.fillRect(st.x * W, st.y * H, st.z * 2, st.z * 2);
       }
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
-    const stop = chiptune();
-    return () => { cancelAnimationFrame(raf); removeEventListener("resize", fit); stop(); };
+    return () => { cancelAnimationFrame(raf); removeEventListener("resize", fit); };
   }, []);
-
   return <canvas id="crack" ref={canvas} />;
 }
 
-export function EggPitch({ hours }: { hours: number }) {
-  const lines = [
-    t("Spacewar n'est pas vraiment un jeu."),
-    t("C'est l'application de test que Valve fournit aux développeurs. Appid 480. Personne n'y joue."),
-    t("Et pourtant, Steam a compté {h} heures. Sur ton compte.", { h: hours.toLocaleString(locale()) }),
-    t("On ne posera pas de questions."),
-    t("Steam, peut-être."),
-  ];
+export function readMore(g: Game): void {
+  const s = useStore.getState();
+  if (g.egg === undefined || !s.settings.eggs) return s.setReader(true);
+  if (document.body.classList.contains("glitch")) return;
+  document.body.classList.add("glitch");
+  setTimeout(() => {
+    document.body.classList.remove("glitch");
+    useStore.getState().setOpt({ eggFound: true });
+    useStore.getState().setEgg(true);
+  }, 2000);
+}
+
+type EggItem = "rgb" | "chip" | "quit";
+const ITEMS: EggItem[] = ["rgb", "chip", "quit"];
+const LABEL: Record<EggItem, string> = { rgb: "Thème RGB", chip: "Musique secrète", quit: "Fermer" };
+
+export function EggMenu() {
+  const settings = useStore((s) => s.settings);
+  const hours = useStore((s) => Math.round((s.allGames.find((g) => g.egg !== undefined)?.egg ?? 0) / 3600));
+  const [sel, setSel] = useState(0);
+  const latest = useRef(sel);
+  latest.current = sel;
+
+  const act = (it: EggItem) => {
+    const s = useStore.getState();
+    if (it === "quit") { SFX.back(); return s.setEgg(false); }
+    SFX.toggle();
+    s.setOpt({ [it]: !s.settings[it] });
+  };
+
+  useEffect(() => {
+    const prev = getInputScope();
+    setInputScope("egg");
+    const off = onAction((a) => {
+      if (a === "b") { SFX.back(); return useStore.getState().setEgg(false); }
+      if (a === "up" || a === "down") {
+        const n = moveInRow(latest.current, ITEMS.length, a === "up" ? -1 : 1);
+        if (n === null) return SFX.edge();
+        SFX.move();
+        setSel(n);
+      } else if (a === "a") act(ITEMS[latest.current]!);
+    }, "egg");
+    return () => { off(); setInputScope(prev); };
+  }, []);
+
   return (
-    <div id="eggPitch">
-      {lines.map((l, i) => <p key={i} style={{ animationDelay: `${0.4 + i * 1.1}s` }}>{l}</p>)}
+    <div id="eggMenu">
+      <Stars />
+      <div className="emBox">
+        <h2>Spacewar</h2>
+        <p className="emRow emTime"><span>{t("Temps de jeu")}</span><i /><b>{hours} h</b></p>
+        {ITEMS.map((it, i) => (
+          <p key={it} className={`emRow${i === sel ? " sel" : ""}`}
+            onMouseEnter={() => { if (currentDevice() === "mouse" && i !== sel) { SFX.move(); setSel(i); } }}
+            onClick={() => { setSel(i); act(it); }}>
+            <span>{t(LABEL[it])}</span><i />{it !== "quit" && <b>{t(settings[it] ? "Activé" : "Désactivé")}</b>}
+          </p>
+        ))}
+        <p className="emHint"><Glyph a="b" /> {t("pour revenir")}</p>
+      </div>
     </div>
   );
 }

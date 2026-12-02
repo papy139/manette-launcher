@@ -77,7 +77,7 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
       </ol>
       <div className={cls("open")} onMouseEnter={hover("open")} onClick={() => act("open")}><span>{t("Ouvrir la page Steam")}</span></div>
       <div className={cls("field")} onMouseEnter={hover("field")} onClick={() => { setSel(1); field.current?.focus(); }}>
-        <input ref={field} id="keyField" type="password" spellCheck={false} autoComplete="off" maxLength={64}
+        <input ref={field} className="keyField" type="password" spellCheck={false} autoComplete="off" maxLength={64}
           placeholder={t(hasKey ? "Clé enregistrée · coller une nouvelle clé" : "Clé (32 caractères)")}
           value={value} onChange={(e) => setValue(e.target.value)} onFocus={() => setSel(1)} />
       </div>

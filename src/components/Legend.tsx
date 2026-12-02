@@ -7,11 +7,13 @@ export function Legend() {
   const qmOpen = useStore((s) => s.qmOpen);
   const confirm = useStore((s) => s.confirm);
   const device = useStore((s) => s.device);
+  const libAdd = useStore((s) => s.libAdd);
   let items: [Prompt, string][] =
     confirm ? [["a", "Valider"], ["b", "Annuler"]]
     : qmOpen ? [["a", "Changer"], ["b", "Fermer"]]
     : screen === "rand" ? [["a", "Lancer le dé"], ["x", "Rechercher"], ["menu", "Paramètres"]]
     : screen === "page" ? [["a", "Valider"], ["b", "Retour"]]
+    : libAdd ? [["a", "Ajouter un jeu"], ["x", "Rechercher"], ["menu", "Paramètres"]]
     : [["a", "Jouer"], ["y", "Fiche"], ["x", "Rechercher"], ["menu", "Paramètres"]];
   if (device === "mouse" && !qmOpen && !confirm && screen !== "page" && screen !== "rand") items = [["a", "Fiche"], ["b", "Retour"], ["x", "Rechercher"], ["menu", "Paramètres"]];
   const click = (a: Prompt) => {

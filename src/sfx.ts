@@ -12,7 +12,7 @@ export function unlockAudio(): void {
 interface Blip { f: number; f2?: number; dur: number; vol: number; type?: OscillatorType; delay?: number }
 interface Pack { label: string; type?: OscillatorType; f: number; sweep?: number; dur: number; vol: number }
 export const SFX_PACKS: Record<SfxPack, Pack> = {
-  neon: { label: "Néon", f: 1, dur: 1, vol: 1 },
+  neon: { label: "Par défaut", f: 1, dur: 1, vol: 1 },
   doux: { label: "Doux", type: "sine", f: 0.55, dur: 1.4, vol: 0.9 },
   retro: { label: "Rétro 8 bits", type: "square", f: 0.7, dur: 1.2, vol: 0.45 },
   cristal: { label: "Cristal", type: "sine", f: 1.8, dur: 0.8, vol: 0.8 },

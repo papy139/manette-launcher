@@ -6,7 +6,7 @@ import { getLang, t } from "./i18n";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
-import { Cracktro } from "./components/Cracktro";
+import { chiptune, EggMenu } from "./components/Cracktro";
 import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
 import { Roulette } from "./components/Roulette";
@@ -46,7 +46,7 @@ const findInfo = async () => {
   }
 };
 
-const findArt = async () => {
+export const findArt = async () => {
   if (artStarted) return;
   artStarted = true;
   try {
@@ -87,7 +87,10 @@ export default function App() {
   const settings = useStore((s) => s.settings);
   const egg = useStore((s) => s.egg);
   const wheel = useStore((s) => s.wheel);
-  useEffect(() => { document.body.classList.toggle("egg480", egg); }, [egg]);
+  const rgb = useStore((s) => s.settings.eggs && s.settings.rgb);
+  const chip = useStore((s) => s.egg || (s.settings.eggs && s.settings.chip));
+  useEffect(() => { document.body.classList.toggle("rgb", rgb); }, [rgb]);
+  useEffect(() => (chip ? chiptune() : undefined), [chip]);
   const bgRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
@@ -169,7 +172,6 @@ export default function App() {
     <>
       <div id="bg" ref={bgRef}><div /><div /></div>
       <div id="veil" />
-      {egg && <Cracktro />}
       <div id="frame" ref={frameRef}>
         <div className="fimg" /><div className="fimg" />
         <video playsInline loop /><video playsInline loop />
@@ -190,6 +192,7 @@ export default function App() {
       {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} onDone={landDice} />}
       <Search />
       <Confirm />
+      {egg && <EggMenu />}
       <Welcome />
       <PadKeyboard />
       <Toast />

@@ -386,7 +386,7 @@ async fn steam_info_batch(db: State<'_, Db>) -> Result<usize, String> {
 }
 
 #[tauri::command]
-async fn add_game_exe(app: tauri::AppHandle, db: State<'_, Db>) -> Result<Option<String>, String> {
+async fn add_game_exe(app: tauri::AppHandle, db: State<'_, Db>) -> Result<Option<i64>, String> {
     use tauri_plugin_dialog::DialogExt;
     let Some(file) = app.dialog().file().set_title("Choisir le programme du jeu (.exe)").add_filter("Jeu", &["exe"]).blocking_pick_file() else {
         return Ok(None);
@@ -394,8 +394,201 @@ async fn add_game_exe(app: tauri::AppHandle, db: State<'_, Db>) -> Result<Option
     let path = file.into_path().map_err(|e| e.to_string())?;
     let name = scan::manual_name(&path);
     let mut conn = db.0.lock().map_err(|e| e.to_string())?;
-    scan::add_manual(&mut conn, &path.to_string_lossy(), &name).map_err(|e| e.to_string())?;
-    Ok(Some(name))
+    let path = path.to_string_lossy();
+    scan::add_manual(&mut conn, &path, &name).map_err(|e| e.to_string())?;
+    conn.query_row("SELECT game_id FROM game_sources WHERE store = 'Manuel' AND store_id = ?1", [&*path], |r| r.get(0)).map(Some).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn exe_icon(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+    use std::os::windows::process::CommandExt;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut h);
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("icons");
+    let file = dir.join(format!("{:x}.b64", h.finish()));
+    if let Ok(s) = std::fs::read_to_string(&file) {
+        return Ok(s);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", include_str!("exe_icon.ps1")])
+            .env("ML_EXE", &path)
+            .creation_flags(0x0800_0000)
+            .output()
+            .map_err(|e| e.to_string())?;
+        let b64 = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if out.status.success() {
+            let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, &b64));
+        }
+        Ok(b64)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn rename_game(db: State<'_, Db>, game_id: i64, name: String) -> Result<(i64, bool), String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("nom vide".into());
+    }
+    {
+        let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+        if let Some(target) = scan::rename_merge(&mut conn, game_id, &name).map_err(|e| e.to_string())? {
+            return Ok((target, true));
+        }
+    }
+    let keys = igdb_keys(&db);
+    let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&name, keys)).await.map_err(|e| e.to_string())? else {
+        return Ok((game_id, false));
+    };
+    let found = appid.is_some() || other.is_some();
+    save_found(&*db.0.lock().map_err(|e| e.to_string())?, game_id, appid, other)?;
+    Ok((game_id, found))
+}
+
+fn save_meta(conn: &rusqlite::Connection, key: &str, a: &meta::XboxArt) -> Result<(), String> {
+    conn.execute(
+        "INSERT OR REPLACE INTO epic_meta (app, tall, wide, about, genre, rev_pct, rev_count) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        rusqlite::params![key, a.tall, a.wide, a.about, a.genre, a.rev_pct, a.rev_count],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+fn find_meta(name: &str, igdb: Option<(String, String)>) -> Option<(Option<String>, Option<(String, meta::XboxArt)>)> {
+    let found = igdb.and_then(|(i, s)| meta::igdb_exact(&i, &s, name));
+    if let Some((_, _, Some(appid))) = found {
+        return Some((Some(appid), None));
+    }
+    let appid = meta::search_appid(name);
+    match (appid, found) {
+        (Some(Some(a)), _) => Some((Some(a), None)),
+        (_, Some((key, art, _))) => Some((None, Some((key, art)))),
+        (appid, None) => Some((appid?, None)),
+    }
+}
+
+fn save_found(conn: &rusqlite::Connection, game_id: i64, appid: Option<String>, other: Option<(String, meta::XboxArt)>) -> Result<(), String> {
+    if let Some((key, art)) = &other {
+        save_meta(conn, key, art)?;
+    }
+    conn.execute("UPDATE games SET art_appid = ?1, pick = ?2 WHERE id = ?3", rusqlite::params![appid.unwrap_or_default(), other.map(|o| o.0), game_id])
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+fn igdb_keys(db: &Db) -> Option<(String, String)> {
+    let conn = db.0.lock().ok()?;
+    let get = |k: &str| conn.query_row("SELECT v FROM settings WHERE k = ?1", [k], |r| r.get::<_, String>(0)).ok();
+    Some((get("igdb_id")?, get("igdb_secret")?))
+}
+
+#[tauri::command]
+async fn igdb_key_set(db: State<'_, Db>, id: String, secret: String) -> Result<(), String> {
+    let (id, secret) = (id.trim().to_string(), secret.trim().to_string());
+    let (i, s) = (id.clone(), secret.clone());
+    if !tauri::async_runtime::spawn_blocking(move || meta::igdb_check(&i, &s)).await.map_err(|e| e.to_string())? {
+        return Err("Twitch a refusé cet ID client ou ce secret".into());
+    }
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    conn.execute("INSERT OR REPLACE INTO settings (k, v) VALUES ('igdb_id', ?1), ('igdb_secret', ?2)", rusqlite::params![id, secret])
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn igdb_key_clear(db: State<Db>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM settings WHERE k IN ('igdb_id', 'igdb_secret')", []).map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn igdb_key_status(db: State<Db>) -> bool {
+    igdb_keys(&db).is_some()
+}
+
+#[tauri::command]
+fn copy_text(text: String) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    let mut child = std::process::Command::new("clip").creation_flags(0x08000000).stdin(std::process::Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    child.stdin.take().ok_or("clip")?.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+    child.wait().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_igdb_page(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener().open_url("https://dev.twitch.tv/console/apps/create", None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn store_matches(db: State<'_, Db>, name: String, lang: Option<String>) -> Result<Vec<(String, String, String)>, String> {
+    let en = lang.as_deref() == Some("en");
+    let keys = igdb_keys(&db);
+    tauri::async_runtime::spawn_blocking(move || {
+        let tag = |v: Vec<(String, String)>, store: &str| v.into_iter().map(|(i, n)| (i, n, store.to_string())).collect::<Vec<_>>();
+        let mut all = tag(meta::search_list(&name), "Steam");
+        if let Some((i, s)) = &keys {
+            all.extend(tag(meta::igdb_search(i, s, &name), "IGDB"));
+        }
+        all.extend(tag(meta::ms_search(&name, en), "Microsoft Store"));
+        all.extend(tag(meta::wiki_search(&name, en), "Wikipedia"));
+        all
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_match(db: State<'_, Db>, game_id: i64, id: String, lang: Option<String>) -> Result<(), String> {
+    let en = lang.as_deref() == Some("en");
+    let other = id.starts_with("ms:") || id.starts_with("wiki:") || id.starts_with("igdb:");
+    let keys = igdb_keys(&db);
+    let art = if other {
+        let i = id.clone();
+        let fetch = move || match (i.strip_prefix("igdb:"), keys) {
+            (Some(g), Some((k, s))) => meta::igdb_meta(&k, &s, g).map(|m| m.0),
+            (Some(_), None) => None,
+            _ => meta::store_meta(&i, en),
+        };
+        Some(tauri::async_runtime::spawn_blocking(fetch).await.map_err(|e| e.to_string())?.ok_or("fiche introuvable")?)
+    } else {
+        None
+    };
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    if let Some(a) = art {
+        save_meta(&conn, &id, &a)?;
+    }
+    conn.execute(
+        "UPDATE games SET art_appid = ?1, pick = ?2, custom_art = CASE WHEN ?3 = '' THEN custom_art END WHERE id = ?4",
+        rusqlite::params![if other { "" } else { id.as_str() }, other.then_some(&id), id, game_id],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pick_image(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app.dialog().file().set_title("Choisir une image").add_filter("Image", &["png", "jpg", "jpeg", "webp", "bmp", "gif"]).blocking_pick_file() else {
+        return Ok(tauri::ipc::Response::new(Vec::new()));
+    };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    std::fs::read(path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_game_extra(db: State<Db>, game_id: i64, art: Option<String>, note: Option<String>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    if let Some(art) = art {
+        conn.execute("UPDATE games SET custom_art = NULLIF(?1, '') WHERE id = ?2", rusqlite::params![art, game_id]).map_err(|e| e.to_string())?;
+    }
+    if let Some(note) = note {
+        conn.execute("UPDATE games SET note = NULLIF(trim(?1), '') WHERE id = ?2", rusqlite::params![note, game_id]).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -434,28 +627,27 @@ fn open_steam_key_page(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), String> {
     const PER_BATCH: usize = 20;
-    let todo: Vec<(i64, String)> = {
+    let keys = igdb_keys(&db);
+    let todo: Vec<(i64, String, bool)> = {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT g.id, g.name FROM games g JOIN game_sources s ON s.game_id = g.id
+                "SELECT g.id, g.name, sum(s.store != 'Manuel') = 0 FROM games g JOIN game_sources s ON s.game_id = g.id
                  WHERE g.art_appid IS NULL GROUP BY g.id HAVING sum(s.store = 'Steam') = 0
                  ORDER BY max(s.installed) DESC, sum(s.playtime) DESC LIMIT ?1",
             )
             .map_err(|e| e.to_string())?;
-        let rows = stmt.query_map([PER_BATCH as i64 + 1], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([PER_BATCH as i64 + 1], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| e.to_string())?;
         rows.collect::<Result<_, _>>().map_err(|e| e.to_string())?
     };
     let mut found = 0;
-    for (id, name) in todo.iter().take(PER_BATCH) {
-        let n = name.clone();
-        let Some(appid) = tauri::async_runtime::spawn_blocking(move || meta::search_appid(&n)).await.map_err(|e| e.to_string())? else {
+    for (id, name, manual) in todo.iter().take(PER_BATCH) {
+        let (n, k) = (name.clone(), keys.clone().filter(|_| *manual));
+        let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&n, k)).await.map_err(|e| e.to_string())? else {
             return Err("magasin Steam injoignable".into());
         };
-        found += appid.is_some() as usize;
-        let conn = db.0.lock().map_err(|e| e.to_string())?;
-        conn.execute("UPDATE games SET art_appid = ?1 WHERE id = ?2", rusqlite::params![appid.unwrap_or_default(), id])
-            .map_err(|e| e.to_string())?;
+        found += (appid.is_some() || other.is_some()) as usize;
+        save_found(&*db.0.lock().map_err(|e| e.to_string())?, *id, appid, other)?;
     }
     Ok((found, todo.len().saturating_sub(PER_BATCH)))
 }
@@ -559,7 +751,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch, free_games, open_free, xbox_meta_batch
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, exe_icon, rename_game, store_matches, set_match, igdb_key_set, igdb_key_clear, igdb_key_status, open_igdb_page, copy_text, pick_image, set_game_extra, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch, free_games, open_free, xbox_meta_batch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

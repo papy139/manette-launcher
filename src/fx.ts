@@ -110,7 +110,7 @@ interface Effect {
 }
 
 let c2: CanvasRenderingContext2D | null = null;
-let W = 0, H = 0, K = 1, fxT = 0, enabled = true, clean = false, born = 0, hold = 0;
+let W = 0, H = 0, K = 1, page = false, fxT = 0, enabled = true, clean = false, born = 0, hold = 0;
 
 export function pauseFx(on: boolean): void {
   hold = on ? Infinity : 0;
@@ -307,7 +307,7 @@ const EFFECTS: Record<string, Effect> = {
     draw: (p) => { if (p.life <= 0) return; const c = ctx(); c.strokeStyle = p.c; c.lineWidth = 1.8 * K; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * 3, p.y - p.vy * 3); c.stroke(); } },
   confetti: { n: 70, cols: ["#ff4d6d", "#ffd23f", "#3bceac", "#5e8bff", "#c77dff"], spawn: (p, i) => Object.assign(fall(p, i, 0.8 + R() * 1.2), { r: 3 + R() * 3, a: 0.85, rot: R() * TAU }),
     move: (p, t) => { p.y += p.vy; p.x += Math.sin(t / 600 + p.ph) * 0.8 * K; p.rot += 0.05; return p.y < H + 20 * K; },
-    draw: (p) => { const c = ctx(); c.fillStyle = p.c; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(1, Math.cos(p.rot * 2)); c.fillRect(-p.r * K, -p.r * 0.5 * K, p.r * 2 * K, p.r * K); c.restore(); } },
+    draw: (p) => { const c = ctx(); c.fillStyle = p.c; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(1, Math.cos(p.rot * 2)); const r = p.r * K * (page ? 0.6 : 1); c.fillRect(-r, -r * 0.5, r * 2, r); c.restore(); } },
   suits: { n: 22, cols: ["#ff3b3b", "#f2efe8"], spawn: (p, i) => Object.assign(fall(p, i, 0.35 + R() * 0.5), { r: 14 + R() * 16, a: 0.25 + R() * 0.35, ch: "♠♥♦♣"[Math.floor(R() * 4)], rot: R() * TAU }),
     move: (p, t) => { p.y += p.vy; p.rot += 0.006; p.x += Math.sin(t / 1500 + p.ph) * 0.3 * K; return p.y < H + 40 * K; },
     draw: (p) => { const c = ctx(); c.fillStyle = "♥♦".includes(p.ch) ? "#ff3b3b" : p.c; c.save(); c.translate(p.x, p.y); c.rotate(Math.sin(p.rot) * 0.6); c.font = `${p.r * K}px serif`; c.fillText(p.ch, -p.r * 0.35 * K, p.r * 0.35 * K); c.restore(); } },
@@ -360,6 +360,7 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
     acc -= steps * STEP_MS;
     const fade = Math.min(1, (t - born) / 600);
     E.tick?.(t);
+    page = document.body.classList.contains("s-page");
     c.globalAlpha = 1;
     for (const p of parts) {
       for (let k = 0; k < steps; k++) if (!E.move!(p, t)) { E.spawn!(p, false); break; }

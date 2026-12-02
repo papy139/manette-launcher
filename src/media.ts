@@ -92,8 +92,13 @@ export function playTrailer(url: string | null): void {
   release(p);
   active = p; p.url = url;
   p.v.volume = 0; p.v.muted = true;
-  p.hls = new Hls({ startPosition: 6, capLevelToPlayerSize: true, maxBufferLength: 12 });
-  p.hls.loadSource(url);
+  const q = useStore.getState().settings.trailerQ;
+  const hls = p.hls = new Hls({ startPosition: 6, capLevelToPlayerSize: q === "auto", maxBufferLength: 12 });
+  hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
+    if (q === "max") hls.currentLevel = d.levels.length - 1;
+    if (q === "eco") hls.autoLevelCapping = Math.max(0, d.levels.filter((l) => l.height <= 480).length - 1);
+  });
+  hls.loadSource(url);
   p.hls.attachMedia(p.v);
   p.v.onplaying = () => {
     if (active !== p) return;
