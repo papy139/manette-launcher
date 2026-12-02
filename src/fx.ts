@@ -1,4 +1,3 @@
-import { hueAt } from "./rgb";
 type Fx = string | [string, string[]];
 const AUTUMN = ["#e08a3c", "#c9572b", "#e8b04a"];
 const NEON = ["#ff2bd6", "#2bf0ff"];
@@ -323,7 +322,7 @@ const EFFECTS: Record<string, Effect> = {
     move: (p, t) => { p.a = 0.2 + 0.6 * (0.5 + 0.5 * Math.sin((t / 700) * p.sp + p.ph)); p.y += 0.03 * K; return p.y < H; }, draw: (p) => dot(p, p.r > 1.3 ? 6 : 0) },
   prism: { n: 70, cols: ["#ffffff"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -20 * K, y: R() * H, r: 1.5 + R() * 3, vx: (0.25 + R() * 0.5) * K, ph: R() * TAU, rot: R() * TAU, a: 0 }),
     move: (p, t) => { p.x += p.vx; p.y += p.vx * 0.27; p.rot += 0.02; p.a = 0.35 + 0.5 * Math.max(0, Math.sin(t / 500 + p.ph)); return p.x < W + 20 * K && p.y < H + 20 * K; },
-    draw: (p) => { const c = ctx(), r = p.r * K; c.fillStyle = `hsl(${hueAt(p.x / K, p.y / K)} 100% 65%)`; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.fillRect(-r, -r, r * 2, r * 2); c.restore(); } },
+    draw: (p) => { const c = ctx(), r = p.r * K; c.fillStyle = "#ffffff"; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.fillRect(-r, -r, r * 2, r * 2); c.restore(); } },
   dust: { n: 60, cols: ["#e2c58f"], spawn: (p, i) => Object.assign(p, { x: i ? R() * W : -20 * K, y: R() * H, r: 0.8 + R() * 2.2, vx: (0.2 + R() * 0.7) * K, ph: R() * TAU, c: col(), a: 0.15 + R() * 0.35 }),
     move: (p, t) => { p.x += p.vx; p.y += Math.sin(t / 1200 + p.ph) * 0.3 * K; return p.x < W + 20 * K; }, draw: (p) => dot(p) },
 };

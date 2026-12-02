@@ -497,12 +497,16 @@ body.qm #qm { translate: 0 0; }
 .rlName { min-height: 2rem; font: 900 1.7rem var(--f-display); text-transform: uppercase; text-align: center; animation: rise 300ms var(--ease-in) both; }
 
 #crack { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
-body.rgb { --on-accent: #050505; --wave: repeating-linear-gradient(105deg, hsl(0 100% 62%), hsl(60 100% 62%), hsl(120 100% 62%), hsl(180 100% 62%), hsl(240 100% 62%), hsl(300 100% 62%), hsl(360 100% 62%) 193.18vw); }
-body.rgb :is(h1, h2, h3, p, .fact, #sections *, #legend span, .ident h1, .emRow span, .qi span) { background: var(--wave) var(--rgbx, 0px) 0 / 300vw 100vh no-repeat fixed; -webkit-background-clip: text; background-clip: text; color: transparent; }
-body.rgb :is(.btn.primary, #pActions .btn.sel, .cfBtns .btn.sel, .wGo.sel, .chip.on, .newTag, .emRow.sel) { background: var(--wave) var(--rgbx, 0px) 0 / 300vw 100vh no-repeat fixed; }
-body.rgb :is(#pActions .btn.sel, .cfBtns .btn.sel, .emRow.sel, .btn.primary) :is(span, p) { background: none; color: var(--on-accent); }
-body.rgb #bg { background: var(--wave) var(--rgbx, 0px) 0 / 300vw 100vh no-repeat fixed; opacity: .3; }
+body.rgb { --accent: #08080a; --on-accent: #f4f4f6; --ink: #08080a; --ink-2: rgba(8,8,10,.78); --ink-3: rgba(8,8,10,.55); --line: rgba(8,8,10,.2); --line-2: rgba(8,8,10,.35);
+  --wave: repeating-linear-gradient(105deg, hsl(0 95% 62%), hsl(60 95% 62%), hsl(120 95% 62%), hsl(180 95% 62%), hsl(240 95% 66%), hsl(300 95% 64%), hsl(360 95% 62%) 193.18vw); }
+body.rgb #bg { background: var(--wave) var(--rgbx, 0px) 0 / 300vw 100vh no-repeat fixed; }
 body.rgb #bg > div { display: none; }
+body.rgb #veil { display: none; }
+body.rgb * { text-shadow: none; }
+body.rgb .btn:not(.primary, .sel) { background: rgba(8,8,10,.12); }
+body.rgb .newTag { color: var(--on-accent); }
+body.rgb :is(.fact.ok, .fact.no, .fact.warn, #padState) { color: var(--ink); }
+body.rgb .fact.ok svg circle { fill: var(--ink); stroke: var(--ink); }
 body.glitch #app, body.glitch #bg, body.glitch #frame { animation: bigGlitch 2s steps(1) both; }
 body.glitch::before { content: ""; position: fixed; inset: 0; z-index: 70; pointer-events: none; mix-blend-mode: screen;
   background: repeating-linear-gradient(0deg, rgba(255,0,76,.35) 0 3px, transparent 3px 9px, rgba(0,229,255,.3) 9px 11px, transparent 11px 23px);
