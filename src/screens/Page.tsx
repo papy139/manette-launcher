@@ -14,7 +14,7 @@ import { launchGame } from "../launch";
 import { setFrameShot, setVolumeTarget } from "../media";
 import { locale, t } from "../i18n";
 import { moveInRow } from "../nav";
-import { knownTime } from "../rails";
+import { knownTime, inLang, shortPath } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
 import { loadGames, useStore } from "../store";
@@ -25,7 +25,7 @@ const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(),
 
 type Btn = "play" | "dice" | "fav" | "store" | "edit" | "hide";
 
-const REVIEW: Record<number, string> = { 9: "Extrêmement positif", 8: "Très positif", 7: "Positif", 6: "Plutôt positif", 5: "Moyen", 4: "Plutôt négatif", 3: "Négatif", 2: "Très négatif", 1: "Extrêmement négatif" };
+export const REVIEW: Record<number, string> = { 9: "Extrêmement positif", 8: "Très positif", 7: "Positif", 6: "Plutôt positif", 5: "Moyen", 4: "Plutôt négatif", 3: "Négatif", 2: "Très négatif", 1: "Extrêmement négatif" };
 const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", t(","))} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 
 export function Page() {
@@ -61,10 +61,21 @@ export function Page() {
   }, [visible, game?.id]);
   useEffect(() => { if (visible && game) focusGame(game, "page"); }, [game?.steamAppId, game?.customArt, game?.pick]);
 
+  const raw = meta?.desc || game?.epicDesc || "";
+  const lang = useStore((s) => s.settings.lang);
+  const [desc, setDesc] = useState(raw);
+  useEffect(() => {
+    if (!raw || inLang(raw, lang)) return setDesc(raw);
+    setDesc("");
+    let alive = true;
+    invoke<string>("translate", { text: raw, to: lang }).then((out) => { if (alive) setDesc(out); }, () => { if (alive) setDesc(raw); });
+    return () => { alive = false; };
+  }, [raw, lang]);
+
   useEffect(() => {
     const el = descRef.current;
     setLong(!!el && el.scrollHeight > el.clientHeight + 2);
-  }, [meta, game?.id, visible]);
+  }, [desc, game?.id, visible]);
 
   const shots = meta?.shots ?? [];
   useEffect(() => {
@@ -147,11 +158,12 @@ export function Page() {
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const why = game.pitch && !/clavier|souris/i.test(game.pitch) ? game.pitch : null;
   const known = knownTime(game);
-  const stats: [ReactNode, string, boolean][] = game.egg !== undefined ? [["?", "???", true], ["?", "???", false]] : [
+  const stats: [ReactNode, string, boolean][] = game.egg !== undefined ? [["?", "???", true], ["?", "? ??", false]] : [
     ...(game.playtime > 0 || known ? [[game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h", game.playtime ? "Jouées" : "Jamais lancé", true] as [ReactNode, string, boolean]] : []),
     ...(game.lastPlayed ? [[shortDate(game.lastPlayed), "Dernière partie", false] as [ReactNode, string, boolean]] : []),
     ...(dur ? [[`${game.durGuess ? "~" : ""}${dur[0]}`, dur[1], false] as [ReactNode, string, boolean]] : []),
-    ...(game.size ? [[sizeLabel(game.size), game.installed ? "Sur le disque" : "À prévoir", false] as [ReactNode, string, boolean]] : []),
+    ...(game.size ? [[sizeLabel(game.size), game.installed ? "Sur le disque" : "À prévoir", false] as [ReactNode, string, boolean]]
+      : !game.installed && (game.estSize || meta?.storage) ? [[`~${sizeLabel((game.estSize || meta?.storage)!)}`, "À prévoir", false] as [ReactNode, string, boolean]] : []),
     ...(game.installed && game.needsUpdate ? [[game.updateSize ? sizeLabel(game.updateSize) : ICONS.down, game.updateSize ? "Mise à jour" : "Mise à jour à faire", false] as [ReactNode, string, boolean]] : []),
     ...(!game.revScore && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
@@ -171,12 +183,12 @@ export function Page() {
           {game.note && <p id="pWhy">{game.note}</p>}
           {why && <div className="label">{t("Pourquoi y jouer")}</div>}
           {why && <p id="pWhy">{why}</p>}
-          {(meta?.desc || game.epicDesc) && <p id="pDesc" className={long ? "long" : ""} ref={descRef}>{meta?.desc || game.epicDesc}</p>}
+          {desc && <p id="pDesc" className={long ? "long" : ""} ref={descRef}>{desc}</p>}
           {long && <span id="pMore" onClick={() => { SFX.ok(); useStore.getState().setReader(true); }}><Glyph a="y" /> {t("Lire la suite")}</span>}
         </>
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
-        {game.exe && <div id="pPath" title={game.exe}><span>{t("Emplacement")}</span>{game.exe}</div>}
-        <div id="pActions">
+        {game.exe && <div id="pPath" title={game.exe}><span>{t("Emplacement")}</span>{shortPath(game.exe)}</div>}
+        <div id="pActions" className={keys.length > 4 ? "many" : ""}>
           {keys.map((k, i) => (
             <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}${k === "fav" ? ` heartBtn${game.favorite ? " on" : ""}` : ""}${k === "dice" ? " diceBtn" : ""}`}
               title={t(LABEL[k])} onMouseEnter={() => hover("btn", i)} onClick={() => act(i, game)}>
@@ -221,7 +233,7 @@ export function Page() {
         <div id="reader" onClick={(e) => { if (e.target === e.currentTarget) { SFX.back(); useStore.getState().setReader(false); } }}>
           <div className="rdBox" ref={readRef}>
             <h2>{game.name}</h2>
-            <p>{meta?.desc || game.epicDesc}</p>
+            <p>{desc}</p>
           </div>
           <p className="rdHint"><Glyph a="b" /> {t("fermer · haut / bas pour défiler")}</p>
         </div>

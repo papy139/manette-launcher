@@ -15,7 +15,7 @@ export interface Settings {
   font: FontKind;
   clock24: boolean;
   showRecent: boolean;
-  trailerQ: "auto" | "max" | "eco";
+  gfx: "auto" | Gfx;
   onboarded: boolean;
   hideAdult: boolean;
   showEpicFree: boolean;
@@ -33,16 +33,18 @@ export interface Settings {
   randPool: number;
   randMood: number;
   vibration: boolean;
+  vibPower: number;
   theme: string;
   randHistory: number[];
   igdbTip: boolean;
 }
+export type Gfx = "eco" | "mid" | "ultra";
 export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
 export type FontKind = "neon" | "sport" | "systeme" | "terminal";
 export type SplashKind = "jaquettes" | "mosaique" | "retour" | "console" | "manette" | "aucun";
 type Toggle = "music" | "ui" | "fx";
-export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "graphics" | "region" | "advanced" | "steam" | "igdb" | "options" | "power" | "hidden";
-export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", graphics: "display", options: "display", steam: "advanced", igdb: "advanced", hidden: "advanced" };
+export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "graphics" | "region" | "sounds" | "vibration" | "advanced" | "steam" | "igdb" | "options" | "power" | "hidden";
+export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", sounds: "sound", vibration: "sound", graphics: "display", options: "display", steam: "advanced", igdb: "advanced", hidden: "advanced" };
 
 export interface KbdRequest { title: string; value: string; max: number; onChange: (v: string) => void; onDone?: (v: string) => void }
 
@@ -52,7 +54,7 @@ const split = (all: Game[], hideAdult: boolean) => ({
   games: all.filter((g) => !g.hidden && !(hideAdult && isAdult(g))),
   hiddenGames: all.filter((g) => g.hidden),
 });
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "jaquettes", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], igdbTip: false, vibration: true, theme: "auto", autostart: false, showRecent: true, trailerQ: "auto", onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1, lang: defaultLang() };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "jaquettes", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], igdbTip: false, vibration: true, vibPower: 0.5, theme: "auto", autostart: false, showRecent: true, gfx: "auto", onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1, lang: defaultLang() };
 function loadSettings(): Settings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
@@ -72,6 +74,8 @@ interface State {
   hiddenGames: Game[];
   allGames: Game[];
   screen: Screen;
+  autoGfx: Gfx;
+  asleep: boolean;
   from: Section;
   pageGameId: number | null;
   device: Device;
@@ -85,12 +89,14 @@ interface State {
   openKbd: (r: KbdRequest) => void;
   closeKbd: () => void;
   dice: Game | null;
-  wheel: { strip: Game[]; win: number; total: number } | null;
+  wheel: { strip: Game[]; win: number; total: number; gold?: number[]; golden?: boolean } | null;
   pageDice: boolean;
   reader: boolean;
   settings: Settings;
   splashReplay: number;
   update: string | null;
+  updNotes: string[];
+  updOpen: boolean;
   setUpdate: (v: string | null) => void;
   toast: { text: string; icon?: string; at: number } | null;
   setGames: (g: Game[]) => void;
@@ -103,7 +109,7 @@ interface State {
   setConfirm: (g: Game | null) => void;
   setSearch: (open: boolean) => void;
   setDice: (g: Game | null) => void;
-  setWheel: (w: { strip: Game[]; win: number; total: number } | null) => void;
+  setWheel: (w: { strip: Game[]; win: number; total: number; gold?: number[]; golden?: boolean } | null) => void;
   setReader: (open: boolean) => void;
   setProfile: (p: Partial<Pick<Settings, "name" | "avatar" | "photo">>) => void;
   setSplash: (k: SplashKind) => void;
@@ -135,8 +141,12 @@ export const useStore = create<State>((set) => ({
   settings: loadSettings(),
   splashReplay: 0,
   update: null,
+  updNotes: [],
+  updOpen: false,
   setUpdate: (update) => set({ update }),
   toast: null,
+  autoGfx: "mid",
+  asleep: false,
   setGames: (all) => set((s) => split(all.map(complete), s.settings.hideAdult)),
   setScreen: (screen) => set({ screen }),
   openPage: (id, from, dice = false) => set({ screen: "page", pageGameId: id, from, pageDice: dice }),

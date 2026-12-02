@@ -65,9 +65,16 @@ CREATE TABLE IF NOT EXISTS steam_info (
     rev_count  INTEGER,
     rev_score  INTEGER,
     descriptors TEXT,
-    modes      TEXT
+    modes      TEXT,
+    est_size   INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS translations (
+    lang TEXT NOT NULL,
+    src  TEXT NOT NULL,
+    out  TEXT NOT NULL,
+    PRIMARY KEY (lang, src)
+);
 CREATE TABLE IF NOT EXISTS steam_meta (
     appid      TEXT PRIMARY KEY,
     json       TEXT NOT NULL,
@@ -105,6 +112,7 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
         ("steam_info", "rev_score", "INTEGER"),
         ("steam_info", "descriptors", "TEXT"),
         ("steam_info", "modes", "TEXT"),
+        ("steam_info", "est_size", "INTEGER"),
         ("epic_meta", "genre", "TEXT"),
         ("epic_meta", "rev_pct", "INTEGER"),
         ("epic_meta", "rev_count", "INTEGER"),
@@ -294,6 +302,17 @@ pub struct GameRow {
     custom_art: Option<String>,
     note: Option<String>,
     pick: Option<String>,
+    est_size: Option<i64>,
+}
+
+pub fn est_size_todo(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT si.appid FROM steam_info si JOIN games g ON g.art_appid = si.appid JOIN game_sources s ON s.game_id = g.id
+         WHERE si.est_size IS NULL GROUP BY si.appid
+         HAVING sum(s.store = 'Steam') = 0 AND max(s.installed) = 0 AND max(coalesce(s.size, 0)) = 0 LIMIT ?1",
+    )?;
+    let rows = stmt.query_map([limit], |r| r.get(0))?;
+    rows.collect()
 }
 
 pub fn steam_info_todo(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<String>> {
@@ -352,8 +371,8 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
         "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, coalesce(si.rev_pct, em.rev_pct), coalesce(si.rev_count, em.rev_count), si.rev_score, coalesce(si.descriptors, ''), x.upd, coalesce(si.modes, ''), em.genre,
-           (SELECT t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Manuel' LIMIT 1),
-           (SELECT custom_art FROM games WHERE id = x.id), (SELECT note FROM games WHERE id = x.id), (SELECT pick FROM games WHERE id = x.id) FROM (
+           (SELECT t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store IN ('Manuel', 'Dossier') LIMIT 1),
+           (SELECT custom_art FROM games WHERE id = x.id), (SELECT note FROM games WHERE id = x.id), (SELECT pick FROM games WHERE id = x.id), nullif(si.est_size, 0) FROM (
            SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
                   coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS steam,
@@ -404,6 +423,7 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             custom_art: r.get(34)?,
             note: r.get(35)?,
             pick: r.get(36)?,
+            est_size: r.get(37)?,
         })
     })?;
     rows.collect()

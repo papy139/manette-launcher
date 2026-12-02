@@ -1,3 +1,4 @@
+import { highlights, UpdatePrompt } from "./components/UpdatePrompt";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef } from "react";
@@ -17,9 +18,10 @@ import { Welcome } from "./components/Welcome";
 import { PadKeyboard } from "./components/PadKeyboard";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
-import { holdFx, setFxEnabled, startFx } from "./fx";
+import { setFxEnabled, setFxQuality, sleepFx, startFx } from "./fx";
+import { detectGfx, watchFps } from "./gfx";
 import { onAction, onDevice, startInput } from "./input";
-import { initMedia, refreshVolume } from "./media";
+import { initMedia, refreshVolume, sleepMedia } from "./media";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
 import { Random } from "./screens/Random";
@@ -38,6 +40,7 @@ const findInfo = async () => {
       n = await invoke<number>("steam_info_batch");
       if (n && k % 10 === 9) await loadGames();
     }
+    for (let n = 1; n > 0;) n = await invoke<number>("est_size_batch");
     await loadGames();
   } catch (e) {
     console.warn("Infos Steam :", e);
@@ -87,6 +90,27 @@ export default function App() {
   const settings = useStore((s) => s.settings);
   const wheel = useStore((s) => s.wheel);
   const rgb = useStore((s) => s.settings.theme === "rgb");
+  const gfx = useStore((s) => (s.settings.gfx === "auto" ? s.autoGfx : s.settings.gfx));
+  useEffect(() => { useStore.setState({ autoGfx: detectGfx() }); return watchFps(); }, []);
+  const asleep = useStore((s) => s.asleep);
+  useEffect(() => {
+    const upd = () => useStore.setState({ asleep: document.hidden || !document.hasFocus() });
+    addEventListener("blur", upd);
+    addEventListener("focus", upd);
+    document.addEventListener("visibilitychange", upd);
+    upd();
+    return () => { removeEventListener("blur", upd); removeEventListener("focus", upd); document.removeEventListener("visibilitychange", upd); };
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle("asleep", asleep);
+    sleepFx(asleep);
+    sleepMedia(asleep);
+  }, [asleep]);
+  useEffect(() => {
+    document.body.classList.remove("gfx-eco", "gfx-mid", "gfx-ultra");
+    document.body.classList.add("gfx-" + gfx);
+    setFxQuality(gfx);
+  }, [gfx]);
   useEffect(() => {
     document.body.classList.toggle("rgb", rgb);
     return rgb ? startRgb() : undefined;
@@ -116,10 +140,8 @@ export default function App() {
       () => showToast(t("Impossible de lire la bibliothèque")),
     );
     window.setTimeout(() => {
-      invoke<string | null>("check_update").then((v) => {
-        if (!v) return;
-        useStore.getState().setUpdate(v);
-        showToast(t("Mise à jour {v} disponible dans les Paramètres", { v }));
+      invoke<{ version: string; notes: unknown } | null>("check_update").then((u) => {
+        if (u) useStore.setState({ update: u.version, updNotes: highlights(u.notes), updOpen: true });
       }, () => {});
     }, 4000);
     addEventListener("focus", rescan);
@@ -129,7 +151,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    holdFx(450);
     document.body.classList.remove("s-home", "s-lib", "s-page");
     document.body.classList.add(screen === "fav" || screen === "rand" ? "s-lib" : "s-" + screen);
   }, [screen]);
@@ -154,6 +175,7 @@ export default function App() {
     if (s.wheel) return;
     if (s.reader) { if (a === "b") { SFX.back(); s.setReader(false); } return; }
     if (s.search) { if (a === "b") { SFX.back(); s.setSearch(false); } return; }
+    if (s.updOpen) return;
     if (s.confirm) { if (a === "b") { SFX.back(); s.setConfirm(null); } return; }
     if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
     if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(QM_PARENT[s.qmSub] ?? null) : s.setQm(false); } return; }
@@ -189,9 +211,10 @@ export default function App() {
       </main>
       <QuickMenu />
       <Legend />
-      {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} onDone={landDice} />}
+      {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} gold={wheel.gold} golden={wheel.golden} onDone={landDice} />}
       <Search />
       <Confirm />
+      <UpdatePrompt />
       <Welcome />
       <PadKeyboard />
       <Toast />

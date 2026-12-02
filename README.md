@@ -28,8 +28,12 @@ L'app trouve **toute seule** tes jeux installés et ceux que tu possèdes :
 ![Rockstar](https://img.shields.io/badge/Rockstar-fcaf17?style=for-the-badge&logo=rockstargames&logoColor=black)
 ![Amazon Games](https://img.shields.io/badge/Amazon%20Games-ff9900?style=for-the-badge&labelColor=ff9900)
 ![Riot](https://img.shields.io/badge/Riot-d32936?style=for-the-badge&logo=riotgames&logoColor=white)
+![itch.io](https://img.shields.io/badge/itch.io-fa5c5c?style=for-the-badge&logo=itchdotio&logoColor=white)
+![Heroic](https://img.shields.io/badge/Heroic-0b0b10?style=for-the-badge&color=7b5cff)
+![Humble App](https://img.shields.io/badge/Humble%20App-cc2929?style=for-the-badge&logo=humblebundle&logoColor=white)
+![Legacy Games](https://img.shields.io/badge/Legacy%20Games-0b0b10?style=for-the-badge&color=2f6fb5)
 
-Et si un jeu manque, tu l'ajoutes à la main.
+Les jeux rangés dans un dossier « Jeux » ou « Games » de tes disques sont trouvés aussi. Et si un jeu manque encore, tu l'ajoutes à la main.
 
 ## ⬇️ Installer en 1 minute
 
@@ -42,14 +46,16 @@ Et si un jeu manque, tu l'ajoutes à la main.
 | | |
 |---|---|
 | 🛋️ **Pensé pour le canapé** | Tout se fait à la manette, de loin, sur la télé. Clavier et souris marchent aussi. |
-| 🎬 **Bandes-annonces** | Chaque jeu a sa fiche, sa bande-annonce et un effet d'ambiance à lui. |
-| 🎲 **Random** | Pas d'idée ? Une roulette choisit un jeu pour toi : horreur, coop, une soirée… |
-| ⭐ **Avis des joueurs** | La note Steam de chaque jeu, et une rangée « Pépites » de jeux très bien notés. |
-| 🎁 **Jeux gratuits** | Les jeux offerts en ce moment sur Epic Games et Steam, à récupérer en un appui. |
-| ⏱️ **Temps de jeu** | Combien d'heures tu as passé sur chaque jeu, et quand tu y as joué. |
-| 💾 **Place sur le disque** | La taille de chaque jeu, même avant de l'installer. |
+| 🎬 **Bandes-annonces** | Chaque jeu a sa fiche, toujours dans ta langue, sa bande-annonce et un effet d'ambiance à lui. |
+| 🎲 **Random** | Pas d'idée ? Une roulette choisit un jeu pour toi : horreur, coop, une soirée… Et parfois, elle tombe sur un jeu doré. |
+| ⭐ **Avis des joueurs** | La note Steam de chaque jeu, jusque sur l'accueil, et une rangée « Pépites » de jeux très bien notés à relancer quand tu veux. |
+| 🎁 **Jeux gratuits** | Les jeux offerts en ce moment sur Epic Games et Steam, à récupérer en un appui, directement dans leur appli. |
+| ⏱️ **Temps de jeu** | Combien d'heures tu as passé sur chaque jeu et quand tu y as joué, même lancé hors de l'app. « Reprendre » te ramène à ton dernier jeu. |
+| 💾 **Place sur le disque** | La taille de chaque jeu, même avant de l'installer (approximative, avec un « ~ », hors Steam). |
 | 🙈 **Masquer** | Un jeu t'encombre ? Il disparaît. Une option masque aussi les jeux pour adultes. |
-| 🎨 **À ton goût** | Thèmes de couleur, sons, pseudo, photo, français ou anglais. |
+| ⚡ **Fluide sur tous les PC** | L'app choisit la qualité graphique selon ton PC (Éco, Moyenne ou Ultra au choix) et se met en pause quand tu ne la regardes pas. |
+| 🎨 **À ton goût** | Thèmes de couleur, sons, vibrations, pseudo, photo, français ou anglais. |
+| 🔄 **Toujours à jour** | Une nouvelle version ? L'app te montre ses nouveautés et s'installe en un clic. |
 | 🌙 **Veille et arrêt** | Mets le PC en veille ou éteins-le sans quitter le canapé. |
 
 ## 📸 En images
@@ -78,6 +84,6 @@ Et si un jeu manque, tu l'ajoutes à la main.
 
 ---
 
-<sub>In English: Manette Launcher puts all your PC games (Steam, Epic, Xbox / Game Pass, Ubisoft, GOG, EA, Battle.net, Rockstar, Amazon, Riot) on one controller-friendly screen. The app is available in English (Settings › Display › Language).</sub>
+<sub>In English: Manette Launcher puts all your PC games (Steam, Epic, Xbox / Game Pass, Ubisoft, GOG, EA, Battle.net, Rockstar, Amazon, Riot) on one controller-friendly screen, plus itch.io, Heroic, Humble App, Legacy Games and the game folders on your drives. The app is available in English (Settings › Language & region).</sub>
 
 <sub>Développeurs : voir [README_DEV.md](README_DEV.md) · Licence [MIT](LICENSE)</sub>

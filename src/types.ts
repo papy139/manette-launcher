@@ -35,6 +35,7 @@ export interface Game {
   customArt: string | null;
   note: string | null;
   pick: string | null;
+  estSize?: number | null;
   durGuess?: boolean;
   egg?: true;
   free?: FreeGame;

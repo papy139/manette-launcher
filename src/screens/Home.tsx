@@ -1,3 +1,4 @@
+import { REVIEW } from "./Page";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { focusGame } from "../ambience";
@@ -37,8 +38,11 @@ export function Home() {
   const showEpicFree = useStore((s) => s.settings.showEpicFree);
   const [free, setFree] = useState<FreeGame[]>([]);
   useEffect(() => { if (showEpicFree) invoke<FreeGame[]>("free_games").then(setFree, () => {}); }, [showEpicFree]);
+  const [roll, setRoll] = useState(0);
   const rows = useMemo(() => {
-    const base = buildRows(games, daySeed(new Date())).filter((r) => (showRecent || r.title !== "Ajoutés récemment"));
+    const base = buildRows(games, daySeed(new Date()), Date.now() / 1000, roll)
+      .filter((r) => (showRecent || r.title !== "Ajoutés récemment"))
+      .map((r) => (r.more ? { ...r, items: [...r.items, { game: null, why: "" }] } : r));
     const owned = new Set(games.flatMap((g) => [g.norm, g.steamAppId ?? ""]));
     const items = free
       .filter((f) => !owned.has(flat(f.title)) && !(f.store === "Steam" && owned.has(f.slug)))
@@ -47,7 +51,7 @@ export function Home() {
     const at = base.findIndex((r) => r.title === "Pour ce soir");
     base.splice(at < 0 ? base.length : at + 1, 0, { title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
     return base;
-  }, [games, showRecent, showEpicFree, free]);
+  }, [games, showRecent, showEpicFree, free, roll]);
 
   const [hr, setHr] = useState(0);
   const [hc, setHc] = useState([0, 0, 0]);
@@ -75,12 +79,18 @@ export function Home() {
   };
   const openPage = (g: Game | null) => { if (g?.free) return claim(g); if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); } };
 
+  const reroll = (ri: number) => {
+    SFX.ok();
+    setRoll((n) => n + 1);
+    select(ri, 0, true);
+  };
+
   const latest = useRef({ rows, hr, hc, item, game });
   latest.current = { rows, hr, hc, item, game };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
     if (s.screen !== "home" || s.qmOpen || s.confirm || s.search || s.wheel) return;
-    const { rows, hr, hc, game } = latest.current;
+    const { rows, hr, hc, game, item } = latest.current;
     const count = rows[hr]?.items.length ?? 0;
     if (a === "b") {
       if (hr === 0 && !hc[0]) return SFX.edge();
@@ -97,6 +107,9 @@ export function Home() {
       if (n === null) return bump(rowsRef.current, a);
       SFX.rail();
       setHr(n);
+    } else if (a === "a" && item && !item.game) {
+      press(document.getElementById("play"));
+      reroll(hr);
     } else if (a === "a") {
       press(document.getElementById("play"));
       if (game?.free) claim(game);
@@ -128,6 +141,16 @@ export function Home() {
       {!rows.length ? (
         <div id="spot"><div className="label">{t("Aucun jeu pour l'instant")}</div></div>
       ) : (
+        item && !game ? (
+        <div id="spot" className="swap" key="reroll">
+          <div className="label" id="kicker">{t("Pépites")}</div>
+          <h1 className="rerollTitle">{t("Envie d'autres pépites ?")}</h1>
+          <div className="facts" id="meta"><span className="fact">{t("12 autres jeux très bien notés que tu n'as jamais lancés")}</span></div>
+          <div id="actions">
+            <span className="btn primary cut" id="play" onClick={() => reroll(hr)}><Glyph a="a" />{t("Relancer")}</span>
+          </div>
+        </div>
+        ) : (
         <div id="spot" className="swap" key={game?.id ?? "vide"}>
           <div className="label" id="kicker">{kicker}</div>
           {game && <Ident game={game} id="ident" />}
@@ -137,8 +160,12 @@ export function Home() {
           <div id="actions">
             <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? t("Récupérer") : t("Voir la page")) : game && !game.installed ? t("Installer") : t("Jouer")}</span>
             {!game?.free && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />{t("Fiche")}</span>}
+            {game && !game.free && game.revScore && game.revPct !== null && REVIEW[game.revScore] && (
+              <div className={`stat rev homeRev r${game.revScore}`}><b>{game.revPct} %</b><span>{t(REVIEW[game.revScore]!)}</span></div>
+            )}
           </div>
         </div>
+        )
       )}
       <div id="rows">
         <i className={`rowArrow up${hr > 0 ? " on" : ""}`}><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></i>
@@ -153,7 +180,14 @@ export function Home() {
                 ref={(el) => { stripRefs.current[ri] = el; }}
                 style={{ transform: `translateX(calc(${-Math.max(0, (scroll[ri] ?? 0) - 1)} * (var(--rh) * 460 / 215 + 1.1rem)))` }}
               >
-                {r.items.map((it, ci) => (
+                {r.items.map((it, ci) => !it.game ? (
+                  <div key="reroll" className={`card cap addCard reroll${ri === hr && ci === (hc[ri] ?? 0) ? " focus" : ""}`}
+                    onMouseEnter={() => { if (currentDevice() === "mouse" && (ri !== hr || ci !== hc[ri])) { SFX.move(); select(ri, ci, false); } }}
+                    onClick={() => reroll(ri)}>
+                    <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" /></svg>
+                    <b>{t("Relancer")}</b>
+                  </div>
+                ) : (
                   <Capsule
                     key={it.game!.id}
                     item={it}

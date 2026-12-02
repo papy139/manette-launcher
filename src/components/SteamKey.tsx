@@ -6,6 +6,7 @@ import { SFX } from "../sfx";
 import { loadGames, useStore } from "../store";
 import { Glyph } from "./Glyph";
 import { locale, t } from "../i18n";
+import { ICONS } from "../icons";
 
 type Item = "open" | "field" | "ok" | "clear" | "later";
 
@@ -16,7 +17,7 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const running = useRef(false);
-  const items: Item[] = [...(hasKey ? ["open", "field", "ok", "clear"] as const : ["open", "field", "ok"] as const), ...(onLater ? ["later" as const] : [])];
+  const items: Item[] = [...(hasKey ? ["clear"] as const : ["open", "field", "ok"] as const), ...(onLater ? ["later" as const] : [])];
   const latest = useRef({ sel, items, value });
   latest.current = { sel, items, value };
 
@@ -43,10 +44,11 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
     else if (it === "field") { SFX.ok(); field.current?.focus(); }
     else if (it === "ok") submit(value);
     else if (it === "later") { SFX.back(); onLater?.(); }
-    else if (it === "clear") { SFX.back(); invoke("steam_key_clear").then(() => { setSel(2); onKeyChange(false); setMsg({ text: t("Clé retirée (les jeux ajoutés restent)"), err: false }); }); }
+    else if (it === "clear") { SFX.back(); invoke("steam_key_clear").then(() => { setSel(0); onKeyChange(false); setMsg({ text: t("Clé retirée (les jeux ajoutés restent)"), err: false }); }); }
   };
 
   useEffect(() => { if (items[sel] !== "field") field.current?.blur(); }, [sel]);
+  useEffect(() => setSel(0), [hasKey]);
 
   useEffect(() => onAction((a) => {
     const s = useStore.getState();
@@ -65,6 +67,16 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
 
   const cls = (it: Item) => `qi${items[sel] === it ? " sel" : ""}`;
   const hover = (it: Item) => () => { const i = items.indexOf(it); if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } };
+  if (hasKey) return (
+    <div id="steamKey">
+      <div className="keyDone">{ICONS.check}<b>{t("Validé")}</b></div>
+      <p className="qmText">{t("Votre clé Steam est enregistrée : tous vos jeux sont récupérés automatiquement.")}</p>
+      <div className={cls("clear")} onMouseEnter={hover("clear")} onClick={() => act("clear")}><span>{t("Retirer la clé")}</span></div>
+      {onLater && <div className={`${cls("later")} later`} onMouseEnter={hover("later")} onClick={() => act("later")}><span>{t("Plus tard")}</span></div>}
+      {msg && <p className={`qmMsg${msg.err ? " err" : ""}`}>{msg.text}</p>}
+      <p className="qmText dim">{t("La clé reste sur ce PC et ne sert qu'à lire la liste de vos jeux.")}{!onLater && <> <Glyph a="b" /> {t("pour revenir.")}</>}</p>
+    </div>
+  );
   return (
     <div id="steamKey">
       <p className="qmText">

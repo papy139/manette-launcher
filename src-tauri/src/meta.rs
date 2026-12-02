@@ -19,6 +19,28 @@ pub struct SteamMeta {
     pub controller: Option<String>,
     #[serde(default)]
     pub genres: Vec<String>,
+    #[serde(default)]
+    pub storage: Option<u64>,
+}
+
+pub fn storage_of(req: &str) -> Option<u64> {
+    let text = clean_html(req).to_lowercase();
+    let at = ["storage", "stockage", "hard drive", "hard disk", "espace disque", "disque dur", "espace libre"].iter().filter_map(|k| text.find(k).map(|i| i + k.len())).min()?;
+    let rest: String = text[at..].chars().take(60).collect();
+    let start = rest.find(|c: char| c.is_ascii_digit())?;
+    let num: String = rest[start..].chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',').collect();
+    let value: f64 = num.replace(',', ".").trim_end_matches('.').parse().ok()?;
+    let unit = rest[start + num.len()..].trim_start();
+    let mult = if unit.starts_with("tb") || unit.starts_with("to") {
+        1u64 << 40
+    } else if unit.starts_with("gb") || unit.starts_with("go") || unit.starts_with("gib") {
+        1u64 << 30
+    } else if unit.starts_with("mb") || unit.starts_with("mo") || unit.starts_with("mib") {
+        1u64 << 20
+    } else {
+        return None;
+    };
+    Some((value * mult as f64) as u64).filter(|&b| b >= 1 << 20)
 }
 
 fn clean_html(s: &str) -> String {
@@ -94,6 +116,7 @@ pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
         genres: d["genres"].as_array().map_or(vec![], |a| {
             a.iter().filter_map(|x| x["description"].as_str()).map(String::from).collect()
         }),
+        storage: d["pc_requirements"]["minimum"].as_str().and_then(storage_of),
     })
 }
 
@@ -138,7 +161,7 @@ fn get(url: &str) -> Option<String> {
 }
 
 pub fn fetch(appid: &str, lang: &str) -> Result<Option<SteamMeta>, String> {
-    let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}")).ok_or("Steam injoignable")?;
+    let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}&cc={}", if lang == "french" { "fr" } else { "us" })).ok_or("Steam injoignable")?;
     Ok(parse_appdetails(appid, &body))
 }
 
@@ -164,14 +187,23 @@ fn fetch_plain(url: &str) -> Option<String> {
     agent.get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
+pub fn parse_translation(body: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let out: String = v[0].as_array()?.iter().filter_map(|p| p[0].as_str()).collect();
+    Some(out.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+pub fn translate(text: &str, to: &str) -> Option<String> {
+    parse_translation(&fetch_plain(&format!("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to}&dt=t&q={}", enc(text)))?)
+}
+
 fn get_items(appids: &[String], request: &str) -> Option<String> {
     let ids: Vec<String> = appids.iter().map(|a| format!(r#"{{"appid":{a}}}"#)).collect();
     let input = format!(
         r#"{{"ids":[{}],"context":{{"language":"french","country_code":"FR"}},"data_request":{request}}}"#,
         ids.join(",")
     );
-    let enc: String = input.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    fetch_plain(&format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={enc}"))
+    fetch_plain(&format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&input)))
 }
 
 pub fn fetch_assets(appids: &[String]) -> HashMap<String, HashMap<String, String>> {
@@ -708,6 +740,22 @@ mod info_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translation_is_joined() {
+        let body = r#"[[["Un jeu de cartes. ","A card game. ",null],["Joue seul.","Play alone.",null]],null,"en"]"#;
+        assert_eq!(parse_translation(body).as_deref(), Some("Un jeu de cartes. Joue seul."));
+        assert!(parse_translation("[[],null]").is_none());
+        assert!(parse_translation("pas du json").is_none());
+    }
+
+    #[test]
+    fn storage_from_requirements() {
+        assert_eq!(storage_of("<strong>Storage:</strong> 50 GB available space"), Some(50 << 30));
+        assert_eq!(storage_of("<strong>Espace disque :</strong> 1,5 GB d'espace disque disponible"), Some((1.5 * (1u64 << 30) as f64) as u64));
+        assert_eq!(storage_of("Stockage : 500 MB d'espace disque disponible"), Some(500 << 20));
+        assert_eq!(storage_of("Memory: 8 GB RAM"), None);
+    }
     use rusqlite::Connection;
 
     fn sample(categories: &str) -> String {

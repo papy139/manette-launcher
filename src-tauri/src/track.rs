@@ -39,7 +39,7 @@ pub fn targets(conn: &Connection, manifests: &Path) -> Vec<Target> {
     let dirs = epic_dirs(manifests);
     let Ok(mut stmt) = conn.prepare(
         "SELECT s.game_id, s.store, s.store_id, coalesce(s.dir, '') FROM game_sources s
-         WHERE s.store IN ('Epic', 'Microsoft Store', 'Xbox') AND s.installed = 1
+         WHERE s.store NOT IN ('Steam', 'Steam Shortcuts') AND s.installed = 1
          AND NOT EXISTS (SELECT 1 FROM game_sources t WHERE t.game_id = s.game_id AND t.store = 'Steam')",
     ) else { return vec![] };
     let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)));
@@ -47,14 +47,24 @@ pub fn targets(conn: &Connection, manifests: &Path) -> Vec<Target> {
         .flatten()
         .filter_map(Result::ok)
         .filter_map(|(game, store, id, dir)| {
+            let exe_dir = Path::new(&id).parent().filter(|_| id.to_lowercase().ends_with(".exe")).map(|p| p.display().to_string()).unwrap_or_default();
             let needle = match store.as_str() {
-                "Epic" => dirs.get(&id)?.clone(),
-                "Xbox" if dir.to_lowercase().contains("\\xboxgames\\") => format!("{}\\", dir.trim_end_matches('\\').to_lowercase()),
-                _ => format!("\\windowsapps\\{}_", id.split('_').next()?.to_lowercase()),
+                "Microsoft Store" => format!("\\windowsapps\\{}_", id.split('_').next()?.to_lowercase()),
+                "Xbox" if !dir.to_lowercase().contains("\\xboxgames\\") => format!("\\windowsapps\\{}_", id.split('_').next()?.to_lowercase()),
+                "Epic" if dir.is_empty() => dirs.get(&id)?.clone(),
+                _ => [&dir, &exe_dir].into_iter().find_map(|d| folder(d))?,
             };
             Some(Target { game, store, needle })
         })
         .collect()
+}
+
+pub fn folder(dir: &str) -> Option<String> {
+    let d = dir.trim().trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase();
+    let parts: Vec<&str> = d.split('\\').filter(|p| !p.is_empty()).collect();
+    const BROAD: [&str; 15] = ["program files", "program files (x86)", "programdata", "windows", "users", "windowsapps", "games", "jeux", "steamapps", "desktop", "bureau", "downloads", "téléchargements", "documents", "onedrive"];
+    let last = *parts.last()?;
+    (parts.len() >= 2 && parts[0].ends_with(':') && !BROAD.contains(&last) && !(parts.len() == 3 && parts[1] == "users")).then(|| format!("{d}\\"))
 }
 
 pub fn running(targets: &[Target], exes: &[String]) -> HashSet<(i64, String)> {
@@ -105,6 +115,47 @@ pub fn start(app: tauri::AppHandle, manifests: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folders_too_broad_are_refused() {
+        assert_eq!(folder(r"D:\Jeux Crack\Moon Sweepers\"), Some(r"d:\jeux crack\moon sweepers\".into()));
+        assert_eq!(folder("C:/Riot Games/VALORANT/live"), Some(r"c:\riot games\valorant\live\".into()));
+        for bad in [r"C:\Users\Bob\Desktop", r"C:\Users\Bob\Downloads", r"C:\",r"C:\Program Files", r"D:\Games", r"C:\Users\Bob", r"\\server\share", ""] {
+            assert_eq!(folder(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn targets_cover_every_store_with_a_folder() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            r"CREATE TABLE game_sources (game_id INTEGER, store TEXT, store_id TEXT, installed INTEGER, dir TEXT);
+              INSERT INTO game_sources VALUES
+                (1, 'Ubisoft Connect', '{U}', 1, 'D:\Ubisoft\Far Cry 6'),
+                (2, 'Manuel', 'D:\Jeux\Moon\Moon.exe', 1, NULL),
+                (3, 'Dossier', 'D:\Jeux\Potato\bin\Potato.exe', 1, 'D:\Jeux\Potato'),
+                (4, 'Steam', '10', 1, NULL),
+                (5, 'GOG', 'C:\Program Files\x.exe', 1, 'C:\Program Files'),
+                (9, 'GOG', 'D:\GOG\Hades\Hades.exe', 1, 'C:\Program Files'),
+                (6, 'EA app', '{E}', 0, 'D:\EA\FIFA'),
+                (7, 'Riot', 'x', 1, 'C:\Riot Games\VALORANT\live'),
+                (7, 'Steam', '20', 1, NULL),
+                (8, 'Microsoft Store', 'Microsoft.Foo_8we', 1, NULL);",
+        )
+        .unwrap();
+        let mut t: Vec<(i64, String)> = targets(&c, Path::new("nothing")).into_iter().map(|t| (t.game, t.needle)).collect();
+        t.sort();
+        assert_eq!(
+            t,
+            [
+                (1, r"d:\ubisoft\far cry 6\".to_string()),
+                (2, r"d:\jeux\moon\".to_string()),
+                (3, r"d:\jeux\potato\".to_string()),
+                (8, r"\windowsapps\microsoft.foo_".to_string()),
+                (9, r"d:\gog\hades\".to_string()),
+            ]
+        );
+    }
 
     #[test]
     fn running_games_are_matched_by_folder() {

@@ -100,7 +100,7 @@ export function Search() {
         {rows().map((row, i) => (
           <div key={row} className="srRow">
             {[...row].map((k, j) => (
-              <span key={k} className={`srKey${k === "⎵" ? " wide" : ""}${zone === "kb" && r === i && c === j ? " sel" : ""}`}
+              <span key={k} className={`srKey${k === "⎵" ? " wide" : k === "⌫" ? " txt" : ""}${zone === "kb" && r === i && c === j ? " sel" : ""}`}
                 onMouseEnter={() => { if (currentDevice() === "mouse") { setZone("kb"); setR(i); setC(j); } }}
                 onClick={() => type(k)}>
                 {k === "⎵" ? t("Espace") : k === "⌫" ? t("Effacer") : k}

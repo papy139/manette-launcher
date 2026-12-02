@@ -8,6 +8,7 @@ import { useStore } from "../store";
 import { Glyph } from "./Glyph";
 import { LABELS, LOGOS } from "./Stores";
 import { t } from "../i18n";
+import { shortPath } from "../rails";
 
 interface Platform { store: string; installed: boolean; canLaunch: boolean; canInstall: boolean }
 interface Choice { store: string | null; label: string }
@@ -80,7 +81,7 @@ export function Confirm() {
               ? targets.length > 1 ? t("Ce jeu est disponible sur plusieurs plateformes : choisissez où l'installer.")
                 : targets.length ? t("Le jeu n'est pas installé. {store} va s'ouvrir pour l'installer.", { store: name(targets[0]!.store) })
                 : t("Ce jeu ne peut pas être installé depuis l'app : ouvrez son launcher.")
-              : installed.length > 1 ? t("Ce jeu est installé sur plusieurs plateformes : choisissez laquelle utiliser.") : installed[0]!.store === "Manuel" && game.exe ? <>{t("Le jeu va se lancer depuis :")}<span className="cfPath">{game.exe}</span></> : t("Le jeu va se lancer avec {store}.", { store: name(installed[0]!.store) })}
+              : installed.length > 1 ? t("Ce jeu est installé sur plusieurs plateformes : choisissez laquelle utiliser.") : (installed[0]!.store === "Manuel" || installed[0]!.store === "Dossier") && game.exe ? <>{t("Le jeu va se lancer depuis :")}<span className="cfPath">{shortPath(game.exe)}</span></> : t("Le jeu va se lancer avec {store}.", { store: name(installed[0]!.store) })}
           </p>
           <div className="cfBtns">
             {platforms && choices.map((c, i) => (

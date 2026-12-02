@@ -51,3 +51,11 @@ et non vide **et** qu'elles viennent de magasins différents. Deux jeux Steam ne
 ## Mises à jour
 
 Les releases sont signées (clé de mise à jour Tauri) : l'app lit `latest.json` sur la dernière release GitHub.
+
+Le champ `notes` de `latest.json` contient les 2 ou 3 nouveautés affichées dans la fenêtre de mise à jour, en JSON (texte grand public, pas technique) :
+
+```json
+"notes": "{\"fr\":[\"Première nouveauté\",\"Deuxième\"],\"en\":[\"First highlight\",\"Second\"]}"
+```
+
+Le bouton « Voir tout » ouvre la page GitHub de la release (`releases/tag/vX.Y.Z`).

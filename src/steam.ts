@@ -10,6 +10,7 @@ export interface SteamMeta {
   trailer: string | null;
   controller: "full" | "partial" | null;
   genres?: string[];
+  storage?: number | null;
 }
 
 const cache = new Map<string, Promise<SteamMeta | null>>();

@@ -110,7 +110,12 @@ interface Effect {
 }
 
 let c2: CanvasRenderingContext2D | null = null;
-let W = 0, H = 0, K = 1, page = false, fxT = 0, enabled = true, clean = false, born = 0, hold = 0;
+let W = 0, H = 0, K = 1, page = false, fxT = 0, enabled = true, clean = false, born = 0, hold = 0, drawMs = 1000 / 61, slow = false, drawn = false, extra = 1;
+
+let asleep = false;
+export function sleepFx(on: boolean): void {
+  asleep = on;
+}
 
 export function pauseFx(on: boolean): void {
   hold = on ? Infinity : 0;
@@ -328,7 +333,6 @@ const EFFECTS: Record<string, Effect> = {
 };
 
 const STEP_MS = 1000 / 240;
-const DRAW_MS = 1000 / 61;
 
 function resize(canvas: HTMLCanvasElement) {
   K = Math.min(devicePixelRatio, 1);
@@ -339,6 +343,7 @@ function resize(canvas: HTMLCanvasElement) {
   H = canvas.height = h;
   for (const p of parts) { p.x *= sx; p.y *= sy; }
   clean = false;
+  drawn = false;
 }
 
 export function startFx(canvas: HTMLCanvasElement): () => void {
@@ -351,16 +356,19 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
     raf = requestAnimationFrame(frame);
     const c = ctx();
     const E = EFFECTS[mode];
+    if (asleep) { last = 0; return; }
     const idle = !enabled || !E || mode === "none";
     if (idle && clean) { last = 0; return; }
-    if (!idle && last && (t - last < DRAW_MS || (t < hold && !prism))) return;
-    acc += last ? Math.min(t - last, 100) : DRAW_MS;
+    if (!idle && last && (t - last < drawMs || (t < hold && !prism))) return;
+    acc += (last ? Math.min(t - last, 100) : drawMs) * (slow ? 0.25 : 1);
     last = t;
     c.clearRect(0, 0, W, H);
     clean = idle;
     if (idle) return;
-    const steps = Math.floor(acc / STEP_MS);
-    acc -= steps * STEP_MS;
+    const settle = slow && !drawn;
+    const steps = settle ? 720 : Math.floor(acc / STEP_MS);
+    if (!settle) acc -= steps * STEP_MS;
+    drawn = true;
     const fade = Math.min(1, (t - born) / 600);
     E.tick?.(t);
     page = document.body.classList.contains("s-page");
@@ -391,9 +399,18 @@ export function setFx(pick: FxPick, accentCss: string): void {
   wanted = key;
   mode = next; cols = nextCols; fxT = 0; flash = 0; born = performance.now();
   const E = EFFECTS[mode]!;
-  parts = Array.from({ length: E.n }, () => E.spawn!({}, true));
+  parts = Array.from({ length: Math.round(E.n * extra) }, () => E.spawn!({}, true));
   c2?.clearRect(0, 0, W, H);
   clean = false;
+  drawn = false;
+}
+
+export function setFxQuality(q: "eco" | "mid" | "ultra"): void {
+  drawMs = q === "eco" ? 1000 / 15 : q === "mid" ? 1000 / 51 : 0;
+  slow = q === "eco";
+  drawn = false;
+  const e = q === "ultra" ? 1.5 : 1;
+  if (e !== extra) { extra = e; wanted = ""; setFx(...asked); }
 }
 export function setFxEnabled(on: boolean, canvas: HTMLCanvasElement | null): void {
   enabled = on;

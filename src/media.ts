@@ -1,6 +1,7 @@
 import Hls from "hls.js";
 import { onAction } from "./input";
 import { useStore } from "./store";
+import { gfxLevel } from "./gfx";
 
 export const CDN = (appid: string) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/`;
 
@@ -72,6 +73,11 @@ function release(p: Player) {
   p.v.pause(); p.v.removeAttribute("src"); p.v.load();
 }
 
+export function sleepMedia(on: boolean): void {
+  if (on) active?.v.pause();
+  else void active?.v.play().catch(() => {});
+}
+
 export function stopTrailer(): void {
   clearTimeout(timer);
   const old = active;
@@ -92,16 +98,17 @@ export function playTrailer(url: string | null): void {
   release(p);
   active = p; p.url = url;
   p.v.volume = 0; p.v.muted = true;
-  const q = useStore.getState().settings.trailerQ;
-  const hls = p.hls = new Hls({ startPosition: 6, capLevelToPlayerSize: q === "auto", maxBufferLength: 12 });
+  const q = gfxLevel();
+  const hls = p.hls = new Hls({ startPosition: 6, capLevelToPlayerSize: q === "mid", maxBufferLength: 12 });
   hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
-    if (q === "max") hls.currentLevel = d.levels.length - 1;
-    if (q === "eco") hls.autoLevelCapping = Math.max(0, d.levels.filter((l) => l.height <= 480).length - 1);
+    if (q === "ultra") hls.currentLevel = d.levels.length - 1;
+    else hls.autoLevelCapping = Math.max(0, d.levels.filter((l) => l.height <= (q === "eco" ? 480 : 720)).length - 1);
   });
   hls.loadSource(url);
   p.hls.attachMedia(p.v);
   p.v.onplaying = () => {
     if (active !== p) return;
+    if (useStore.getState().asleep) return p.v.pause();
     if (!shotLayer?.classList.contains("on")) p.v.classList.add("on");
     p.v.muted = false;
     ramp(p, target(), 800);

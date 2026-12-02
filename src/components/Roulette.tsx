@@ -8,9 +8,9 @@ import { GameArt } from "./Cover";
 import { Stores } from "./Stores";
 import { locale, t } from "../i18n";
 
-const SPIN_MS = 8200;
+const SPIN_MS = 11000;
 
-export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: number; total: number; onDone: () => void }) {
+export function Roulette({ strip, win, total, gold = [], golden = false, onDone }: { strip: Game[]; win: number; total: number; gold?: number[]; golden?: boolean; onDone: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const target = useRef(0);
@@ -25,14 +25,14 @@ export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: nu
     el.style.transition = "none";
     el.style.transform = "translateX(0px)";
     const step = cards[1]!.offsetLeft - cards[0]!.offsetLeft, w = cards[0]!.offsetWidth;
-    target.current = bx.clientWidth / 2 - (cards[win]!.offsetLeft + w / 2) + (Math.random() - 0.5) * w * 0.7;
+    target.current = bx.clientWidth / 2 - (cards[win]!.offsetLeft + w / 2) + (Math.random() - 0.5) * w * (Math.random() < 0.3 ? 0.92 : 0.6);
     holdFx(SPIN_MS + 2500);
     let last = 0, raf = 0, started = false;
     const start = () => {
       if (started) return;
       started = true;
       void el.offsetWidth;
-      el.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.4, .02, .12, 1)`;
+      el.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.1, .75, .1, 1)`;
       el.style.transform = `translateX(${target.current}px)`;
       raf = requestAnimationFrame(loop);
     };
@@ -50,8 +50,8 @@ export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: nu
       cancelAnimationFrame(raf);
       wonRef.current = true;
       setWon(true);
-      SFX.win();
-      t = window.setTimeout(() => doneRef.current(), 1300);
+      if (golden) SFX.golden(); else SFX.win();
+      t = window.setTimeout(() => doneRef.current(), golden ? 2300 : 1300);
     };
     el.addEventListener("transitionend", end, { once: true });
     return () => { started = true; cancelAnimationFrame(raf); clearTimeout(t); clearTimeout(wait); el.removeEventListener("transitionend", end); };
@@ -71,7 +71,7 @@ export function Roulette({ strip, win, total, onDone }: { strip: Game[]; win: nu
       <div className="rlBox" ref={box}>
         <div className="rlTrack" ref={track}>
           {strip.map((g, i) => (
-            <div key={i} className={`card rlCard${won && i === win ? " win" : ""}`}>
+            <div key={i} className={`card rlCard${gold.includes(i) ? " gold" : ""}${won && i === win ? ` win${golden ? " golden" : ""}` : ""}`}>
               <GameArt game={g} kind="library_capsule" />
               {won && i === win && <Stores game={g} />}
             </div>

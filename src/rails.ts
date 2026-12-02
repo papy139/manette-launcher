@@ -3,7 +3,7 @@ import { getLang, t } from "./i18n";
 import type { Game } from "./types";
 
 export interface Item { game: Game | null; why: string }
-export interface Row { title: string; sub: string; items: Item[] }
+export interface Row { title: string; sub: string; items: Item[]; more?: boolean }
 
 export const daySeed = (d: Date): number => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 
@@ -37,8 +37,7 @@ export function rating(g: Game): number {
   return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / (1 + (z * z) / n);
 }
 
-const adultTags = tag(/nudit|sexuel|nsfw|hentai|erotique/);
-export const isAdult = (g: Game): boolean => /\b[1-5]\b/.test(g.descriptors ?? "") || adultTags(g);
+export const isAdult = (g: Game): boolean => (g.descriptors ? /\b[34]\b/.test(g.descriptors) : /nudit|sexuel|nsfw|hentai|erotique/.test(fold(g.steamTags || g.tags)));
 
 const GENRES: Record<string, string> = {
   "Monde ouvert": "Open World", "RPG": "RPG", "RPG japonais": "JRPG", "Action et RPG": "Action RPG", "RPG classique": "CRPG",
@@ -123,7 +122,7 @@ export const genreLabel = (genre: string): string => (getLang() === "en" ? GENRE
 
 export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
 
-export function buildRows(games: Game[], seed: number, now = Date.now() / 1000): Row[] {
+export function buildRows(games: Game[], seed: number, now = Date.now() / 1000, roll = 0): Row[] {
   const resume = games
     .filter((g) => g.playtime > 0)
     .sort((a, b) => (b.lastPlayed ?? -1) - (a.lastPlayed ?? -1) || b.playtime - a.playtime)
@@ -136,9 +135,11 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000):
     .slice(0, 12)
     .map((game) => ({ game, why: "" }));
 
-  const gems = games
+  const pool = games
     .filter((g) => g.playtime === 0 && (g.revScore ?? 0) >= 8 && (g.revCount ?? 0) >= 500)
-    .sort((a, b) => rating(b) - rating(a))
+    .sort((a, b) => rating(b) - rating(a));
+  const pick = mulberry32(seed + roll * 7919);
+  const gems = (roll ? pool.map((g) => [pick(), g] as const).sort((a, b) => a[0] - b[0]).map(([, g]) => g) : pool)
     .slice(0, 12)
     .map((game) => ({ game, why: "" }));
 
@@ -159,7 +160,7 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000):
   const tonight = [
     ...take((g) => g.favorite && since(g) > 14 * DAY, 1, () => t("Un de tes favoris")),
     ...take((g) => g.installed && g.playtime === 0 && knownTime(g), 2, () => t("Installé, jamais lancé")),
-    ...take((g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity, 2, (g) => t("Pas joué depuis {n} mois", { n: Math.max(3, Math.round(since(g) / (30 * DAY))) })),
+    ...take((g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity, 2, (g) => idleLabel(Math.max(3, Math.round(since(g) / (30 * DAY))))),
     ...take((g) => top.includes(g.id) && since(g) > 7 * DAY, 1, () => t("Valeur sûre")),
     ...take((g) => padReady(g) && g.duration !== "I", 1, () => t("Fait pour la manette")),
     ...take((g) => has(g, "L"), 1, () => t("À deux sur le canapé")),
@@ -176,7 +177,7 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000):
     { title: "Ajoutés récemment", sub: "Achetés ou installés ces deux dernières semaines", items: recent },
     { title: "Installés", sub: "Prêts à lancer", items: installed },
     { title: "Pour ce soir", sub: "Des idées choisies pour toi aujourd'hui", items: tonight },
-    { title: "Pépites", sub: "Très bien notés par les joueurs, jamais lancés", items: gems },
+    { title: "Pépites", sub: "Très bien notés par les joueurs, jamais lancés", items: gems, more: pool.length > 12 },
   ].filter((r) => r.items.length);
 }
 
@@ -260,3 +261,38 @@ export function search(games: Game[], q: string): Game[] {
     .slice(0, 10)
     .map((x) => x.g);
 }
+
+export const shortPath = (p: string) => {
+  const parts = p.split("\\");
+  return p.length <= 48 || parts.length <= 4 ? p : [parts[0], parts[1], "…", ...parts.slice(-2)].join("\\");
+};
+
+export function goldens(list: Game[], all: Game[], now = Date.now() / 1000): Game[] {
+  const fav = new Map<string, number>();
+  for (const g of [...all].sort((a, b) => b.playtime - a.playtime).slice(0, 15)) {
+    for (const tag of (g.steamTags || g.tags).split(",").slice(0, 4)) {
+      const k = tag.trim();
+      if (k) fav.set(k, (fav.get(k) ?? 0) + 1);
+    }
+  }
+  const taste = (g: Game) => (g.steamTags || g.tags).split(",").slice(0, 6).reduce((n, tag) => n + (fav.get(tag.trim()) ?? 0), 0);
+  return list
+    .filter((g) => g.installed && (g.playtime === 0 || (g.lastPlayed ?? 0) < now - 90 * 86400) && rating(g) >= 0.75)
+    .map((g) => [rating(g) * 10 + taste(g), g] as const)
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 8)
+    .map(([, g]) => g);
+}
+
+const EN_WORDS = new Set(["the", "and", "you", "your", "with", "of", "is", "to", "for", "are", "this", "it"]);
+const FR_WORDS = new Set(["le", "la", "les", "et", "vous", "des", "une", "du", "est", "pour", "dans", "un", "de", "au"]);
+
+export function inLang(s: string, lang: "fr" | "en"): boolean {
+  const words = s.toLowerCase().split(/[^a-zà-ÿ]+/);
+  const en = words.filter((w) => EN_WORDS.has(w)).length;
+  const fr = words.filter((w) => FR_WORDS.has(w)).length;
+  return lang === "fr" ? fr >= 1 && fr >= en : en >= 1 && en >= fr;
+}
+
+export const idleLabel = (months: number): string =>
+  months < 12 ? t("Pas joué depuis {n} mois", { n: months }) : months < 24 ? t("Pas joué depuis 1 an") : t("Pas joué depuis {n} ans", { n: Math.floor(months / 12) });

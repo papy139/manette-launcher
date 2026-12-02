@@ -7,7 +7,7 @@ mod stores;
 mod track;
 
 use std::sync::Mutex;
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 pub(crate) struct Db(pub(crate) Mutex<rusqlite::Connection>);
@@ -240,7 +240,7 @@ async fn sizes_batch(db: State<'_, Db>) -> Result<usize, String> {
             .and_then(|mut st| st.query_map([], |r| r.get(0))?.collect())
             .map_err(|e| e.to_string())?;
         let dirs = conn
-            .prepare("SELECT store, store_id, dir FROM game_sources WHERE installed = 1 AND size IS NULL AND dir IS NOT NULL")
+            .prepare("SELECT store, store_id, coalesce(dir, '') FROM game_sources WHERE installed = 1 AND size IS NULL AND (dir IS NOT NULL OR store = 'Manuel')")
             .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())
             .map_err(|e| e.to_string())?;
         (steam, dirs)
@@ -260,7 +260,8 @@ async fn sizes_batch(db: State<'_, Db>) -> Result<usize, String> {
             (a, size)
         }).collect();
         let dir_sizes: Vec<(String, String, i64)> = dirs.into_iter().map(|(store, id, dir)| {
-            let size = scan::dir_size(std::path::Path::new(&dir)) as i64;
+            let dir = if dir.is_empty() { std::path::Path::new(&id).parent().and_then(|p| track::folder(&p.display().to_string())).unwrap_or_default() } else { dir };
+            let size = if dir.is_empty() { 0 } else { scan::dir_size(std::path::Path::new(&dir)) as i64 };
             (store, id, size)
         }).collect();
         (steam_sizes, dir_sizes)
@@ -289,7 +290,7 @@ fn set_favorite(db: State<Db>, game_id: i64, favorite: bool) -> Result<(), Strin
 #[tauri::command]
 async fn get_meta(db: State<'_, Db>, app_id: String, cached_only: Option<bool>, lang: Option<String>) -> Result<Option<meta::SteamMeta>, String> {
     let english = lang.as_deref() == Some("en");
-    let key = if english { format!("{app_id}:en") } else { app_id.clone() };
+    let key = if english { format!("{app_id}:en:3") } else { format!("{app_id}:3") };
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return Err("appid invalide".into());
     }
@@ -383,6 +384,50 @@ async fn steam_info_batch(db: State<'_, Db>) -> Result<usize, String> {
     let mut conn = db.0.lock().map_err(|e| e.to_string())?;
     db::set_steam_info(&mut conn, &todo, &info).map_err(|e| e.to_string())?;
     Ok(todo.len())
+}
+
+#[tauri::command]
+async fn translate(db: State<'_, Db>, text: String, to: String) -> Result<String, String> {
+    if to != "fr" && to != "en" {
+        return Err("langue invalide".into());
+    }
+    let text: String = text.trim().chars().take(1500).collect();
+    {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        if let Ok(out) = conn.query_row("SELECT out FROM translations WHERE lang = ?1 AND src = ?2", rusqlite::params![to, text], |r| r.get::<_, String>(0)) {
+            return Ok(out);
+        }
+    }
+    let (src, lang) = (text.clone(), to.clone());
+    let out = tauri::async_runtime::spawn_blocking(move || meta::translate(&src, &lang))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("traduction impossible")?;
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let _ = conn.execute("INSERT OR REPLACE INTO translations (lang, src, out) VALUES (?1, ?2, ?3)", rusqlite::params![to, text, out]);
+    Ok(out)
+}
+
+#[tauri::command]
+async fn est_size_batch(db: State<'_, Db>) -> Result<usize, String> {
+    let todo = { db::est_size_todo(&*db.0.lock().map_err(|e| e.to_string())?, 10).map_err(|e| e.to_string())? };
+    if todo.is_empty() {
+        return Ok(0);
+    }
+    let ids = todo.clone();
+    let sizes: Vec<(String, i64)> = tauri::async_runtime::spawn_blocking(move || {
+        ids.into_iter().map_while(|a| meta::fetch(&a, "english").ok().map(|m| { let s = m.and_then(|m| m.storage).unwrap_or(0) as i64; (a, s) })).collect()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if sizes.is_empty() {
+        return Err("magasin Steam injoignable".into());
+    }
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    for (a, s) in &sizes {
+        let _ = conn.execute("UPDATE steam_info SET est_size = ?2 WHERE appid = ?1", rusqlite::params![a, s]);
+    }
+    Ok(sizes.len())
 }
 
 #[tauri::command]
@@ -598,10 +643,21 @@ fn remove_game(db: State<Db>, game_id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn check_update(app: tauri::AppHandle) -> Result<Option<String>, String> {
+async fn check_update(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
     use tauri_plugin_updater::UpdaterExt;
     let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-    Ok(update.map(|u| u.version))
+    Ok(update.map(|u| serde_json::json!({ "version": u.version, "notes": u.body })))
+}
+
+fn release_url(version: &str) -> Option<String> {
+    let ok = !version.is_empty() && version.len() <= 20 && version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    ok.then(|| format!("https://github.com/papy139/manette-launcher/releases/tag/v{version}"))
+}
+
+#[tauri::command]
+fn open_release(app: tauri::AppHandle, version: String) -> Result<(), String> {
+    let url = release_url(&version).ok_or("version refusée")?;
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -610,7 +666,21 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     let Some(update) = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())? else {
         return Ok(());
     };
-    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    let (h, mut got, mut last) = (app.clone(), 0u64, 0u64);
+    update
+        .download_and_install(
+            move |n, total| {
+                got += n as u64;
+                let pct = total.filter(|&t| t > 0).map_or(0, |t| got * 100 / t);
+                if pct != last {
+                    last = pct;
+                    let _ = h.emit("update-progress", pct);
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
     app.restart()
 }
 
@@ -632,7 +702,7 @@ async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), String> {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT g.id, g.name, sum(s.store != 'Manuel') = 0 FROM games g JOIN game_sources s ON s.game_id = g.id
+                "SELECT g.id, g.name, sum(s.store NOT IN ('Manuel', 'Dossier')) = 0 FROM games g JOIN game_sources s ON s.game_id = g.id
                  WHERE g.art_appid IS NULL GROUP BY g.id HAVING sum(s.store = 'Steam') = 0
                  ORDER BY max(s.installed) DESC, sum(s.playtime) DESC LIMIT ?1",
             )
@@ -663,6 +733,8 @@ fn collect_scan() -> ScanResult {
     let mut found = scan::steam_installed();
     found.extend(scan::epic_installed(&programdata().join(r"Epic\EpicGamesLauncher\Data\Manifests")));
     found.extend(stores::installed());
+    let skip: std::collections::HashSet<String> = found.iter().filter_map(|f| f.dir.as_ref()).map(|d| d.trim_end_matches('\\').to_lowercase()).collect();
+    found.extend(stores::disk_games(&skip));
     let (played, names) = scan::steam_played();
     ScanResult { found, played, names, catalog: scan::epic_catalog(&programdata()) }
 }
@@ -671,7 +743,12 @@ fn library_state(conn: &rusqlite::Connection) -> (i64, i64) {
     conn.query_row("SELECT count(*), coalesce(sum(installed), 0) FROM game_sources", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or_default()
 }
 
-fn apply_scan(conn: &mut rusqlite::Connection, s: ScanResult) {
+fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
+    let manual: Vec<String> = conn
+        .prepare("SELECT lower(store_id) FROM game_sources WHERE store = 'Manuel'")
+        .and_then(|mut st| st.query_map([], |r| r.get(0))?.collect())
+        .unwrap_or_default();
+    s.found.retain(|f| f.store != "Dossier" || !f.dir.as_ref().is_some_and(|d| manual.iter().any(|m| m.starts_with(&format!("{}\\", d.to_lowercase())))));
     match scan::sync_installed(conn, &s.found) {
         Ok(added) => println!("Jeux installés détectés : {} ({added} nouveaux)", s.found.len()),
         Err(e) => eprintln!("Détection des jeux installés impossible : {e}"),
@@ -751,7 +828,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games, game_platforms, game_action, open_store, set_favorite, get_meta,
-            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, exe_icon, rename_game, store_matches, set_match, igdb_key_set, igdb_key_clear, igdb_key_status, open_igdb_page, copy_text, pick_image, set_game_extra, remove_game, check_update, install_update, rescan, set_autostart, set_hidden, power, sizes_batch, free_games, open_free, xbox_meta_batch
+            steam_key_set, steam_key_clear, steam_key_status, steam_sync, open_steam_key_page, art_batch, steam_persona, steam_assets, steam_info_batch, add_game_exe, exe_icon, rename_game, store_matches, set_match, igdb_key_set, igdb_key_clear, igdb_key_status, open_igdb_page, copy_text, pick_image, set_game_extra, remove_game, check_update, install_update, open_release, est_size_batch, translate, rescan, set_autostart, set_hidden, power, sizes_batch, free_games, open_free, xbox_meta_batch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

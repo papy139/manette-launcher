@@ -1,10 +1,12 @@
-use crate::scan::Found;
-use std::collections::HashMap;
-use std::path::Path;
+use crate::scan::{clean_name, Found};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use winreg::RegKey;
 
-pub const DETECTED: [&str; 10] = ["Steam", "Epic", "Ubisoft Connect", "GOG", "EA app", "Battle.net", "Rockstar", "Amazon Games", "Riot", "Xbox"];
+pub const DETECTED: [&str; 15] = ["Steam", "Epic", "Ubisoft Connect", "GOG", "EA app", "Battle.net", "Rockstar", "Amazon Games", "Riot", "Xbox", "itch.io", "Heroic", "Humble", "Legacy Games", "Dossier"];
 
 #[derive(Default)]
 pub struct Entry {
@@ -16,7 +18,7 @@ pub struct Entry {
     pub location: String,
 }
 
-const LAUNCHERS: [&str; 9] = ["ea app", "origin", "ea desktop", "battle.net", "rockstar games launcher", "rockstar games sdk", "rockstar games social club", "riot client", "ubisoft connect"];
+const LAUNCHERS: [&str; 10] = ["ea app", "origin", "ea desktop", "battle.net", "rockstar games launcher", "rockstar games sdk", "rockstar games social club", "riot client", "ubisoft connect", "legacy games launcher"];
 
 pub fn exe_of(icon: &str) -> Option<String> {
     let s = icon.trim();
@@ -61,6 +63,7 @@ pub fn classify(e: &Entry) -> Option<Found> {
         "Electronic Arts" => "EA app",
         "Blizzard Entertainment" => "Battle.net",
         "Rockstar Games" => "Rockstar",
+        "Legacy Games" => "Legacy Games",
         _ => return None,
     };
     found(store, exe_of(&e.icon)?)
@@ -183,11 +186,208 @@ fn xbox() -> Vec<Found> {
     out
 }
 
+fn appdata(rel: &str) -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|a| Path::new(&a).join(rel))
+}
+
+fn norm(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+static EXE_CACHE: Mutex<Option<HashMap<PathBuf, Option<String>>>> = Mutex::new(None);
+
+pub fn best_exe(dir: &Path) -> Option<String> {
+    if let Some(hit) = EXE_CACHE.lock().ok().and_then(|c| c.as_ref()?.get(dir).cloned()) {
+        return hit;
+    }
+    const BAD: [&str; 22] = ["unins", "quicksfv", "md5", "setup", "install", "redist", "dxsetup", "crash", "report", "helper", "updater", "prereq", "dotnet", "directx", "easyanticheat", "beservice", "config", "cleanup", "vc_", "dxweb", "touchup", "notification"];
+    let want = norm(&dir.file_name().map(|n| clean_name(&n.to_string_lossy())).unwrap_or_default());
+    let mut best: Option<(bool, u64, PathBuf)> = None;
+    let mut stack = vec![(dir.to_path_buf(), 0)];
+    let mut seen = 0;
+    while let Some((d, depth)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            seen += 1;
+            if seen > 4000 {
+                break;
+            }
+            let Ok(ft) = e.file_type() else { continue };
+            let p = e.path();
+            if ft.is_dir() {
+                if depth < 3 {
+                    stack.push((p, depth + 1));
+                }
+                continue;
+            }
+            if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) {
+                continue;
+            }
+            let stem = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if BAD.iter().any(|b| stem.contains(b)) {
+                continue;
+            }
+            let n = norm(&stem);
+            let named = n.len() >= 3 && !want.is_empty() && (want.contains(&n) || n.contains(&want));
+            let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+            if best.as_ref().is_none_or(|b| (named, size) > (b.0, b.1)) {
+                best = Some((named, size, p));
+            }
+        }
+    }
+    let out = best.map(|b| b.2.display().to_string());
+    if let Ok(mut c) = EXE_CACHE.lock() {
+        c.get_or_insert_with(HashMap::new).insert(dir.to_path_buf(), out.clone());
+    }
+    out
+}
+
+fn found(store: &'static str, id: String, name: &str, dir: &Path) -> Found {
+    let name = if name.trim().is_empty() {
+        clean_name(&dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+    } else {
+        name.trim().to_string()
+    };
+    Found { store, id, name, dir: Some(dir.display().to_string()), ..Default::default() }
+}
+
+fn itch() -> Vec<Found> {
+    appdata(r"itch\db\butler.db").map(|db| itch_from(&db)).unwrap_or_default()
+}
+
+fn itch_from(db: &Path) -> Vec<Found> {
+    if !db.is_file() {
+        return vec![];
+    }
+    let Ok(conn) = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else { return vec![] };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT coalesce(g.title, ''), l.path, c.install_folder_name, coalesce(c.verdict, '') FROM caves c
+         JOIN install_locations l ON l.id = c.install_location_id LEFT JOIN games g ON g.id = c.game_id",
+    ) else { return vec![] };
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)));
+    rows.into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|(title, root, folder, verdict)| {
+            let dir = Path::new(&root).join(&folder);
+            let v: Value = serde_json::from_str(&verdict).unwrap_or(Value::Null);
+            let picked = v["candidates"].as_array().and_then(|c| c.iter().find(|x| x["flavor"] == "windows").and_then(|x| x["path"].as_str()).map(|p| dir.join(p)));
+            let exe = picked.filter(|p| p.is_file()).map(|p| p.display().to_string()).or_else(|| best_exe(&dir))?;
+            Some(found("itch.io", exe, &title, &dir))
+        })
+        .collect()
+}
+
+fn read_json(path: &Path) -> Value {
+    std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
+}
+
+fn heroic() -> Vec<Found> {
+    appdata("heroic").map(|base| heroic_from(&base)).unwrap_or_default()
+}
+
+fn heroic_from(base: &Path) -> Vec<Found> {
+    let mut out = vec![];
+    if let Some(map) = read_json(&base.join(r"legendaryConfig\legendary\installed.json")).as_object() {
+        for (app, v) in map {
+            let dir = v["install_path"].as_str().unwrap_or_default();
+            if v["is_dlc"] != true && !dir.is_empty() && Path::new(dir).is_dir() {
+                out.push(found("Heroic", format!("legendary|{app}"), v["title"].as_str().unwrap_or_default(), Path::new(dir)));
+            }
+        }
+    }
+    for v in read_json(&base.join(r"gog_store\installed.json"))["installed"].as_array().into_iter().flatten() {
+        let (app, dir) = (v["appName"].as_str().unwrap_or_default(), Path::new(v["install_path"].as_str().unwrap_or_default()));
+        if app.is_empty() || v["platform"] != "windows" || !dir.is_dir() {
+            continue;
+        }
+        let info = read_json(&dir.join(format!("goggame-{app}.info")));
+        let task = info["playTasks"].as_array().and_then(|t| t.iter().find(|x| x["isPrimary"] == true)).and_then(|x| x["path"].as_str()).map(|p| dir.join(p));
+        let name = info["name"].as_str().unwrap_or_default();
+        match task.filter(|p| p.is_file()).or_else(|| best_exe(dir).map(PathBuf::from)) {
+            Some(exe) => out.push(found("GOG", exe.display().to_string(), name, dir)),
+            None => out.push(found("Heroic", format!("gog|{app}"), name, dir)),
+        }
+    }
+    for v in read_json(&base.join(r"sideload_apps\library.json"))["games"].as_array().into_iter().flatten() {
+        let (app, exe) = (v["app_name"].as_str().unwrap_or_default(), Path::new(v["install"]["executable"].as_str().unwrap_or_default()));
+        if !app.is_empty() && exe.is_file() {
+            out.push(found("Heroic", format!("sideload|{app}"), v["title"].as_str().unwrap_or_default(), exe.parent().unwrap_or(exe)));
+        }
+    }
+    out
+}
+
+fn humble() -> Vec<Found> {
+    appdata(r"Humble App\config.json").map(|p| humble_from(&read_json(&p))).unwrap_or_default()
+}
+
+fn humble_from(v: &Value) -> Vec<Found> {
+    let mut out = vec![];
+    let mut stack = vec![v];
+    while let Some(v) = stack.pop() {
+        match v {
+            Value::Array(a) => stack.extend(a.iter().rev()),
+            Value::Object(o) => match (o.get("gameName").and_then(Value::as_str), o.get("filePath").and_then(Value::as_str)) {
+                (Some(name), Some(dir)) => {
+                    let ok = o.get("status").and_then(Value::as_str).is_none_or(|s| s == "downloaded" || s == "installed");
+                    let dir = Path::new(dir);
+                    if !ok || !dir.is_dir() {
+                        continue;
+                    }
+                    let exe = o.get("executablePath").and_then(Value::as_str).map(|e| dir.join(e)).filter(|e| e.is_file()).map(|e| e.display().to_string());
+                    if let Some(exe) = exe.or_else(|| best_exe(dir)) {
+                        out.push(found("Humble", exe, name, dir));
+                    }
+                }
+                _ => stack.extend(o.values()),
+            },
+            _ => {}
+        }
+    }
+    out
+}
+
+pub fn disk_games(skip: &HashSet<String>) -> Vec<Found> {
+    let mut roots: Vec<PathBuf> = (b'C'..=b'Z')
+        .map(|l| PathBuf::from(format!("{}:\\", l as char)))
+        .filter(|d| d.is_dir())
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()))
+        .filter(|p| p.file_name().is_some_and(|n| games_root(&n.to_string_lossy())))
+        .collect();
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        roots.push(Path::new(&home).join("Games"));
+    }
+    roots.iter().filter(|r| r.is_dir()).flat_map(|r| games_in(r, skip)).collect()
+}
+
+fn games_root(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["jeux", "games", "game", "mes jeux"].contains(&n.as_str()) || ["jeux ", "games ", "jeux-", "games-", "jeux_", "games_"].iter().any(|p| n.starts_with(p))
+}
+
+fn games_in(root: &Path, skip: &HashSet<String>) -> Vec<Found> {
+    const NOT_GAMES: [&str; 26] = ["steam", "steamlibrary", "steamapps", "epic games", "epicgames", "gog galaxy", "ubisoft", "ubisoft game launcher", "ea games", "ea", "origin games", "battle.net", "riot games", "rockstar games", "xboxgames", "heroic", "itch", "humble", "humble app", "legacy games", "amazon games", "emulators", "roms", "mods", "saves", "launchers"];
+    let Ok(rd) = std::fs::read_dir(root) else { return vec![] };
+    rd.flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .filter(|d| {
+            let name = d.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            !name.starts_with('.') && !NOT_GAMES.contains(&name.as_str()) && !d.join("steamapps").is_dir() && !skip.contains(&d.display().to_string().to_lowercase())
+        })
+        .filter_map(|d| Some(found("Dossier", best_exe(&d)?, "", &d)))
+        .collect()
+}
+
 pub fn installed() -> Vec<Found> {
     let mut found: Vec<Found> = uninstall_entries().iter().filter_map(classify).collect();
     found.extend(gog());
     found.extend(amazon());
     found.extend(xbox());
+    found.extend(itch());
+    found.extend(heroic());
+    found.extend(humble());
     found.sort_by(|a, b| (a.store, &a.id).cmp(&(b.store, &b.id)));
     found.dedup_by(|a, b| a.store == b.store && a.id == b.id);
     found
@@ -239,6 +439,131 @@ mod tests {
             r#""C:\Program Files\Common Files\EAInstaller\It Takes Two\Cleanup.exe" uninstall_game"#)).unwrap();
         assert_eq!(it2.store, "EA app");
         assert!(classify(&e("{Z}", "Notepad++", "Don Ho", r"C:\npp\notepad++.exe", r"C:\npp\uninstall.exe")).is_none());
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ml-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn file(p: &Path, size: usize) {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, vec![0u8; size]).unwrap();
+    }
+
+    #[test]
+    fn main_exe_of_a_game_folder() {
+        let d = tmp("exe").join("Hollow Knight [FitGirl Repack]");
+        file(&d.join("hollow_knight.exe"), 600);
+        file(&d.join("UnityCrashHandler64.exe"), 2000);
+        file(&d.join("unins000.exe"), 5000);
+        file(&d.join(r"redist\vc_redist.x64.exe"), 9000);
+        file(&d.join(r"tools\big.exe"), 1000);
+        assert!(best_exe(&d).unwrap().ends_with("hollow_knight.exe"));
+        let o = tmp("exe2").join("Outer");
+        file(&o.join(r"bin\a.exe"), 10);
+        file(&o.join(r"bin\b.exe"), 20);
+        assert!(best_exe(&o).unwrap().ends_with("b.exe"));
+        assert_eq!(best_exe(&tmp("exe3")), None);
+    }
+
+    #[test]
+    fn game_root_names() {
+        for ok in ["Jeux", "Games", "Jeux Crack", "Jeux Epic Games", "games-old", "Mes jeux"] {
+            assert!(games_root(ok), "{ok}");
+        }
+        for no in ["My Games", "Program Files", "Jeuxvideo.com", "Gamesave", "Hyper-V"] {
+            assert!(!games_root(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn games_found_in_game_folders() {
+        let root = tmp("disk");
+        file(&root.join(r"Hades v1.38\Hades.exe"), 100);
+        file(&root.join(r"SteamLibrary\steamapps\common\x.exe"), 100);
+        file(&root.join(r"Epic Games\Fortnite\f.exe"), 100);
+        file(&root.join(r"Known\k.exe"), 100);
+        std::fs::create_dir_all(root.join("Empty")).unwrap();
+        let skip = HashSet::from([root.join("Known").display().to_string().to_lowercase()]);
+        let g = games_in(&root, &skip);
+        assert_eq!(g.len(), 1);
+        assert_eq!((g[0].store, g[0].name.as_str()), ("Dossier", "Hades"));
+    }
+
+    #[test]
+    fn itch_installs() {
+        let d = tmp("itch");
+        file(&d.join(r"apps\celeste\Celeste.exe"), 100);
+        file(&d.join(r"apps\noverdict\Game.exe"), 100);
+        let db = d.join("butler.db");
+        let c = rusqlite::Connection::open(&db).unwrap();
+        c.execute_batch(&format!(
+            "CREATE TABLE games (id INTEGER, title TEXT); CREATE TABLE install_locations (id TEXT, path TEXT);
+             CREATE TABLE caves (id TEXT, game_id INTEGER, install_location_id TEXT, install_folder_name TEXT, verdict TEXT);
+             INSERT INTO games VALUES (1, 'Celeste'), (2, 'Other');
+             INSERT INTO install_locations VALUES ('loc', '{}');
+             INSERT INTO caves VALUES ('a', 1, 'loc', 'celeste', '{{\"basePath\":\"x\",\"candidates\":[{{\"path\":\"Celeste.exe\",\"flavor\":\"windows\"}}]}}'),
+                                      ('b', 2, 'loc', 'noverdict', NULL), ('c', 2, 'loc', 'gone', NULL);",
+            d.join("apps").display().to_string().replace('\'', "''")
+        ))
+        .unwrap();
+        drop(c);
+        let mut g = itch_from(&db);
+        g.sort_by(|a, b| a.name.cmp(&b.name));
+        assert_eq!(g.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Celeste", "Other"]);
+        assert!(g[0].id.ends_with("Celeste.exe") && g[1].id.ends_with("Game.exe"));
+        assert!(itch_from(&d.join("missing.db")).is_empty());
+    }
+
+    #[test]
+    fn heroic_installs() {
+        let base = tmp("heroic");
+        let epic = base.join(r"games\Fall Guys");
+        std::fs::create_dir_all(&epic).unwrap();
+        let gog = base.join(r"games\Cuphead");
+        file(&gog.join("Cuphead.exe"), 100);
+        std::fs::write(gog.join("goggame-1963513391.info"), r#"{"name":"Cuphead","playTasks":[{"isPrimary":true,"path":"Cuphead.exe"}]}"#).unwrap();
+        let side = base.join(r"games\Side\side.exe");
+        file(&side, 100);
+        let j = |p: &str, v: String| {
+            file(&base.join(p), 0);
+            std::fs::write(base.join(p), v).unwrap();
+        };
+        let esc = |p: &Path| p.display().to_string().replace('\\', "\\\\");
+        j(r"legendaryConfig\legendary\installed.json", format!(r#"{{"Fall":{{"title":"Fall Guys","install_path":"{}","is_dlc":false}},"Dlc":{{"title":"X","install_path":"{}","is_dlc":true}}}}"#, esc(&epic), esc(&epic)));
+        j(r"gog_store\installed.json", format!(r#"{{"installed":[{{"appName":"1963513391","install_path":"{}","platform":"windows"}}]}}"#, esc(&gog)));
+        j(r"sideload_apps\library.json", format!(r#"{{"games":[{{"app_name":"abc","title":"Side","install":{{"executable":"{}"}}}}]}}"#, esc(&side)));
+        let g = heroic_from(&base);
+        let ids: Vec<(&str, &str)> = g.iter().map(|f| (f.store, f.name.as_str())).collect();
+        assert_eq!(ids, [("Heroic", "Fall Guys"), ("GOG", "Cuphead"), ("Heroic", "Side")]);
+        assert_eq!(g[0].id, "legendary|Fall");
+        assert!(g[1].id.ends_with("Cuphead.exe"));
+        assert_eq!(g[2].id, "sideload|abc");
+        assert!(heroic_from(&base.join("nothing")).is_empty());
+    }
+
+    #[test]
+    fn humble_installs() {
+        let d = tmp("humble").join("Into the Breach");
+        file(&d.join("Breach.exe"), 100);
+        let v: Value = serde_json::json!({ "game-collection-4": [
+            { "gameName": "Into the Breach", "status": "downloaded", "filePath": d.display().to_string(), "executablePath": "Breach.exe" },
+            { "gameName": "Not here", "status": "available", "filePath": "C:\\nope" }
+        ]});
+        let g = humble_from(&v);
+        assert_eq!(g.len(), 1);
+        assert_eq!((g[0].store, g[0].name.as_str()), ("Humble", "Into the Breach"));
+        assert!(g[0].id.ends_with("Breach.exe"));
+    }
+
+    #[test]
+    fn legacy_games_from_uninstall() {
+        let f = classify(&e("{L}", "Mystery Case Files", "Legacy Games", r"C:\Legacy\MCF\game.exe", "")).unwrap();
+        assert_eq!(f.store, "Legacy Games");
+        assert!(classify(&e("{LL}", "Legacy Games Launcher", "Legacy Games", r"C:\Legacy\launcher.exe", "")).is_none());
     }
 
     #[test]

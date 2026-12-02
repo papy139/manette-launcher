@@ -48,6 +48,8 @@ struct EpicItem {
     main_game_app_name: String,
     #[serde(default)]
     install_size: i64,
+    #[serde(default)]
+    install_location: String,
 }
 
 pub fn parse_epic_item(json: &str) -> Option<Found> {
@@ -56,7 +58,8 @@ pub fn parse_epic_item(json: &str) -> Option<Found> {
     if it.incomplete || is_dlc || it.app_name.is_empty() {
         return None;
     }
-    Some(Found { store: "Epic", id: it.app_name, name: it.display_name, size: (it.install_size > 0).then_some(it.install_size), ..Default::default() })
+    let dir = Some(it.install_location).filter(|d| !d.is_empty());
+    Some(Found { store: "Epic", id: it.app_name, name: it.display_name, size: (it.install_size > 0).then_some(it.install_size), dir, ..Default::default() })
 }
 
 pub fn epic_installed(manifests: &Path) -> Vec<Found> {

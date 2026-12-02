@@ -6,11 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { ICONS, type IconName } from "../icons";
 import { currentDevice, onAction } from "../input";
 import { moveInRow } from "../nav";
-import { SFX, SFX_PACKS } from "../sfx";
+import { rumble, SFX, SFX_PACKS } from "../sfx";
 import { loadGames, useStore, type FontKind, type QmSub, type Section, type Settings } from "../store";
 import type { Game } from "../types";
 import { SPLASHES } from "./Splash";
 import { t } from "../i18n";
+import { GameArt } from "./Cover";
+import { LABELS } from "./Stores";
+import { isAdult } from "../rails";
 
 export const FONTS: Record<FontKind, { label: string; display: string; text: string }> = {
   neon: { label: "Par défaut", display: "'Unbounded', sans-serif", text: "'Chakra Petch', sans-serif" },
@@ -31,9 +34,12 @@ interface Row {
   placeholder?: string;
   max?: number;
   key?: keyof Settings;
+  show?: (s: Settings) => boolean;
+  game?: Game;
 }
 
 const st = () => useStore.getState();
+const GFX = { eco: "Éco", mid: "Moyenne", ultra: "Ultra" };
 const set = (p: Partial<Settings>) => st().setOpt(p);
 const toggle = (label: string, key: keyof Settings, icon?: IconName): Row => ({
   label, icon, kind: "toggle", get: (s) => s[key], change: () => { SFX.toggle(); set({ [key]: !st().settings[key] }); },
@@ -78,8 +84,8 @@ export const addGame = () => {
 };
 const installUpdate = () => {
   SFX.ok();
-  st().showToast(t("Téléchargement de la mise à jour…"));
-  invoke("install_update").catch(() => st().showToast(t("Mise à jour impossible pour le moment")));
+  st().setQm(false);
+  useStore.setState({ updOpen: true });
 };
 
 let armed = { what: "", at: 0 };
@@ -97,24 +103,33 @@ const power = (what: string, label: string) => {
 
 export const hiddenRows = (games: Game[]): Row[] =>
   games.length
-    ? games.map((g) => action(g.name, "search", "Voir ›", () => { SFX.ok(); st().setQm(false); st().openPage(g.id, st().screen === "page" ? st().from : (st().screen as Section)); }))
+    ? games.map((g) => ({ ...action(g.name, "search", "›", () => { SFX.ok(); st().setQm(false); st().openPage(g.id, st().screen === "page" ? st().from : (st().screen as Section)); }), game: g }))
     : [{ label: "Aucun jeu masqué", kind: "action", get: () => "" }];
 
-export const PANELS: Record<"profile" | "sound" | "display" | "graphics" | "options" | "region" | "power", Row[]> = {
+const when = (show: (s: Settings) => boolean, r: Row): Row => ({ ...r, show });
+
+export const PANELS: Record<"profile" | "sound" | "sounds" | "vibration" | "display" | "graphics" | "options" | "region" | "power", Row[]> = {
   profile: [
     text("Pseudo", "name", "Joueur", 20, "solo"),
     link("Avatar", "avatar", "photo"),
   ],
   sound: [
+    link("Sons", "sounds", "vol"),
+    link("Vibration", "vibration", "pad", (s) => (s.vibration ? "Activé" : "Non")),
+  ],
+  sounds: [
     level("Volume général", "volume", "vol"),
     toggle("Son des bandes-annonces", "music", "music"),
-    level("Volume des bandes-annonces", "volTrailer"),
+    when((s) => s.music, level("Volume des bandes-annonces", "volTrailer")),
     toggle("Musique d'ambiance", "bgm", "music"),
-    level("Volume de la musique", "volBgm"),
+    when((s) => s.bgm, level("Volume de la musique", "volBgm")),
     toggle("Sons d'interface", "ui", "click"),
-    level("Volume de l'interface", "volUi"),
+    when((s) => s.ui, level("Volume de l'interface", "volUi")),
+    when((s) => s.ui, cycle("Sons de navigation", "sfxPack", Object.entries(SFX_PACKS).map(([v, p]) => ({ v, label: p.label })), undefined, () => SFX.ok())),
+  ],
+  vibration: [
     toggle("Vibrations de la manette", "vibration", "pad"),
-    cycle("Sons de navigation", "sfxPack", Object.entries(SFX_PACKS).map(([v, p]) => ({ v, label: p.label })), "click", () => SFX.ok()),
+    when((s) => s.vibration, { ...level("Puissance des vibrations", "vibPower"), change: (d) => { set({ vibPower: Math.round(Math.min(1, Math.max(0.1, st().settings.vibPower + d * 0.1)) * 10) / 10 }); rumble(160, 0.35, 0.35); } }),
   ],
   options: [
     toggle("Jeux gratuits", "showEpicFree", "play"),
@@ -133,7 +148,10 @@ export const PANELS: Record<"profile" | "sound" | "display" | "graphics" | "opti
   graphics: [
     cycle("Effet de lancement", "splash", SPLASHES.map((s) => ({ v: s.k, label: s.label })), "play"),
     toggle("Effets d'ambiance", "fx", "spark"),
-    cycle("Qualité vidéo", "trailerQ", [{ v: "auto", label: "Auto" }, { v: "max", label: "Maximale" }, { v: "eco", label: "Éco" }], "play"),
+    cycle("Qualité graphique", "gfx", [
+      { v: "auto", get label() { return `${t("Auto")} (${t(GFX[st().autoGfx])})`; } },
+      { v: "eco", label: GFX.eco }, { v: "mid", label: GFX.mid }, { v: "ultra", label: GFX.ultra },
+    ], "play"),
     cycle("Couleur", "theme", THEMES.map((t) => ({ v: t.v, label: t.label })), "brush"),
     cycle("Police", "font", Object.entries(FONTS).map(([v, f]) => ({ v, label: f.label })), "font"),
   ],
@@ -146,7 +164,7 @@ export const PANELS: Record<"profile" | "sound" | "display" | "graphics" | "opti
 export function mainRows(full: boolean, setFull: (f: boolean) => void, update: string | null): Row[] {
   return [
     link("Profil", "profile", "solo", (s) => s.name || "Joueur"),
-    link("Son", "sound", "vol"),
+    link("Son et vibration", "sound", "vol"),
     link("Affichage", "display", "brush"),
     link("Langue et région", "region", "online"),
     link("Avancé", "advanced", "key"),
@@ -177,8 +195,9 @@ export const advancedRows = (hasKey: boolean, hasIgdb: boolean, hidden: number):
   action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),
 ];
 
-export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
+export function Panel({ id, rows: all }: { id: QmSub; rows: Row[] }) {
   const settings = useStore((s) => s.settings);
+  const rows = all.filter((r) => !r.show || r.show(settings));
   const [sel, setSel] = useState(0);
   const latest = useRef({ sel, rows });
   latest.current = { sel, rows };
@@ -186,6 +205,8 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
   useEffect(() => {
     document.querySelectorAll("#qm .panel .qi")[sel]?.scrollIntoView({ block: "nearest" });
   }, [sel]);
+
+  useEffect(() => document.getElementById("qm")?.getAnimations().forEach((a) => { if ((a as CSSAnimation).animationName === "scrollHint") { a.cancel(); a.play(); } }), [rows.length]);
 
   const act = (i: number, dir: -1 | 1) => {
     const r = latest.current.rows[i]!;
@@ -221,11 +242,11 @@ export function Panel({ id, rows }: { id: QmSub; rows: Row[] }) {
       {rows.map((r, i) => {
         const v = r.get(settings);
         return (
-          <div key={r.label} className={`qi k-${r.kind}${i === sel ? " sel" : ""}${r.icon ? "" : " sub"}`}
+          <div key={r.game?.id ?? r.label} className={`qi k-${r.kind}${i === sel ? " sel" : ""}${r.icon ? "" : " sub"}${r.game ? " qiGame" : ""}`}
             onMouseEnter={() => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } }}
             onClick={() => { setSel(i); act(i, 1); }}>
-            {r.icon ? ICONS[r.icon] : <i className="qiDot" />}
-            <span>{t(r.label)}</span>
+            {r.game ? <span className="qiArt">{!(settings.hideAdult && isAdult(r.game)) && <GameArt game={r.game} kind="header" />}</span> : r.icon ? ICONS[r.icon] : <i className="qiDot" />}
+            {r.game ? <span className="qiName"><b>{r.game.name}</b><small>{r.game.stores.split(",").filter(Boolean).map((s) => t(LABELS[s] ?? s)).join(" · ")}</small></span> : <span>{t(r.label)}</span>}
             <span className="val">
               {r.kind === "toggle" && <span className={`sw${v ? " on" : ""}`} />}
               {r.kind === "level" && <span className="vol">{Array.from({ length: 10 }, (_, j) => <i key={j} className={j < Math.round((v as number) * 10) ? "on" : ""} />)}</span>}

@@ -52,7 +52,8 @@ export function sizeLabel(bytes: number): string {
 }
 
 export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | "page" }) {
-  const size = where !== "page" ? g.size : null;
+  const size = where !== "page" ? g.size ?? null : null;
+  const est = where !== "page" && !size && !g.installed && g.estSize ? `~${sizeLabel(g.estSize)}` : null;
   const pad = padLevel(g);
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
@@ -69,7 +70,7 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   if (update) icon("warn", "down", g.updateSize ? t("Mise à jour : {size} à télécharger", { size: sizeLabel(g.updateSize) }) : t("Mise à jour à faire"));
   else if (g.egg !== undefined) icon("", "clock", "???");
   else if (g.installed) icon("ok", "check", size ? `${t("Installé")} · ${sizeLabel(size)}` : t("Installé"));
-  else icon("no", "down", size ? `${t("Non installé")} · ${sizeLabel(size)}` : t("Non installé"));
+  else icon("no", "down", size ? `${t("Non installé")} · ${sizeLabel(size)}` : est ? `${t("Non installé")} · ${est}` : t("Non installé"));
   return (
     <>
       {f.map(([cls, svg, label], k) => (

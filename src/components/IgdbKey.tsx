@@ -6,6 +6,7 @@ import { SFX } from "../sfx";
 import { useStore } from "../store";
 import { Glyph } from "./Glyph";
 import { t } from "../i18n";
+import { ICONS } from "../icons";
 
 type Item = "open" | "name" | "url" | "id" | "secret" | "ok" | "clear";
 const COPY = { name: "Manette Launcher", url: "https://localhost" };
@@ -18,7 +19,7 @@ export function IgdbKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange:
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const fields = { id: useRef<HTMLInputElement>(null), secret: useRef<HTMLInputElement>(null) };
-  const items: Item[] = ["open", "name", "url", "id", "secret", "ok", ...(hasKey ? ["clear" as const] : [])];
+  const items: Item[] = hasKey ? ["clear"] : ["open", "name", "url", "id", "secret", "ok"];
   const latest = useRef({ sel, items, id, secret, busy });
   latest.current = { sel, items, id, secret, busy };
   const toast = (text: string) => useStore.getState().showToast(text);
@@ -42,13 +43,14 @@ export function IgdbKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange:
     );
     else if (it === "id" || it === "secret") { SFX.ok(); fields[it].current?.focus(); }
     else if (it === "ok") submit();
-    else { SFX.back(); invoke("igdb_key_clear").then(() => { setSel(5); onKeyChange(false); setMsg({ text: t("Clé retirée"), err: false }); }); }
+    else { SFX.back(); invoke("igdb_key_clear").then(() => { setSel(0); onKeyChange(false); setMsg({ text: t("Clé retirée"), err: false }); }); }
   };
 
   useEffect(() => {
     (["id", "secret"] as const).forEach((k) => { if (items[sel] !== k) fields[k].current?.blur(); });
     root.current?.querySelectorAll(".qi")[sel]?.scrollIntoView({ block: "nearest" });
   }, [sel]);
+  useEffect(() => setSel(0), [hasKey]);
 
   useEffect(() => onAction((a) => {
     const s = useStore.getState();
@@ -78,6 +80,15 @@ export function IgdbKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange:
       <input ref={fields[it]} className="keyField" type="password" spellCheck={false} autoComplete="off" maxLength={64}
         placeholder={t(hasKey ? "Clé enregistrée · coller une nouvelle clé" : ph)}
         value={value} onChange={(e) => set(e.target.value)} onFocus={() => setSel(items.indexOf(it))} />
+    </div>
+  );
+  if (hasKey) return (
+    <div id="steamKey" className="igdb" ref={root}>
+      <div className="keyDone">{ICONS.check}<b>{t("Validé")}</b></div>
+      <p className="qmText">{t("Votre clé IGDB est enregistrée : elle aide à trouver les jeux absents de Steam.")}</p>
+      <div className={cls("clear")} onMouseEnter={hover("clear")} onClick={() => act("clear")}><span>{t("Retirer la clé")}</span></div>
+      {msg && <p className={`qmMsg${msg.err ? " err" : ""}`}>{msg.text}</p>}
+      <p className="qmText dim">{t("La clé reste sur ce PC.")} <Glyph a="b" /> {t("pour revenir.")}</p>
     </div>
   );
   return (

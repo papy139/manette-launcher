@@ -12,7 +12,7 @@ import { SteamKey } from "./SteamKey";
 import { t } from "../i18n";
 
 const TITLES: Record<NonNullable<QmSub>, string> = {
-  profile: "Profil", avatar: "Avatar", sound: "Son", display: "Affichage", graphics: "Graphique", region: "Langue et région", advanced: "Avancé", steam: "Steam API", igdb: "IGDB API",
+  profile: "Profil", avatar: "Avatar", sound: "Son et vibration", sounds: "Sons", vibration: "Vibration", display: "Affichage", graphics: "Graphique", region: "Langue et région", advanced: "Avancé", steam: "Steam API", igdb: "IGDB API",
   options: "Options", power: "Veille et arrêt du PC", hidden: "Jeux masqués",
 };
 
@@ -39,6 +39,8 @@ export function QuickMenu() {
         {open && sub === null && <Panel key="main" id={null} rows={mainRows(full, setFull, update)} />}
         {sub === "profile" && <Panel key="profile" id="profile" rows={PANELS.profile} />}
         {sub === "sound" && <Panel key="sound" id="sound" rows={PANELS.sound} />}
+        {sub === "sounds" && <Panel key="sounds" id="sounds" rows={PANELS.sounds} />}
+        {sub === "vibration" && <Panel key="vibration" id="vibration" rows={PANELS.vibration} />}
         {sub === "display" && <Panel key="display" id="display" rows={PANELS.display} />}
         {sub === "graphics" && <Panel key="graphics" id="graphics" rows={PANELS.graphics} />}
         {sub === "region" && <Panel key="region" id="region" rows={PANELS.region} />}

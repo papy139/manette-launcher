@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRows, complete, daySeed, FILTERS, isAdult, libraryList, MOODS, PADS } from "./rails";
+import { idleLabel, inLang, buildRows, complete, daySeed, FILTERS, isAdult, libraryList, shortPath, MOODS, PADS } from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
@@ -104,10 +104,14 @@ test("daySeed : AAAAMMJJ", () => {
 
 describe("filtres 0.6", () => {
   test("jeux pour adultes : descripteurs Steam ou tags", () => {
-    expect(isAdult(game(1, { descriptors: "5" } as Partial<Game>))).toBe(true);
-    expect(isAdult(game(2, { descriptors: "2,5" } as Partial<Game>))).toBe(true);
+    expect(isAdult(game(1, { descriptors: "5" } as Partial<Game>))).toBe(false);
+    expect(isAdult(game(2, { descriptors: "1,2,5", steamTags: "Nudité" } as Partial<Game>))).toBe(false);
+    expect(isAdult(game(5, { descriptors: "1,3,4,5" } as Partial<Game>))).toBe(true);
+    expect(isAdult(game(6, { descriptors: "4" } as Partial<Game>))).toBe(true);
     expect(isAdult(game(3, { descriptors: "" } as Partial<Game>))).toBe(false);
     expect(isAdult(game(4, { descriptors: "", steamTags: "Nudité,Action" } as Partial<Game>))).toBe(true);
+    expect(isAdult(game(7, { descriptors: "", steamTags: "Action", tags: "Action, Hentai" } as Partial<Game>))).toBe(false);
+    expect(isAdult(game(8, { descriptors: "", steamTags: "", tags: "Hentai" } as Partial<Game>))).toBe(true);
   });
 
   test("filtre manette", () => {
@@ -151,4 +155,44 @@ describe("fiches complètes", () => {
     const xbox = complete(game(7, { storeGenre: "Action et aventure" }));
     expect([xbox.genre, xbox.modes, xbox.duration]).toEqual(["Action et aventure", null, null]);
   });
+});
+
+describe("emplacement", () => {
+  test("chemin long raccourci au milieu", () => {
+    expect(shortPath(String.raw`D:\Jeux Crack\Potato Please\Potato-Please-SteamRIP.com\Potato Please\PotatoPlease.exe`)).toBe(["D:", "Jeux Crack", "…", "Potato Please", "PotatoPlease.exe"].join(String.fromCharCode(92)));
+    expect(shortPath(String.raw`C:\Jeux\Hades\Hades.exe`)).toBe(String.raw`C:\Jeux\Hades\Hades.exe`);
+  });
+});
+
+describe("pépites", () => {
+  const pool = Array.from({ length: 40 }, (_, i) => game(i + 1, { revScore: 9, revCount: 1000 + i, revPct: 95 } as Partial<Game>));
+  const gems = (roll: number) => buildRows(pool, 1, 0, roll).find((r) => r.title === "Pépites")!;
+  test("les mieux notées d'abord, puis un autre tirage à chaque relance", () => {
+    expect(gems(0).items.map((it) => it.game!.id)).toEqual(gems(0).items.map((it) => it.game!.id));
+    expect(gems(0).more).toBe(true);
+    const a = gems(1).items.map((it) => it.game!.id), b = gems(2).items.map((it) => it.game!.id);
+    expect(a).toHaveLength(12);
+    expect(a).not.toEqual(b);
+    expect(a).not.toEqual(gems(0).items.map((it) => it.game!.id));
+  });
+  test("pas de relance quand il y a 12 pépites ou moins", () => {
+    expect(buildRows(pool.slice(0, 12), 1).find((r) => r.title === "Pépites")!.more).toBe(false);
+  });
+});
+
+test("langue d'une description", () => {
+  const bit = "Bitburner is a programming-based incremental game. Write scripts in JavaScript to automate the gameplay.";
+  expect(inLang(bit, "fr")).toBe(false);
+  expect(inLang(bit, "en")).toBe(true);
+  expect(inLang("Satisfactory est un jeu de construction d'usines en vue à la première personne.", "fr")).toBe(true);
+  expect(inLang("Classic MMORPG open-world Free-to-Play avec grind, PvP et un système d'amélioration.", "fr")).toBe(true);
+  expect(inLang("Easy clicker game for apple enjoyers!", "fr")).toBe(false);
+  expect(inLang("一个忘记自己姓名与过去的人", "fr")).toBe(false);
+  expect(inLang("Reise per Zug durch verschiedene Städte", "en")).toBe(false);
+});
+
+test("durée sans jouer", () => {
+  expect(idleLabel(7)).toBe("Pas joué depuis 7 mois");
+  expect(idleLabel(14)).toBe("Pas joué depuis 1 an");
+  expect(idleLabel(60)).toBe("Pas joué depuis 5 ans");
 });

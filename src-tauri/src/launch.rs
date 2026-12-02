@@ -16,7 +16,7 @@ pub fn xbox_ok(id: &str) -> bool {
     parts.next().is_none() && ok(family) && ok(app) && family.contains('_') && id.len() < 200
 }
 
-pub const EXE_STORES: [&str; 6] = ["GOG", "EA app", "Battle.net", "Rockstar", "Riot", "Manuel"];
+pub const EXE_STORES: [&str; 10] = ["GOG", "EA app", "Battle.net", "Rockstar", "Riot", "Manuel", "itch.io", "Humble", "Legacy Games", "Dossier"];
 
 pub fn exe_command(store: &str, id: &str) -> Result<(std::path::PathBuf, Vec<String>), String> {
     let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
@@ -44,6 +44,10 @@ pub fn launch_uri(store: &str, id: &str) -> Result<String, String> {
         "Steam" if valid_steam(id) => Ok(format!("steam://rungameid/{id}")),
         "Ubisoft Connect" if valid_steam(id) => Ok(format!("uplay://launch/{id}/0")),
         "Amazon Games" if valid_epic(id) => Ok(format!("amazon-games://play/{id}")),
+        "Heroic" => match id.split_once('|') {
+            Some((runner @ ("legendary" | "gog" | "sideload"), app)) if valid_epic(app) => Ok(format!("heroic://launch?appName={app}&runner={runner}")),
+            _ => Err("identifiant Heroic refusé".into()),
+        },
         "Epic" if valid_epic(id) => {
             Ok(format!("com.epicgames.launcher://apps/{id}?action=launch&silent=true"))
         }
@@ -86,7 +90,7 @@ pub fn store_targets(sources: &[(String, String, bool)], name: &str, art: Option
         return if xbox_ok(id) { vec![format!("ms-windows-store://pdp/?PFN={}", id.split('!').next().unwrap_or_default()), search] } else { web(search) };
     }
     if has("Epic").is_some() {
-        return web(format!("https://store.epicgames.com/fr/browse?q={q}&sortBy=relevancy"));
+        return vec![format!("com.epicgames.launcher://store/browse?q={q}&sortBy=relevancy"), format!("https://store.epicgames.com/fr/browse?q={q}&sortBy=relevancy")];
     }
     if has("GOG").is_some() {
         let search = format!("https://www.gog.com/fr/games?query={q}");
@@ -95,13 +99,25 @@ pub fn store_targets(sources: &[(String, String, bool)], name: &str, art: Option
             None => web(search),
         };
     }
-    if has("Ubisoft Connect").is_some() {
-        return web(format!("https://store.ubisoft.com/fr/search?q={q}"));
+    if let Some(id) = has("Ubisoft Connect") {
+        let search = format!("https://store.ubisoft.com/fr/search?q={q}");
+        return if valid_steam(id) { vec![format!("uplay://open/game/{id}"), search] } else { web(search) };
+    }
+    if has("EA app").is_some() {
+        let mut out = vec!["origin2://library/open".to_string()];
+        out.extend(search("EA app"));
+        return out;
     }
     if has("Rockstar").is_some() {
         return web(format!("https://store.rockstargames.com/fr/search?q={q}"));
     }
-    for store in ["EA app", "Battle.net", "Amazon Games", "Riot"] {
+    if has("itch.io").is_some() {
+        return web(format!("https://itch.io/search?q={q}"));
+    }
+    if has("Humble").is_some() {
+        return web(format!("https://www.humblebundle.com/store/search?search={q}"));
+    }
+    for store in ["Battle.net", "Amazon Games", "Riot"] {
         if has(store).is_some() {
             return search(if store == "Riot" { "Riot Games" } else { store });
         }
@@ -169,15 +185,15 @@ mod tests {
         let s = |a: &str, b: &str| (a.to_string(), b.to_string(), false);
         let one = |v: Vec<String>| v.into_iter().next().unwrap();
         assert_eq!(one(store_targets(&[s("Epic", "x"), s("Steam", "620")], "Portal 2", None, None)), "steam://store/620");
-        assert_eq!(store_targets(&[s("Epic", "Fortnite")], "Fortnite Été", Some("1"), None), vec!["https://store.epicgames.com/fr/browse?q=Fortnite%20%C3%89t%C3%A9&sortBy=relevancy"]);
+        assert_eq!(store_targets(&[s("Epic", "Fortnite")], "Fortnite Été", Some("1"), None), vec!["com.epicgames.launcher://store/browse?q=Fortnite%20%C3%89t%C3%A9&sortBy=relevancy", "https://store.epicgames.com/fr/browse?q=Fortnite%20%C3%89t%C3%A9&sortBy=relevancy"]);
         assert_eq!(one(store_targets(&[s("Xbox", "Microsoft.Halo_8wekyb3d8bbwe!Game")], "Halo", None, None)), "ms-windows-store://pdp/?PFN=Microsoft.Halo_8wekyb3d8bbwe");
         assert_eq!(store_targets(&[s("Xbox", "bad id")], "Halo", Some("1"), None), vec!["https://apps.microsoft.com/search?query=Halo"]);
         assert_eq!(store_targets(&[s("Microsoft Store", "9NBLGGH4R2R6")], "Halo", Some("1"), None), vec!["https://apps.microsoft.com/search?query=Halo"]);
         assert_eq!(one(store_targets(&[s("GOG", r"C:\g\w.exe")], "Witcher", Some("292030"), Some("1207664643"))), "goggalaxy://openGameView/1207664643");
         assert_eq!(store_targets(&[s("GOG", r"C:\g\w.exe")], "Witcher", Some("292030"), None), vec!["https://www.gog.com/fr/games?query=Witcher"]);
-        assert_eq!(store_targets(&[s("Ubisoft Connect", "5595")], "The Crew Motorfest", Some("2698940"), None), vec!["https://store.ubisoft.com/fr/search?q=The%20Crew%20Motorfest"]);
+        assert_eq!(store_targets(&[s("Ubisoft Connect", "5595")], "The Crew Motorfest", Some("2698940"), None), vec!["uplay://open/game/5595", "https://store.ubisoft.com/fr/search?q=The%20Crew%20Motorfest"]);
         assert_eq!(store_targets(&[s("Riot", "x")], "Valorant", Some("292030"), None), vec!["https://www.google.com/search?q=Valorant%20Riot%20Games"]);
-        assert_eq!(store_targets(&[s("EA app", "x")], "FC 25", None, None), vec!["https://www.google.com/search?q=FC%2025%20EA%20app"]);
+        assert_eq!(store_targets(&[s("EA app", "x")], "FC 25", None, None), vec!["origin2://library/open", "https://www.google.com/search?q=FC%2025%20EA%20app"]);
         assert_eq!(one(store_targets(&[s("Manuel", "x")], "Moonsweeper", Some("2165400"), None)), "steam://store/2165400");
         assert_eq!(store_targets(&[s("Manuel", "x")], "Jeu", Some(""), None), vec!["https://store.steampowered.com/search/?term=Jeu"]);
     }

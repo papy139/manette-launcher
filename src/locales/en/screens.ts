@@ -29,6 +29,8 @@ export const SCREENS: Record<string, string> = {
   "Un de tes favoris": "One of your favorites",
   "Installé, jamais lancé": "Installed, never played",
   "Pas joué depuis {n} mois": "Not played for {n} months",
+  "Pas joué depuis 1 an": "Not played for a year",
+  "Pas joué depuis {n} ans": "Not played for {n} years",
   "Valeur sûre": "Safe bet",
   "Fait pour la manette": "Made for controllers",
   "À deux sur le canapé": "Two on the couch",

@@ -1,5 +1,5 @@
 import { ACCENTS, NEUTRAL, applyAccent, extractAccent, type Accent } from "./accent";
-import { holdFx, pickFx, setFx, type FxPick } from "./fx";
+import { pickFx, setFx, type FxPick } from "./fx";
 import { gameArt, retryArt } from "./art";
 import { fader, playTrailer, scheduleTrailer, stopTrailer } from "./media";
 import { getMeta, peekMeta, type SteamMeta } from "./steam";
@@ -46,34 +46,32 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
   const key = id ?? (g?.epicAppName ? `epic:${g.epicAppName}` : null);
 
   if (!same) {
-    holdFx(450);
     const hero = g ? gameArt(g, "library_hero") : null;
     const portrait = g ? gameArt(g, "library_capsule") : null;
     clearTimeout(bgTimer);
     clearTimeout(fetchTimer);
+    clearTimeout(fxTimer);
+    fxCss = ((key && ACCENTS.get(key)) || NEUTRAL).css;
+    fxPick = pickFx(g);
+    if (!id) setFx(fxPick, fxCss);
+    else {
+      fxTimer = window.setTimeout(() => { if (live()) setFx(fxPick, fxCss); }, 120);
+      const apply = (m: SteamMeta | null) => {
+        if (!live() || !m) return;
+        clearTimeout(fxTimer);
+        fxPick = pickFx(g, m);
+        setFx(fxPick, fxCss);
+      };
+      void peekMeta(id).then((m) => {
+        if (m) apply(m);
+        else if (live()) fetchTimer = window.setTimeout(() => void getMeta(id).then(apply), 700);
+      });
+    }
     const settle = () => {
       if (!live()) return;
       applyAccent((key && ACCENTS.get(key)) || NEUTRAL);
       setBg(hero);
       setFrame(hero);
-      fxCss = ((key && ACCENTS.get(key)) || NEUTRAL).css;
-      const guess = pickFx(g);
-      clearTimeout(fxTimer);
-      fxPick = guess;
-      if (!id) setFx(fxPick, fxCss);
-      else {
-        fxTimer = window.setTimeout(() => { if (live()) setFx(fxPick, fxCss); }, 250);
-        const apply = (m: SteamMeta | null) => {
-          if (!live() || !m) return;
-          clearTimeout(fxTimer);
-          fxPick = pickFx(g, m);
-          setFx(fxPick, fxCss);
-        };
-        void peekMeta(id).then((m) => {
-          if (m) apply(m);
-          else if (live()) fetchTimer = window.setTimeout(() => void getMeta(id).then(apply), 700);
-        });
-      }
       if (key && portrait && !ACCENTS.has(key)) {
         void accentFor(key, portrait, !!id).then((a) => {
           if (!live()) return;
@@ -85,7 +83,7 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
     };
     const now = performance.now();
     if (trailer === "page") { setBg(null); setFrame(null); }
-    bgTimer = window.setTimeout(settle, trailer === "page" || now - lastFocus > 400 ? 0 : 130);
+    bgTimer = window.setTimeout(settle, trailer === "page" || now - lastFocus > 400 ? 0 : 350);
     lastFocus = now;
   }
 

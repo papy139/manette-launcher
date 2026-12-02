@@ -1,4 +1,5 @@
 import { useStore } from "./store";
+import { goldens } from "./rails";
 import type { Game } from "./types";
 
 let pool: Game[] | null = null;
@@ -10,7 +11,13 @@ export function rollDice(from?: Game[]): void {
   if (s.wheel || !list.length) return;
   const pick = () => list[Math.floor(Math.random() * list.length)]!;
   const win = 90 + Math.floor(Math.random() * 10);
-  s.setWheel({ strip: Array.from({ length: win + 6 }, pick), win, total: list.length });
+  const strip = Array.from({ length: win + 6 }, pick);
+  const gold = goldens(list, s.allGames);
+  const golden = gold.length > 0 && Math.random() < 1 / 6;
+  if (golden) strip[win] = gold[Math.floor(Math.random() * gold.length)]!;
+  const teasers = gold.length ? [12, 31, 47, 63, 78, win + 3].map((i) => i + Math.floor(Math.random() * 5)).filter((i) => i < strip.length && i !== win) : [];
+  for (const i of teasers) strip[i] = gold[Math.floor(Math.random() * gold.length)]!;
+  s.setWheel({ strip, win, total: list.length, gold: golden ? [...teasers, win] : teasers, golden });
 }
 
 export function landDice(): void {
