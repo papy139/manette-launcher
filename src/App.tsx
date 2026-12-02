@@ -50,11 +50,14 @@ const findArt = async () => {
   if (artStarted) return;
   artStarted = true;
   try {
+    let any = false;
     for (let left = 1; left > 0; ) {
       const [found, rest] = await invoke<[number, number]>("art_batch");
       if (found) await loadGames();
+      any ||= found > 0;
       left = rest;
     }
+    if (any) void findInfo();
   } catch (e) {
     console.warn("Jaquettes :", e);
   } finally {

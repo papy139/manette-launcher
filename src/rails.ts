@@ -1,5 +1,5 @@
 import { fold } from "./fx";
-import { t } from "./i18n";
+import { getLang, t } from "./i18n";
 import type { Game } from "./types";
 
 export interface Item { game: Game | null; why: string }
@@ -39,6 +39,77 @@ export function rating(g: Game): number {
 
 const adultTags = tag(/nudit|sexuel|nsfw|hentai|erotique/);
 export const isAdult = (g: Game): boolean => /\b[1-5]\b/.test(g.descriptors ?? "") || adultTags(g);
+
+const GENRES: Record<string, string> = {
+  "Monde ouvert": "Open World", "RPG": "RPG", "RPG japonais": "JRPG", "Action et RPG": "Action RPG", "RPG classique": "CRPG",
+  "RPG tactique": "Tactical RPG", "RPG de stratégie": "Strategy RPG", "RPG en groupe": "Party-Based RPG",
+  "Stratégie en temps réel": "RTS", "Stratégie au tour par tour": "Turn-Based Strategy", "Stratégie complexe": "Grand Strategy",
+  "4X": "4X", "Tactique au tour par tour": "Turn-Based Tactics", "Tactique en temps réel": "Real-Time Tactics",
+  "Course": "Racing", "Sport": "Sports", "Football": "Football", "Casse-tête": "Puzzle", "Plateforme": "Platformer",
+  "Casse-tête et plateforme": "Puzzle Platformer", "Metroidvania": "Metroidvania", "De type Souls": "Souls-like",
+  "Roguelike": "Roguelike", "Roguelite": "Roguelite", "Action et roguelike": "Action Roguelike", "FPS": "FPS",
+  "Tir à la 3ᵉ personne": "Third-Person Shooter", "Tir avec héros et héroïnes": "Hero Shooter", "Tir et extraction": "Extraction Shooter",
+  "Tir avec butin": "Looter Shooter", "Tir en arène": "Arena Shooter", "Tir à deux joysticks": "Twin Stick Shooter",
+  "Shoot 'Em Up": "Shoot 'Em Up", "Bullet Hell": "Bullet Hell", "Combat": "Fighting", "Beat Them All": "Beat 'em up",
+  "Hack 'n' Slash": "Hack and Slash", "Horreur": "Horror", "Horreur et survie": "Survival Horror", "Horreur psychologique": "Psychological Horror",
+  "Survie": "Survival", "Survie et fabrication en monde ouvert": "Survival Craft", "Roman graphique": "Visual Novel",
+  "Fiction interactive": "Interactive Fiction", "Jeu de cartes": "Card Game", "Construction de decks": "Deckbuilding",
+  "Cartes à échanger": "Trading Card Game", "Jeu de société": "Board Game", "Construction de villes": "City Builder",
+  "Construction de bases": "Base Building", "Simulation de ferme": "Farming Sim", "Simulation de colonies": "Colony Sim",
+  "Simulation de vie": "Life Sim", "Simulation automobile": "Driving Sim", "Simulation de vol spatial": "Space Sim",
+  "Simulation de rencontres": "Dating Sim", "Simulation divine": "God Game", "Simulation immersive": "Immersive Sim",
+  "Gestion": "Management", "Automatisation": "Automation", "Rythme": "Rhythm", "Pointer et cliquer": "Point & Click",
+  "Simulation de marche": "Walking Simulator", "Infiltration": "Stealth", "Battle Royale": "Battle Royale", "MOBA": "MOBA",
+  "MMORPG": "MMORPG", "Défense de tours": "Tower Defense", "En groupe": "Party Game", "Déduction en groupe": "Social Deduction",
+  "Bac à sable": "Sandbox", "Dungeon Crawler": "Dungeon Crawler", "Objets cachés": "Hidden Object", "Détective": "Detective",
+  "Match 3": "Match 3", "Incrémental passif": "Idle", "Clicker": "Clicker", "Conduite": "Driving",
+};
+const BROAD: Record<string, string> = {
+  "Action et aventure": "Action-Adventure", "Action": "Action", "Aventure": "Adventure", "Tir": "Shooter", "Stratégie": "Strategy",
+  "Simulation": "Simulation", "Arcade": "Arcade", "Casual": "Casual", "Famille": "Family", "Éducatif": "Educational",
+};
+const ENDLESS = new Set(["Compétitif", "Massivement multijoueur", "MMORPG", "MOBA", "Battle Royale", "Roguelike", "Roguelite", "Action et roguelike",
+  "Bac à sable", "Survie et fabrication en monde ouvert", "Construction de villes", "Simulation de colonies", "Automatisation", "Incrémental passif",
+  "Clicker", "Cartes à échanger", "Tir avec héros et héroïnes", "Tir et extraction", "Gestion", "Simulation de ferme", "Sport", "Course", "Combat",
+  "Football", "En groupe", "Simulation de vie", "JcJ", "Survie", "Construction de bases", "Stratégie complexe", "4X", "Arcade", "Jeu de cartes",
+  "Free-to-play", "Avions", "Simulation automobile", "Simulation de vol spatial"]);
+const RPG = new Set(["RPG", "RPG japonais", "Action et RPG", "RPG classique", "RPG en groupe", "RPG tactique", "RPG de stratégie"]);
+const SHORT = new Set(["Court", "Simulation de marche", "Fiction interactive"]);
+const MID = new Set(["Scénario riche", "Metroidvania", "De type Souls", "FPS", "Tir à la 3ᵉ personne",
+  "Infiltration", "Horreur et survie", "Hack 'n' Slash", "Casse-tête et plateforme"]);
+
+const SOFTWARE = new Set(["Utilitaires", "Logiciel", "Test de performance", "Animation et modélisation", "Production audio", "Conception et illustration",
+  "Développement de jeux", "Retouche photo", "Logiciel d'apprentissage", "Production vidéo"]);
+const software = (tags: string[]) => tags.some((x) => SOFTWARE.has(x));
+
+export function steamGenre(tags: string[]): string | null {
+  if (software(tags)) return null;
+  return tags.slice(0, 8).find((x) => x in GENRES) ?? tags.find((x) => x in BROAD) ?? null;
+}
+
+export function guessDuration(tags: string[], modes: string): Game["duration"] {
+  if ((modes && !modes.includes("S")) || software(tags) || tags.some((x) => ENDLESS.has(x))) return null;
+  if (tags.slice(0, 3).includes("Multijoueur") && !tags.includes("Scénario riche")) return null;
+  if (tags.some((x) => SHORT.has(x))) return "C";
+  const story = tags.some((x) => RPG.has(x) || x === "Scénario riche" || x === "Aventure" || x === "Action et aventure");
+  if ((tags.includes("Monde ouvert") && story) || tags.includes("RPG japonais") || tags.includes("RPG classique")) return "L";
+  return tags.some((x) => MID.has(x) || RPG.has(x)) ? "M" : null;
+}
+
+export function complete(g: Game): Game {
+  if (g.genre && g.modes && g.duration) return g;
+  const tags = g.steamTags ? g.steamTags.split(",") : [];
+  const duration = g.duration ?? guessDuration(tags, g.steamModes);
+  return {
+    ...g,
+    genre: g.genre ?? steamGenre(tags) ?? g.storeGenre ?? null,
+    modes: g.modes ?? (g.steamModes || null),
+    duration,
+    durGuess: g.durGuess ?? (!g.duration && !!duration),
+  };
+}
+
+export const genreLabel = (genre: string): string => (getLang() === "en" ? GENRES[genre] ?? BROAD[genre] ?? genre : genre);
 
 export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
 

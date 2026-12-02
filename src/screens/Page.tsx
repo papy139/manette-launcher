@@ -151,7 +151,7 @@ export function Page() {
   const stats: [ReactNode, string, boolean][] = [
     ...(game.playtime > 0 || known ? [[game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h", game.playtime ? "Jouées" : "Jamais lancé", true] as [ReactNode, string, boolean]] : []),
     ...(game.lastPlayed ? [[shortDate(game.lastPlayed), "Dernière partie", false] as [ReactNode, string, boolean]] : []),
-    ...(dur ? [[dur[0], dur[1], false] as [ReactNode, string, boolean]] : []),
+    ...(dur ? [[`${game.durGuess ? "~" : ""}${dur[0]}`, dur[1], false] as [ReactNode, string, boolean]] : []),
     ...(showSizes && game.size ? [[sizeLabel(game.size), game.installed ? "Sur le disque" : "À prévoir", false] as [ReactNode, string, boolean]] : []),
     ...(showUpdates && game.installed && game.needsUpdate ? [[game.updateSize ? sizeLabel(game.updateSize) : ICONS.down, game.updateSize ? "Mise à jour" : "Mise à jour à faire", false] as [ReactNode, string, boolean]] : []),
     ...(!(showReviews && game.revScore) && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),

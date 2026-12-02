@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import type { Device } from "./input";
 import { defaultLang, setLang, type Lang } from "./i18n";
-import { isAdult } from "./rails";
+import { complete, isAdult } from "./rails";
 import type { Game } from "./types";
 
 export type Section = "home" | "lib" | "fav" | "rand";
@@ -138,7 +138,7 @@ export const useStore = create<State>((set) => ({
   update: null,
   setUpdate: (update) => set({ update }),
   toast: null,
-  setGames: (all) => set((s) => split(all, s.settings.hideAdult)),
+  setGames: (all) => set((s) => split(all.map(complete), s.settings.hideAdult)),
   setScreen: (screen) => set({ screen }),
   openPage: (id, from, dice = false) => set({ screen: "page", pageGameId: id, from, pageDice: dice }),
   closePage: () => set((s) => ({ screen: s.from, pageDice: false, reader: false })),

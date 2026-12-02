@@ -48,7 +48,10 @@ CREATE TABLE IF NOT EXISTS epic_meta (
     app  TEXT PRIMARY KEY,
     tall TEXT,
     wide TEXT,
-    about TEXT
+    about TEXT,
+    genre TEXT,
+    rev_pct INTEGER,
+    rev_count INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS steam_info (
@@ -58,7 +61,8 @@ CREATE TABLE IF NOT EXISTS steam_info (
     rev_pct    INTEGER,
     rev_count  INTEGER,
     rev_score  INTEGER,
-    descriptors TEXT
+    descriptors TEXT,
+    modes      TEXT
 );
 
 CREATE TABLE IF NOT EXISTS steam_meta (
@@ -77,7 +81,7 @@ pub fn normalize(name: &str) -> String {
 
 pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
-    conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 10000;")?;
     conn.execute_batch(SCHEMA)?;
     for (table, col, decl) in [
         ("game_sources", "last_played", "INTEGER"),
@@ -94,12 +98,22 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
         ("steam_info", "rev_count", "INTEGER"),
         ("steam_info", "rev_score", "INTEGER"),
         ("steam_info", "descriptors", "TEXT"),
+        ("steam_info", "modes", "TEXT"),
+        ("epic_meta", "genre", "TEXT"),
+        ("epic_meta", "rev_pct", "INTEGER"),
+        ("epic_meta", "rev_count", "INTEGER"),
     ] {
         let has: bool = conn.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [col], |r| r.get(0))?;
         if !has {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {decl}"))?;
-            if col == "rev_score" || col == "descriptors" {
+            if col == "rev_score" || col == "descriptors" || col == "modes" {
                 conn.execute_batch("DELETE FROM steam_info")?;
+            }
+            if table == "epic_meta" {
+                conn.execute_batch("DELETE FROM epic_meta WHERE app LIKE 'xbox:%'")?;
+            }
+            if col == "modes" {
+                conn.execute_batch("UPDATE games SET art_appid = NULL WHERE art_appid = ''")?;
             }
         }
     }
@@ -268,14 +282,18 @@ pub struct GameRow {
     rev_score: Option<i64>,
     descriptors: String,
     update_size: Option<i64>,
+    steam_modes: String,
+    store_genre: Option<String>,
 }
 
 pub fn steam_info_todo(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<String>> {
     let mut stmt = conn.prepare(
-        "SELECT DISTINCT a FROM (
-           SELECT coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS a
+        "SELECT a FROM (
+           SELECT coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS a,
+                  max(s.installed) AS i, max(coalesce(s.last_played, 0), coalesce(g.added_at, 0)) AS p
            FROM games g JOIN game_sources s ON s.game_id = g.id GROUP BY g.id
-         ) WHERE a GLOB '[0-9]*' AND a NOT GLOB '*[^0-9]*' AND length(a) <= 10 AND a NOT IN (SELECT appid FROM steam_info) LIMIT ?1",
+         ) WHERE a GLOB '[0-9]*' AND a NOT GLOB '*[^0-9]*' AND length(a) <= 10 AND a NOT IN (SELECT appid FROM steam_info)
+         GROUP BY a ORDER BY max(i) DESC, max(p) DESC LIMIT ?1",
     )?;
     let rows = stmt.query_map([limit], |r| r.get(0))?;
     rows.collect()
@@ -286,8 +304,8 @@ pub fn set_steam_info(conn: &mut Connection, appids: &[String], info: &HashMap<S
     for a in appids {
         let i = info.get(a);
         tx.execute(
-            "INSERT OR REPLACE INTO steam_info (appid, tags, controller, rev_pct, rev_count, rev_score, descriptors) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![a, i.map_or("", |i| i.tags.as_str()), i.map(|i| i.controller), i.and_then(|i| i.rev_pct), i.and_then(|i| i.rev_count), i.and_then(|i| i.rev_score), i.map_or("", |i| i.descriptors.as_str())],
+            "INSERT OR REPLACE INTO steam_info (appid, tags, controller, rev_pct, rev_count, rev_score, descriptors, modes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![a, i.map_or("", |i| i.tags.as_str()), i.map(|i| i.controller), i.and_then(|i| i.rev_pct), i.and_then(|i| i.rev_count), i.and_then(|i| i.rev_score), i.map_or("", |i| i.descriptors.as_str()), i.map_or("", |i| i.modes.as_str())],
         )?;
     }
     tx.commit()
@@ -323,7 +341,7 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
 
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(
-        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, si.rev_pct, si.rev_count, si.rev_score, coalesce(si.descriptors, ''), x.upd FROM (
+        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, coalesce(si.rev_pct, em.rev_pct), coalesce(si.rev_count, em.rev_count), si.rev_score, coalesce(si.descriptors, ''), x.upd, coalesce(si.modes, ''), em.genre FROM (
            SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
                   group_concat(s.store), max(s.installed), sum(s.playtime),
                   coalesce(max(CASE WHEN s.store = 'Steam' THEN s.store_id END), NULLIF(g.art_appid, '')) AS steam,
@@ -365,9 +383,11 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             controller: r.get(25)?,
             rev_pct: r.get(26)?,
             rev_count: r.get(27)?,
-            rev_score: r.get(28)?,
+            rev_score: r.get::<_, Option<i64>>(28)?.or_else(|| crate::meta::review_score(r.get::<_, Option<i64>>(26).ok()??, r.get::<_, Option<i64>>(27).ok()??)),
             descriptors: r.get(29)?,
             update_size: r.get(30)?,
+            steam_modes: r.get(31)?,
+            store_genre: r.get(32)?,
         })
     })?;
     rows.collect()

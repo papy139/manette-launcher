@@ -180,6 +180,7 @@ pub fn fetch_assets(appids: &[String]) -> HashMap<String, HashMap<String, String
 
 pub struct SteamInfo {
     pub tags: String,
+    pub modes: String,
     pub controller: u8,
     pub descriptors: String,
     pub rev_pct: Option<i64>,
@@ -214,9 +215,17 @@ pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> Option<HashMap<St
         let tags: Vec<&str> = it["tagids"].as_array().into_iter().flatten().filter_map(|t| names.get(&t.as_u64()?).map(|n| n.as_str())).collect();
         let pads: Vec<u64> = it["categories"]["controller_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
         let controller = if pads.contains(&28) { 3 } else if pads.contains(&18) { 1 } else { 0 };
+        let players: Vec<u64> = it["categories"]["supported_player_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
+        let has = |ids: &[u64]| ids.iter().any(|i| players.contains(i));
+        let modes: String = [("S", has(&[2])), ("L", has(&[39]) || has(&[24]) && has(&[9])), ("O", has(&[38]) || has(&[9]) && !has(&[24, 39])), ("P", has(&[37]) || has(&[24]) && has(&[49])), ("V", has(&[36]) || has(&[49]) && !has(&[24, 37]))]
+            .iter()
+            .filter(|(_, on)| *on)
+            .map(|(m, _)| *m)
+            .collect();
         let rev = &it["reviews"]["summary_filtered"];
         out.insert(appid.to_string(), SteamInfo {
             tags: tags.join(","),
+            modes,
             controller,
             descriptors: it["content_descriptorids"].as_array().into_iter().flatten().filter_map(|d| d.as_u64()).map(|d| d.to_string()).collect::<Vec<_>>().join(","),
             rev_pct: rev["percent_positive"].as_i64(),
@@ -317,11 +326,43 @@ pub fn steam_free() -> Option<Vec<FreeGame>> {
     parse_steam_free(&fetch_plain("https://store.steampowered.com/search/results/?maxprice=free&specials=1&json=1&cc=FR&l=french")?)
 }
 
-pub type XboxArt = (Option<String>, Option<String>, Option<String>);
+#[derive(Default, Debug, PartialEq)]
+pub struct XboxArt {
+    pub tall: Option<String>,
+    pub wide: Option<String>,
+    pub about: Option<String>,
+    pub genre: Option<&'static str>,
+    pub rev_pct: Option<i64>,
+    pub rev_count: Option<i64>,
+}
+
+const XBOX_GENRES: [(&str, &str); 17] = [
+    ("Action & adventure", "Action et aventure"), ("Shooter", "Tir"), ("Role playing", "RPG"), ("Strategy", "Stratégie"),
+    ("Simulation", "Simulation"), ("Sports", "Sport"), ("Racing & flying", "Course"), ("Puzzle & trivia", "Casse-tête"),
+    ("Platformer", "Plateforme"), ("Fighting", "Combat"), ("Family & kids", "Famille"), ("Card & board", "Jeu de cartes"),
+    ("Music", "Rythme"), ("Multi-Player Online Battle Arena", "MOBA"), ("Classics", "Arcade"), ("Educational", "Éducatif"),
+    ("Word", "Jeu de société"),
+];
+
+pub fn review_score(pct: i64, count: i64) -> Option<i64> {
+    Some(match (pct, count) {
+        (_, c) if c < 10 => return None,
+        (p, c) if p >= 95 && c >= 500 => 9,
+        (p, c) if p >= 80 && c >= 50 => 8,
+        (p, _) if p >= 80 => 7,
+        (p, _) if p >= 70 => 6,
+        (p, _) if p >= 40 => 5,
+        (p, _) if p >= 20 => 4,
+        (_, c) if c >= 500 => 1,
+        (_, c) if c >= 50 => 2,
+        _ => 3,
+    })
+}
 
 pub fn parse_xbox_catalog(json: &str) -> Option<XboxArt> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
-    let l = &v["Products"][0]["LocalizedProperties"][0];
+    let p = &v["Products"][0];
+    let l = &p["LocalizedProperties"][0];
     if l.is_null() {
         return None;
     }
@@ -332,7 +373,17 @@ pub fn parse_xbox_catalog(json: &str) -> Option<XboxArt> {
     };
     let text = |k: &str| l[k].as_str().map(str::trim).filter(|s| !s.is_empty());
     let about = text("ShortDescription").or_else(|| text("ProductDescription")).map(|s| s.chars().take(700).collect());
-    Some((img("Poster").or_else(|| img("BoxArt")), img("SuperHeroArt").or_else(|| img("Screenshot")), about))
+    let category = p["Properties"]["Category"].as_str().unwrap_or_default();
+    let usage = p["MarketProperties"][0]["UsageData"].as_array().and_then(|a| a.iter().find(|u| u["AggregateTimeSpan"] == "AllTime"));
+    let stars = usage.and_then(|u| u["AverageRating"].as_f64());
+    Some(XboxArt {
+        tall: img("Poster").or_else(|| img("BoxArt")),
+        wide: img("SuperHeroArt").or_else(|| img("Screenshot")),
+        about,
+        genre: XBOX_GENRES.iter().find(|(k, _)| k.eq_ignore_ascii_case(category)).map(|(_, v)| *v),
+        rev_pct: stars.map(|s| ((s - 1.0) / 4.0 * 100.0).round().clamp(0.0, 100.0) as i64),
+        rev_count: usage.and_then(|u| u["RatingCount"].as_i64()),
+    })
 }
 
 pub fn xbox_catalog(family: &str, english: bool) -> Option<Option<XboxArt>> {
@@ -357,15 +408,40 @@ struct SearchItem {
     name: String,
 }
 
+const EDITIONS: [&str; 22] = [
+    "gameoftheyearedition", "gameoftheyear", "gotyedition", "goty", "definitiveedition", "completeedition",
+    "digitaldeluxeedition", "deluxeedition", "ultimateedition", "standardedition", "enhancededition", "specialedition",
+    "goldedition", "premiumedition", "anniversaryedition", "directorscut", "enhanced", "complete", "legacy", "edition",
+    "pcedition", "windowsedition",
+];
+
+pub fn core_name(name: &str) -> String {
+    let mut s = crate::db::normalize(name);
+    while let Some(x) = EDITIONS.iter().find(|x| s.len() > x.len() && s.ends_with(*x)) {
+        s.truncate(s.len() - x.len());
+    }
+    s
+}
+
+fn search_term(name: &str) -> String {
+    let core = core_name(name);
+    let mut words: Vec<String> = name.split_whitespace().map(|w| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>()).filter(|w| !w.is_empty()).collect();
+    let all = words.join(" ");
+    while !words.is_empty() && crate::db::normalize(&words.concat()) != core {
+        words.pop();
+    }
+    if words.is_empty() { all } else { words.join(" ") }
+}
+
 pub fn parse_search(json: &str, name: &str) -> Option<Option<String>> {
     let s: Search = serde_json::from_str(json).ok()?;
-    let want = crate::db::normalize(name);
-    Some(s.items.into_iter().find(|i| !want.is_empty() && crate::db::normalize(&i.name) == want).map(|i| i.id.to_string()))
+    let want = core_name(name);
+    Some(s.items.into_iter().find(|i| !want.is_empty() && core_name(&i.name) == want).map(|i| i.id.to_string()))
 }
 
 pub fn search_appid(name: &str) -> Option<Option<String>> {
-    let term: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
-    let mut url = String::from("https://store.steampowered.com/api/storesearch/?l=french&cc=FR&term=");
+    let term = search_term(name);
+    let mut url = String::from("https://store.steampowered.com/api/storesearch/?l=english&cc=FR&term=");
     for c in term.trim().chars() {
         if c == ' ' { url.push_str("%20") } else if c.is_ascii() { url.push(c) } else { url.push_str(&c.to_string().bytes().map(|b| format!("%{b:02X}")).collect::<String>()) }
     }
@@ -380,8 +456,9 @@ mod info_tests {
     fn info_tags_and_controller() {
         let names = HashMap::from([(1663, "FPS".to_string()), (19, "Action".to_string())]);
         let body = r#"{"response":{"store_items":[
-            {"appid":730,"success":1,"tagids":[1663,19,999],"categories":{"controller_categoryids":[18]}},
-            {"appid":620,"success":1,"tagids":[],"categories":{"controller_categoryids":[28,18]}},
+            {"appid":730,"success":1,"tagids":[1663,19,999],"categories":{"controller_categoryids":[18],"supported_player_categoryids":[2,1,49,36,9,38]}},
+            {"appid":620,"success":1,"tagids":[],"categories":{"controller_categoryids":[28,18],"supported_player_categoryids":[2,1,9,38,39,24]}},
+            {"appid":570,"success":1,"categories":{"supported_player_categoryids":[1,9]}},
             {"appid":1,"success":1},
             {"appid":2,"success":2}
         ]}}"#;
@@ -390,6 +467,8 @@ mod info_tests {
         assert!(parse_info("{}", &names).is_none());
         assert_eq!((m["730"].tags.as_str(), m["730"].controller), ("FPS,Action", 1));
         assert_eq!(m["620"].controller, 3);
+        assert_eq!((m["730"].modes.as_str(), m["620"].modes.as_str(), m["1"].modes.as_str()), ("SOV", "SLO", ""));
+        assert_eq!(m["570"].modes, "O");
         assert_eq!((m["1"].tags.as_str(), m["1"].controller), ("", 0));
         assert!(!m.contains_key("2"));
     }
@@ -397,8 +476,13 @@ mod info_tests {
     #[test]
     fn xbox_catalog_art() {
         let json = r#"{"Products":[{"LocalizedProperties":[{"ProductTitle":"Roblox","ShortDescription":" Jeux ","Images":[
-            {"ImagePurpose":"Logo","Uri":"//a/logo"},{"ImagePurpose":"BoxArt","Uri":"//a/box"},{"ImagePurpose":"SuperHeroArt","Uri":"//a/hero"}]}]}]}"#;
-        assert_eq!(parse_xbox_catalog(json), Some((Some("https://a/box".into()), Some("https://a/hero".into()), Some("Jeux".into()))));
+            {"ImagePurpose":"Logo","Uri":"//a/logo"},{"ImagePurpose":"BoxArt","Uri":"//a/box"},{"ImagePurpose":"SuperHeroArt","Uri":"//a/hero"}]}],
+            "Properties":{"Category":"Action & adventure"},
+            "MarketProperties":[{"UsageData":[{"AggregateTimeSpan":"7Days","AverageRating":2.0,"RatingCount":5},{"AggregateTimeSpan":"AllTime","AverageRating":4.0,"RatingCount":616179}]}]}]}"#;
+        let a = parse_xbox_catalog(json).unwrap();
+        assert_eq!((a.tall.as_deref(), a.wide.as_deref(), a.about.as_deref()), (Some("https://a/box"), Some("https://a/hero"), Some("Jeux")));
+        assert_eq!((a.genre, a.rev_pct, a.rev_count), (Some("Action et aventure"), Some(75), Some(616179)));
+        assert_eq!((review_score(75, 616179), review_score(96, 600), review_score(90, 5), review_score(10, 800)), (Some(6), Some(9), None, Some(1)));
         assert_eq!(parse_xbox_catalog(r#"{"Products":[]}"#), None);
     }
 
@@ -498,6 +582,15 @@ mod tests {
         assert_eq!(parse_search(json, "Alba"), Some(None));
         assert_eq!(parse_search(r#"{"total":0,"items":[]}"#, "Fortnite"), Some(None));
         assert_eq!(parse_search("pas du json", "Fortnite"), None);
+        let json = r#"{"items":[{"name":"CONTROL Resonant","id":1},{"name":"CONTROL Ultimate Edition","id":870780},
+            {"name":"Dishonored","id":205100},{"name":"Dishonored GOTY","id":31292},{"name":"DEATH STRANDING DIRECTOR'S CUT","id":1850570}]}"#;
+        assert_eq!(parse_search(json, "Control"), Some(Some("870780".into())));
+        assert_eq!(parse_search(json, "Dishonored - Definitive Edition"), Some(Some("205100".into())));
+        assert_eq!(parse_search(json, "Death Stranding"), Some(Some("1850570".into())));
+        assert_eq!(search_term("Dragon Age: Inquisition \u{2013} Game of the Year Edition"), "Dragon Age Inquisition");
+        assert_eq!(search_term("Grand Theft Auto V Enhanced"), "Grand Theft Auto V");
+        assert_eq!(search_term("Snakebird Complete"), "Snakebird");
+        assert_eq!(search_term("Fall Guys"), "Fall Guys");
     }
 
     #[test]

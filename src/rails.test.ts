@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRows, daySeed, FILTERS, isAdult, libraryList, MOODS, PADS } from "./rails";
+import { buildRows, complete, daySeed, FILTERS, isAdult, libraryList, MOODS, PADS } from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
@@ -116,5 +116,39 @@ describe("filtres 0.6", () => {
     expect(by("Fait pour la manette")).toEqual([1]);
     expect(by("Jouable à la manette")).toEqual([1, 2]);
     expect(by("Plutôt clavier")).toEqual([3]);
+  });
+});
+
+describe("fiches complètes", () => {
+  test("genre, modes et durée tirés de Steam", () => {
+    const rdr2 = complete(game(1, { steamTags: "Monde ouvert,Scénario riche,Western,Multijoueur,Aventure,Action", steamModes: "SOV" }));
+    expect([rdr2.genre, rdr2.modes, rdr2.duration, rdr2.durGuess]).toEqual(["Monde ouvert", "SOV", "L", true]);
+    const portal = complete(game(2, { steamTags: "Jeu solo,Plateforme,Casse-tête,Coop", steamModes: "SLO" }));
+    expect([portal.genre, portal.duration]).toEqual(["Plateforme", null]);
+    const hades = complete(game(3, { steamTags: "Action et roguelike,Roguelite,Hack 'n' Slash,Scénario riche", steamModes: "S" }));
+    expect([hades.genre, hades.duration]).toEqual(["Action et roguelike", null]);
+    const cs = complete(game(4, { steamTags: "FPS,Tir,Multijoueur,Compétitif", steamModes: "V" }));
+    expect([cs.genre, cs.duration]).toEqual(["FPS", null]);
+    const walk = complete(game(5, { steamTags: "Indépendant,Aventure,Simulation de marche,Court", steamModes: "S" }));
+    expect([walk.genre, walk.duration]).toEqual(["Simulation de marche", "C"]);
+    const rpg = complete(game(8, { steamTags: "RPG,Indépendant,Pixel Art", steamModes: "S" }));
+    expect([rpg.genre, rpg.duration]).toEqual(["RPG", "M"]);
+    const adv = complete(game(9, { steamTags: "Aventure,Indépendant,Casual", steamModes: "S" }));
+    expect([adv.genre, adv.duration]).toEqual(["Aventure", null]);
+    const tool = complete(game(10, { steamTags: "Utilitaires,FPS,Logiciel", steamModes: "S" }));
+    expect([tool.genre, tool.duration]).toEqual([null, null]);
+    const f2p = complete(game(11, { steamTags: "RPG,Action,Free-to-play", steamModes: "SO" }));
+    expect([f2p.genre, f2p.duration]).toEqual(["RPG", null]);
+    const cod = complete(game(12, { steamTags: "FPS,Multijoueur,Seconde Guerre mondiale,Action", steamModes: "SV" }));
+    expect(cod.duration).toBe(null);
+    const bhop = complete(game(13, { steamTags: "Plateforme,Monde ouvert,Indépendant", steamModes: "S" }));
+    expect(bhop.duration).toBe(null);
+  });
+
+  test("les infos déjà connues gardent la priorité", () => {
+    const g = complete(game(6, { genre: "Rogue-lite", modes: "S", duration: "M", steamTags: "RPG", steamModes: "SO" }));
+    expect([g.genre, g.modes, g.duration, g.durGuess]).toEqual(["Rogue-lite", "S", "M", undefined]);
+    const xbox = complete(game(7, { storeGenre: "Action et aventure" }));
+    expect([xbox.genre, xbox.modes, xbox.duration]).toEqual(["Action et aventure", null, null]);
   });
 });

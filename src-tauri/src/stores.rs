@@ -81,6 +81,18 @@ fn uninstall_entries() -> Vec<Entry> {
     out
 }
 
+pub fn gog_product(exe: &str) -> Option<String> {
+    let root = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\WOW6432Node\GOG.com\Games").ok()?;
+    root.enum_keys().filter_map(Result::ok).find(|id| {
+        root.open_subkey(id).ok().and_then(|k| k.get_value::<String, _>("exe").ok()).and_then(|e| exe_of(&e)).is_some_and(|e| e.eq_ignore_ascii_case(exe))
+    })
+}
+
+pub fn scheme_ok(uri: &str) -> bool {
+    let scheme = uri.split(':').next().unwrap_or_default();
+    scheme.starts_with("http") || RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT).open_subkey(scheme).is_ok_and(|k| k.get_raw_value("URL Protocol").is_ok())
+}
+
 fn gog() -> Vec<Found> {
     let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\WOW6432Node\GOG.com\Games") else { return vec![] };
     root.enum_keys()

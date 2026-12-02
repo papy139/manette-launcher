@@ -29,6 +29,9 @@ export interface Game {
   revScore: number | null;
   descriptors: string;
   updateSize: number | null;
+  steamModes: string;
+  storeGenre: string | null;
+  durGuess?: boolean;
   free?: FreeGame;
 }
 

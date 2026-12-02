@@ -126,14 +126,24 @@ fn open_epic_when_ready(app: tauri::AppHandle, uri: String) {
 
 #[tauri::command]
 fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64) -> Result<(), String> {
-    let (sources, name) = {
+    let (sources, name, art) = {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         let sources = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?;
-        let name: String = conn.query_row("SELECT name FROM games WHERE id = ?1", [game_id], |r| r.get(0)).map_err(|e| e.to_string())?;
-        (sources, name)
+        let (name, art): (String, Option<String>) =
+            conn.query_row("SELECT name, art_appid FROM games WHERE id = ?1", [game_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+        (sources, name, art)
     };
-    let url = launch::store_url(&sources, &name);
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    let gog = sources.iter().find(|s| s.0 == "GOG").and_then(|s| stores::gog_product(&s.1));
+    open_first(app, launch::store_targets(&sources, &name, art.as_deref(), gog.as_deref()))
+}
+
+fn open_first(app: tauri::AppHandle, targets: Vec<String>) -> Result<(), String> {
+    let uri = targets.into_iter().find(|u| stores::scheme_ok(u)).ok_or("aucune page")?;
+    if uri.starts_with("com.epicgames.launcher:") && !epic_running() {
+        open_epic_when_ready(app, uri);
+        return Ok(());
+    }
+    app.opener().open_url(uri, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -156,7 +166,7 @@ fn open_free(app: tauri::AppHandle, store: String, id: String) -> Result<(), Str
         "Epic" if epic_ok => (format!("com.epicgames.launcher://store/p/{id}"), format!("https://store.epicgames.com/fr/p/{id}")),
         _ => return Err("page refusée".into()),
     };
-    app.opener().open_url(native, None::<&str>).or_else(|_| app.opener().open_url(web, None::<&str>)).map_err(|e| e.to_string())
+    open_first(app, vec![native, web])
 }
 
 #[tauri::command]
@@ -177,11 +187,14 @@ async fn xbox_meta_batch(db: State<'_, Db>, lang: Option<String>) -> Result<usiz
         let Some(art) = tauri::async_runtime::spawn_blocking(move || meta::xbox_catalog(&family, english)).await.map_err(|e| e.to_string())? else {
             return Err("Microsoft Store injoignable".into());
         };
-        let (tall, wide, about) = art.unwrap_or_default();
-        found += tall.is_some() as usize;
+        let a = art.unwrap_or_default();
+        found += a.tall.is_some() as usize;
         let conn = db.0.lock().map_err(|e| e.to_string())?;
-        conn.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)", rusqlite::params![format!("xbox:{id}"), tall, wide, about])
-            .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR REPLACE INTO epic_meta (app, tall, wide, about, genre, rev_pct, rev_count) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            rusqlite::params![format!("xbox:{id}"), a.tall, a.wide, a.about, a.genre, a.rev_pct, a.rev_count],
+        )
+        .map_err(|e| e.to_string())?;
     }
     Ok(found)
 }

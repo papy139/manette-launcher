@@ -1,6 +1,6 @@
 import type { CSSProperties, JSX } from "react";
 import { LABELS, LOGOS } from "./components/Stores";
-import { knownTime, padLevel } from "./rails";
+import { genreLabel, knownTime, padLevel } from "./rails";
 import { t } from "./i18n";
 import { useStore } from "./store";
 import type { Game } from "./types";
@@ -58,9 +58,9 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
   if (pad !== null) icon(pad >= 3 ? "hl" : pad === 0 ? "dim" : "", "pad", t(PAD_LABEL[pad] ?? ""));
-  if (g.genre) icon("", "tag", g.genre);
+  if (g.genre) icon("", "tag", genreLabel(g.genre));
   const dur = g.duration ? DURATION[g.duration] : undefined;
-  if (where !== "page" && dur) icon("", dur[0], t(dur[1]));
+  if (where !== "page" && dur) icon("", dur[0], `${g.durGuess ? "~" : ""}${t(dur[1])}`);
   for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) icon("", mode[0], t(mode[1])); }
   if (where !== "page") icon(g.playtime ? "" : "dim", "clock", playedLabel(g.playtime, knownTime(g)));
   for (const s of new Set(g.stores.split(","))) {
