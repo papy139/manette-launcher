@@ -54,11 +54,15 @@ Et si un jeu manque, tu l'ajoutes à la main.
 
 ## 📸 En images
 
-| Bibliothèque | Fiche d'un jeu |
+| La bibliothèque : tous tes magasins réunis | La fiche d'un jeu : avis, temps de jeu, durée, bande-annonce |
 |---|---|
 | <img src="docs/screenshots/bibliotheque.jpg" alt="La bibliothèque" /> | <img src="docs/screenshots/fiche.jpg" alt="La fiche d'un jeu" /> |
+| **Pour ce soir** : des idées choisies pour toi | **Jeux gratuits** du moment sur Epic Games et Steam |
+| <img src="docs/screenshots/pourcesoir.jpg" alt="La rangée Pour ce soir" /> | <img src="docs/screenshots/gratuits.jpg" alt="Les jeux gratuits" /> |
+| **Recherche** avec le clavier à la manette | **Paramètres** à portée de bouton |
+| <img src="docs/screenshots/recherche.jpg" alt="La recherche" /> | <img src="docs/screenshots/parametres.jpg" alt="Les paramètres" /> |
 
-<p align="center"><img src="docs/screenshots/random.jpg" alt="L'onglet Random" width="640" /></p>
+<p align="center"><b>Random</b> : la roulette choisit ton prochain jeu<br/><img src="docs/screenshots/random.jpg" alt="La roulette de l'onglet Random" width="900" /></p>
 
 ## 🕹️ Commandes
 
