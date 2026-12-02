@@ -54,7 +54,10 @@ pub fn classify(e: &Entry) -> Option<Found> {
     if e.key.starts_with("Riot Game ") {
         return found("Riot", riot(&e.uninstall)?);
     }
+    let uninstall = e.uninstall.to_ascii_lowercase();
     let store = match e.publisher.trim() {
+        _ if uninstall.contains("eainstaller") => "EA app",
+        _ if uninstall.contains("blizzard uninstaller") || uninstall.contains("battle.net") => "Battle.net",
         "Electronic Arts" => "EA app",
         "Blizzard Entertainment" => "Battle.net",
         "Rockstar Games" => "Rockstar",
@@ -229,6 +232,13 @@ mod tests {
         let ea = classify(&e("{X}", "Battlefield 2042", "Electronic Arts", r#""D:\EA\BF2042\BF2042.exe",0"#, "")).unwrap();
         assert_eq!((ea.store, ea.id.as_str()), ("EA app", r"D:\EA\BF2042\BF2042.exe"));
         assert_eq!(classify(&e("Overwatch", "Overwatch", "Blizzard Entertainment", r"C:\Overwatch\Overwatch Launcher.exe", "")).unwrap().store, "Battle.net");
+        let cod = classify(&e("Call of Duty", "Call of Duty", "Activision", r#""C:\Call of Duty\cod.exe""#,
+            r#""C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --lang=frFR --uid=fore"#)).unwrap();
+        assert_eq!(cod.store, "Battle.net");
+        let it2 = classify(&e("{Y}", "It Takes Two", "Hazelight", r"D:\EA\ItTakesTwo.exe",
+            r#""C:\Program Files\Common Files\EAInstaller\It Takes Two\Cleanup.exe" uninstall_game"#)).unwrap();
+        assert_eq!(it2.store, "EA app");
+        assert!(classify(&e("{Z}", "Notepad++", "Don Ho", r"C:\npp\notepad++.exe", r"C:\npp\uninstall.exe")).is_none());
     }
 
     #[test]

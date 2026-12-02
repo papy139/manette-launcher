@@ -12,7 +12,8 @@ export const LOGOS: Record<string, string> = {
   Xbox: "M4.102 21.033A11.947 11.947 0 0 0 12 24a11.96 11.96 0 0 0 7.902-2.967c1.877-1.912-4.316-8.709-7.902-11.417-3.582 2.708-9.779 9.505-7.898 11.417zm11.16-14.406c2.5 2.961 7.484 10.313 6.076 12.912A11.942 11.942 0 0 0 24 12.004a11.95 11.95 0 0 0-3.57-8.536s-.027-.022-.082-.042a.787.787 0 0 0-.281-.045c-.592 0-1.985.434-4.805 3.246zM3.654 3.426c-.057.02-.082.041-.086.042A11.956 11.956 0 0 0 0 12.004c0 3.341 1.371 6.364 3.582 8.534-1.297-2.616 3.65-9.957 6.159-12.92-2.82-2.812-4.214-3.246-4.805-3.246a.666.666 0 0 0-.282.054zM12 3.551S9.055 1.828 6.755 1.746c-.903-.033-1.454.295-1.521.339C7.379.646 9.659 0 11.984 0H12c2.334 0 4.605.646 6.766 2.085-.068-.046-.615-.372-1.52-.339C14.946 1.828 12 3.545 12 3.545v.006z",
 };
 LOGOS["Steam Shortcuts"] = LOGOS.Steam!;
-export const LABELS: Record<string, string> = { "Steam Shortcuts": "Raccourci Steam", Epic: "Epic Games" };
+LOGOS.Manuel = "M3 3h18v18H3zm2 4v12h14V7zm2.5 2.5h5v1.6h-5zm0 3.2h9v1.6h-9zm0 3.2h7v1.6h-7z";
+export const LABELS: Record<string, string> = { "Steam Shortcuts": "Raccourci Steam", Epic: "Epic Games", Manuel: "Ajouté à la main" };
 
 export function Stores({ game }: { game: Game }) {
   const list = [...new Set(game.stores.split(","))].filter((s) => s && s !== "Inconnu");

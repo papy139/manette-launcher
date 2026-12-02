@@ -16,6 +16,7 @@ export const COMPONENTS: Record<string, string> = {
   "Ce jeu est installé sur plusieurs plateformes : choisissez laquelle utiliser.": "This game is installed on several platforms: choose which one to use.",
   "Le jeu va se lancer avec {store}.": "The game will launch with {store}.",
   "Raccourci Steam": "Steam Shortcut",
+  "Ajouté à la main": "Added manually",
   "     SPACEWAR.EXE  ///  APPID 480  ///  UN JEU QUE PERSONNE N'A JAMAIS INSTALLE EXPRES  ///  AUCUN BUG TROUVE, AUCUNE QUESTION POSEE  ///  SALUTATIONS A TOUS LES TESTEURS DU DIMANCHE  ///  STEAM A TOUT NOTE  ///  NOUS AUSSI  ///  TOUCHE A POUR CONTINUER COMME SI DE RIEN N'ETAIT  ///  ": "     SPACEWAR.EXE  ///  APPID 480  ///  A GAME NOBODY EVER INSTALLED ON PURPOSE  ///  NO BUGS FOUND, NO QUESTIONS ASKED  ///  GREETINGS TO ALL THE SUNDAY TESTERS  ///  STEAM RATED EVERYTHING  ///  SO DID WE  ///  PRESS A TO CONTINUE AS IF NOTHING HAPPENED  ///",
   "Spacewar n'est pas vraiment un jeu.": "Spacewar isn't really a game.",
   "C'est l'application de test que Valve fournit aux développeurs. Appid 480. Personne n'y joue.": "It's the test app Valve gives to developers. Appid 480. Nobody plays it.",

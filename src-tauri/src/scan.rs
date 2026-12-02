@@ -190,14 +190,45 @@ pub fn remove_manual(conn: &mut Connection, game_id: i64) -> rusqlite::Result<()
     tx.commit()
 }
 
+pub fn clean_name(raw: &str) -> String {
+    const NOISE: [&str; 9] = ["repack", "portable", "multi", "x64", "x86", "gog", "drm free", "drm-free", "steamrip"];
+    let mut s = String::new();
+    let mut depth = 0;
+    for c in raw.chars() {
+        match c {
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => depth = (depth - 1).max(0),
+            _ if depth == 0 => s.push(c),
+            _ => {}
+        }
+    }
+    if !s.contains(' ') {
+        s = s.replace(['.', '_'], " ");
+    }
+    if let Some((left, group)) = s.rsplit_once('-') {
+        if !group.trim().is_empty() && group.len() <= 12 && left.trim().len() > 1 && group.chars().all(|c| c.is_ascii_alphanumeric() && !c.is_lowercase()) {
+            s = left.to_string();
+        }
+    }
+    let words: Vec<&str> = s.split_whitespace().collect();
+    let keep = words.iter().position(|w| {
+        let l = w.to_lowercase();
+        let version = l.strip_prefix('v').is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())) || l == "build" || l == "update";
+        version || NOISE.contains(&l.as_str())
+    });
+    let out = words[..keep.unwrap_or(words.len())].join(" ");
+    let out = out.trim_matches(|c: char| c == '-' || c == '_' || c.is_whitespace()).to_string();
+    if out.is_empty() { raw.trim().to_string() } else { out }
+}
+
 pub fn manual_name(path: &Path) -> String {
     const GENERIC: [&str; 13] = ["bin", "binaries", "engine", "win64", "win32", "x64", "x86", "game", "retail", "shipping", "client", "app", "windows"];
     path.ancestors()
         .skip(1)
         .filter_map(|p| p.file_name()?.to_str())
         .find(|n| !GENERIC.contains(&n.to_lowercase().as_str()))
-        .map(String::from)
-        .or_else(|| path.file_stem()?.to_str().map(String::from))
+        .map(clean_name)
+        .or_else(|| path.file_stem()?.to_str().map(clean_name))
         .unwrap_or_else(|| "Jeu".into())
 }
 
@@ -554,6 +585,12 @@ mod tests {
         assert_eq!(manual_name(Path::new(r"C:\Jeux\Hollow Knight\hollow_knight.exe")), "Hollow Knight");
         assert_eq!(manual_name(Path::new(r"D:\Games\Satisfactory\Engine\Binaries\Win64\x.exe")), "Satisfactory");
         assert_eq!(manual_name(Path::new(r"D:\Outer Wilds\Bin\x64\OuterWilds.exe")), "Outer Wilds");
+        assert_eq!(manual_name(Path::new(r"D:\Jeux\Moon.Sweepers.v1.0.3-TENOKE\MoonSweepers.exe")), "Moon Sweepers");
+        assert_eq!(manual_name(Path::new(r"D:\Jeux\Hollow Knight [FitGirl Repack]\hollow_knight.exe")), "Hollow Knight");
+        assert_eq!(manual_name(Path::new(r"D:\Jeux\Lies of P v1.2 (Deluxe)\LOP.exe")), "Lies of P");
+        assert_eq!(manual_name(Path::new(r"D:\Jeux\Half-Life 2\hl2.exe")), "Half-Life 2");
+        assert_eq!(manual_name(Path::new(r"D:\Jeux\Spider-Man\Spider-Man.exe")), "Spider-Man");
+        assert_eq!(manual_name(Path::new(r"D:\Jeux\Cyberpunk.2077-RUNE\bin\x64\Cyberpunk2077.exe")), "Cyberpunk 2077");
     }
     use rusqlite::Connection;
 

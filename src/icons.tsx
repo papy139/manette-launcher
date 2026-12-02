@@ -64,7 +64,7 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   for (const m of g.modes ?? "") { const mode = MODES[m]; if (mode) icon("", mode[0], t(mode[1])); }
   if (where !== "page") icon(g.playtime ? "" : "dim", "clock", playedLabel(g.playtime, knownTime(g)));
   for (const s of new Set(g.stores.split(","))) {
-    if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, where === "lib" ? "" : LABELS[s] ?? s]);
+    if (LOGOS[s]) f.push(["store", <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg>, where === "lib" ? "" : t(LABELS[s] ?? s)]);
   }
   const update = showUpdates && where !== "page" && g.installed && g.needsUpdate;
   if (update) icon("warn", "down", g.updateSize ? t("Mise à jour : {size} à télécharger", { size: sizeLabel(g.updateSize) }) : t("Mise à jour à faire"));
