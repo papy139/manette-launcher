@@ -100,12 +100,6 @@ export const hiddenRows = (games: Game[]): Row[] =>
     ? games.map((g) => action(g.name, "search", "Voir ›", () => { SFX.ok(); st().setQm(false); st().openPage(g.id, st().screen === "page" ? st().from : (st().screen as Section)); }))
     : [{ label: "Aucun jeu masqué", kind: "action", get: () => "" }];
 
-export const optionRows = (s: Settings): Row[] => [
-  ...PANELS.options,
-  { label: "Easter eggs", icon: "spark", kind: "toggle", get: (x) => x.eggs, change: () => { SFX.toggle(); const on = !st().settings.eggs; set(on ? { eggs: true } : { eggs: false, rgb: false, chip: false }); } },
-  ...(s.eggs && s.eggFound ? [toggle("Thème RGB", "rgb", "brush"), toggle("Musique secrète", "chip", "music")] : []),
-];
-
 export const PANELS: Record<"profile" | "sound" | "display" | "graphics" | "options" | "region" | "power", Row[]> = {
   profile: [
     text("Pseudo", "name", "Joueur", 20, "solo"),

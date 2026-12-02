@@ -6,7 +6,7 @@ import { SFX } from "../sfx";
 import { useStore, type QmSub } from "../store";
 import { Glyph } from "./Glyph";
 import { AvatarPicker } from "./Profile";
-import { advancedRows, hiddenRows, mainRows, optionRows, Panel, PANELS } from "./Settings";
+import { advancedRows, hiddenRows, mainRows, Panel, PANELS } from "./Settings";
 import { IgdbKey } from "./IgdbKey";
 import { SteamKey } from "./SteamKey";
 import { t } from "../i18n";
@@ -21,7 +21,6 @@ export function QuickMenu() {
   const sub = useStore((s) => s.qmSub);
   const update = useStore((s) => s.update);
   const hiddenGames = useStore((s) => s.hiddenGames);
-  const settings = useStore((s) => s.settings);
   const [hasKey, setHasKey] = useState(false);
   const [hasIgdb, setHasIgdb] = useState(false);
   const [full, setFull] = useState(false);
@@ -44,7 +43,7 @@ export function QuickMenu() {
         {sub === "graphics" && <Panel key="graphics" id="graphics" rows={PANELS.graphics} />}
         {sub === "region" && <Panel key="region" id="region" rows={PANELS.region} />}
         {sub === "advanced" && <Panel key="advanced" id="advanced" rows={advancedRows(hasKey, hasIgdb, hiddenGames.length)} />}
-        {sub === "options" && <Panel key="options" id="options" rows={optionRows(settings)} />}
+        {sub === "options" && <Panel key="options" id="options" rows={PANELS.options} />}
         {sub === "power" && <Panel key="power" id="power" rows={PANELS.power} />}
         {sub === "hidden" && <Panel key="hidden" id="hidden" rows={hiddenRows(hiddenGames)} />}
         {sub === "avatar" && <AvatarPicker />}

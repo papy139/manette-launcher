@@ -496,57 +496,15 @@ body.qm #qm { translate: 0 0; }
 #roulette.won .rlMark { opacity: 0; transition: opacity 300ms linear; }
 .rlName { min-height: 2rem; font: 900 1.7rem var(--f-display); text-transform: uppercase; text-align: center; animation: rise 300ms var(--ease-in) both; }
 
-#crack { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
-body.rgb { --accent: #08080a; --on-accent: #f4f4f6; --ink: #08080a; --ink-2: rgba(8,8,10,.78); --ink-3: rgba(8,8,10,.55); --line: rgba(8,8,10,.2); --line-2: rgba(8,8,10,.35);
-  --wave: repeating-linear-gradient(105deg, hsl(0 95% 62%), hsl(60 95% 62%), hsl(120 95% 62%), hsl(180 95% 62%), hsl(240 95% 66%), hsl(300 95% 64%), hsl(360 95% 62%) 193.18vw); }
-body.rgb #bg { background: var(--wave) var(--rgbx, 0px) 0 / 300vw 100vh no-repeat fixed; }
+body.rgb { --tint: #050506;
+  --wave: repeating-linear-gradient(105deg, hsl(0 85% 58%), hsl(60 85% 58%), hsl(120 85% 58%), hsl(180 85% 58%), hsl(240 85% 64%), hsl(300 85% 60%), hsl(360 85% 58%) 193.18vw); }
+body.rgb #bg { background: var(--wave) var(--rgbx, 0px) 0 / 300vw 100vh no-repeat fixed; opacity: .42; }
 body.rgb #bg > div { display: none; }
-body.rgb #veil { display: none; }
-body.rgb * { text-shadow: none; }
-body.rgb .btn:not(.primary, .sel) { background: rgba(8,8,10,.12); }
-body.rgb .newTag { color: var(--on-accent); }
-body.rgb :is(.fact.ok, .fact.no, .fact.warn, #padState) { color: var(--ink); }
-body.rgb .fact.ok svg circle { fill: var(--ink); stroke: var(--ink); }
-body.glitch #app, body.glitch #bg, body.glitch #frame { animation: bigGlitch 2s steps(1) both; }
-body.glitch::before { content: ""; position: fixed; inset: 0; z-index: 70; pointer-events: none; mix-blend-mode: screen;
-  background: repeating-linear-gradient(0deg, rgba(255,0,76,.35) 0 3px, transparent 3px 9px, rgba(0,229,255,.3) 9px 11px, transparent 11px 23px);
-  animation: bigGlitchBars 2s steps(1) both; }
-@keyframes bigGlitch {
-  0% { transform: translate(14px, -6px) skewX(8deg); filter: hue-rotate(120deg) saturate(3); clip-path: inset(10% 0 30% 0); }
-  8% { transform: translate(-22px, 4px); filter: invert(1); clip-path: none; }
-  16% { transform: translate(6px, 10px) skewX(-12deg); filter: hue-rotate(240deg); clip-path: inset(45% 0 10% 0); }
-  24% { transform: scale(1.04) translate(-10px, 0); filter: none; clip-path: inset(0 0 60% 0); }
-  32% { transform: translate(18px, -3px) skewY(2deg); filter: contrast(2) hue-rotate(60deg); clip-path: none; }
-  40% { transform: translate(-6px, -12px); filter: invert(1) hue-rotate(180deg); clip-path: inset(20% 0 20% 0); }
-  48% { transform: skewX(14deg); filter: none; clip-path: inset(70% 0 0 0); }
-  56% { transform: translate(-16px, 6px) scale(.97); filter: saturate(4) hue-rotate(300deg); clip-path: none; }
-  64% { transform: translate(9px, 2px); filter: blur(2px); clip-path: inset(0 30% 0 0); }
-  72% { transform: translate(-4px, -8px) skewX(-6deg); filter: invert(1); clip-path: inset(30% 0 40% 0); }
-  80% { transform: translate(12px, 0); filter: hue-rotate(90deg); clip-path: none; }
-  88% { transform: translate(-3px, 3px); filter: contrast(3); }
-  94% { transform: none; filter: none; opacity: .4; }
-  100% { transform: none; filter: none; clip-path: none; opacity: 1; }
-}
-@keyframes bigGlitchBars {
-  0% { transform: translateY(0); opacity: 1; } 12% { transform: translateY(-30%); opacity: .6; } 25% { transform: translateY(18%); opacity: 1; }
-  37% { opacity: 0; } 50% { transform: translateY(-10%); opacity: .9; } 62% { transform: translateY(35%); opacity: .5; }
-  75% { opacity: 1; transform: translateY(-22%); } 87% { opacity: .3; } 100% { opacity: 0; }
-}
+body.rgb #veil { background: rgba(28, 28, 32, .35); }
+body.rgb :is(.btn.primary, #pActions .btn.sel, .cfBtns .btn.sel, .wGo.sel, .chip.on, .newTag) { background: #0a0a0c; color: #f2efe8; }
 .card .ph.egg { background: radial-gradient(circle at 50% 40%, #4a4d53, #1d1f22 75%); border-color: rgba(255,255,255,.14); color: #d4d7dc; }
 .card .ph.egg .ph-mono { -webkit-text-stroke: 0; color: rgba(255,255,255,.22); }
 .card .ph.egg b { border-left-color: rgba(255,255,255,.35); letter-spacing: .3em; }
-#eggMenu { position: fixed; inset: 0; z-index: 58; display: grid; place-items: center; background: #020306; animation: fade 250ms linear both; }
-.emBox { position: relative; min-width: min(30rem, 86vw); padding: 2rem 2.4rem; border: 2px solid var(--accent); background: rgba(4, 5, 8, .9);
-  font: 600 1rem/1.4 var(--f-text); color: var(--ink-2); box-shadow: 0 0 2.5rem -.8rem var(--accent); animation: fade 300ms linear both; }
-.emBox h2 { font: 900 1.8rem var(--f-display); color: var(--ink); text-transform: uppercase; margin-bottom: 1.2rem; }
-.emRow { display: flex; align-items: baseline; gap: .8rem; padding: .45rem .7rem; cursor: pointer; }
-.emRow i { flex: 1; border-bottom: 1px dotted var(--line-2); }
-.emRow b { color: var(--ink); }
-.emRow.sel { background: var(--accent); color: var(--on-accent); }
-.emRow.sel b { color: var(--on-accent); }
-.emRow.sel i { border-color: transparent; }
-.emTime { cursor: default; margin-bottom: .8rem; }
-.emHint { margin-top: 1.2rem; font-size: .75rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: .1em; }
 
 .heartBtn .heart { position: relative; display: grid; place-items: center; width: 1.25em; height: 1.25em; }
 .heartBtn .heart > svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; transition: fill 160ms linear, stroke 160ms linear; }

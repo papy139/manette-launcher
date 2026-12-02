@@ -135,7 +135,7 @@ export function Home() {
             {game?.free ? <span className="fact hl">{game.free.now ? t("Offert par {store} · à toi pour toujours une fois récupéré", { store: game.free.store === "Epic" ? "Epic Games" : "Steam" }) : t("Gratuit sur Epic Games à partir du {d}", { d: day(game.free.from) })}</span> : game && <Facts game={game} where="home" />}
           </div>
           <div id="actions">
-            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? t("Récupérer") : t("Voir la page")) : game && !game.installed && game.egg === undefined ? t("Installer") : t("Jouer")}</span>
+            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? t("Récupérer") : t("Voir la page")) : game && !game.installed ? t("Installer") : t("Jouer")}</span>
             {!game?.free && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />{t("Fiche")}</span>}
           </div>
         </div>

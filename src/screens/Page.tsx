@@ -11,7 +11,6 @@ import { Facts, ICONS, sizeLabel } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { rollDice } from "../dice";
 import { launchGame } from "../launch";
-import { readMore } from "../components/Cracktro";
 import { setFrameShot, setVolumeTarget } from "../media";
 import { locale, t } from "../i18n";
 import { moveInRow } from "../nav";
@@ -43,7 +42,7 @@ export function Page() {
   const pageDice = useStore((s) => s.pageDice);
   const manual = !!game?.stores.split(",").includes("Manuel");
   const exeIcon = useExeIcon(game && !gameArt(game, "library_hero") ? game.exe : null);
-  const keys: Btn[] = ["play", ...(pageDice ? ["dice" as const] : []), ...(manual ? ["edit" as const] : game?.egg !== undefined ? [] : ["store" as const]), "fav", "hide"];
+  const keys: Btn[] = game?.egg ? ["fav", "hide"] : ["play", ...(pageDice ? ["dice" as const] : []), manual ? "edit" : "store", "fav", "hide"];
   const [editing, setEditing] = useState<false | "edit" | "new">(false);
 
   useEffect(() => {
@@ -124,7 +123,7 @@ export function Page() {
     if (a === "y") {
       if (!latest.current.long) return SFX.edge();
       SFX.ok();
-      return readMore(latest.current.game!);
+      return s.setReader(true);
     }
     if (a === "left" || a === "right") {
       const n = moveInRow(idx, zone === "btn" ? keys.length : shots.length, a === "left" ? -1 : 1);
@@ -157,7 +156,7 @@ export function Page() {
     ...(!game.revScore && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
   const review = game.revScore && game.revPct !== null ? game : null;
-  const LABEL: Record<Btn, string> = { play: game.installed || game.egg !== undefined ? "Jouer" : "Installer", dice: "Relancer", fav: "Favori", store: "Magasin", edit: "Modifier", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
+  const LABEL: Record<Btn, string> = { play: game.installed ? "Jouer" : "Installer", dice: "Relancer", fav: "Favori", store: "Magasin", edit: "Modifier", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };
@@ -173,7 +172,7 @@ export function Page() {
           {why && <div className="label">{t("Pourquoi y jouer")}</div>}
           {why && <p id="pWhy">{why}</p>}
           {(meta?.desc || game.epicDesc) && <p id="pDesc" className={long ? "long" : ""} ref={descRef}>{meta?.desc || game.epicDesc}</p>}
-          {long && <span id="pMore" onClick={() => { SFX.ok(); readMore(game); }}><Glyph a="y" /> {t("Lire la suite")}</span>}
+          {long && <span id="pMore" onClick={() => { SFX.ok(); useStore.getState().setReader(true); }}><Glyph a="y" /> {t("Lire la suite")}</span>}
         </>
         <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
         {game.exe && <div id="pPath" title={game.exe}><span>{t("Emplacement")}</span>{game.exe}</div>}

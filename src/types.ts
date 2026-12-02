@@ -36,7 +36,7 @@ export interface Game {
   note: string | null;
   pick: string | null;
   durGuess?: boolean;
-  egg?: number;
+  egg?: true;
   free?: FreeGame;
 }
 

@@ -6,7 +6,6 @@ import { getLang, t } from "./i18n";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
-import { chiptune, EggMenu } from "./components/Cracktro";
 import { startRgb } from "./rgb";
 import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
@@ -86,15 +85,12 @@ const rescan = async () => {
 export default function App() {
   const screen = useStore((s) => s.screen);
   const settings = useStore((s) => s.settings);
-  const egg = useStore((s) => s.egg);
   const wheel = useStore((s) => s.wheel);
-  const rgb = useStore((s) => s.settings.eggs && s.settings.rgb);
-  const chip = useStore((s) => s.egg || (s.settings.eggs && s.settings.chip));
+  const rgb = useStore((s) => s.settings.theme === "rgb");
   useEffect(() => {
     document.body.classList.toggle("rgb", rgb);
     return rgb ? startRgb() : undefined;
   }, [rgb]);
-  useEffect(() => (chip ? chiptune() : undefined), [chip]);
   const bgRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
@@ -196,7 +192,6 @@ export default function App() {
       {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} onDone={landDice} />}
       <Search />
       <Confirm />
-      {egg && <EggMenu />}
       <Welcome />
       <PadKeyboard />
       <Toast />

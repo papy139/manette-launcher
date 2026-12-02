@@ -90,6 +90,7 @@ export function isDark(img: HTMLImageElement): boolean {
 
 export const THEMES: { v: string; label: string; a: Accent | null }[] = [
   { v: "auto", label: "Selon le jeu", a: null },
+  { v: "rgb", label: "RGB", a: { css: "#ece8df", on: "#0a0a0a" } },
   { v: "rose", label: "Rose néon", a: { css: "#ff4fa3", on: "#0a0a0a" } },
   { v: "cyan", label: "Cyan", a: { css: "#3de8ff", on: "#0a0a0a" } },
   { v: "vert", label: "Vert", a: { css: "#4ade80", on: "#0a0a0a" } },

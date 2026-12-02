@@ -353,7 +353,7 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
     const E = EFFECTS[mode];
     const idle = !enabled || !E || mode === "none";
     if (idle && clean) { last = 0; return; }
-    if (!idle && last && (t - last < DRAW_MS || t < hold)) return;
+    if (!idle && last && (t - last < DRAW_MS || (t < hold && !prism))) return;
     acc += last ? Math.min(t - last, 100) : DRAW_MS;
     last = t;
     c.clearRect(0, 0, W, H);

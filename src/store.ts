@@ -36,10 +36,6 @@ export interface Settings {
   theme: string;
   randHistory: number[];
   igdbTip: boolean;
-  rgb: boolean;
-  chip: boolean;
-  eggs: boolean;
-  eggFound: boolean;
 }
 export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
 export type FontKind = "neon" | "sport" | "systeme" | "terminal";
@@ -56,7 +52,7 @@ const split = (all: Game[], hideAdult: boolean) => ({
   games: all.filter((g) => !g.hidden && !(hideAdult && isAdult(g))),
   hiddenGames: all.filter((g) => g.hidden),
 });
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "jaquettes", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], igdbTip: false, rgb: false, chip: false, eggs: false, eggFound: false, vibration: true, theme: "auto", autostart: false, showRecent: true, trailerQ: "auto", onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1, lang: defaultLang() };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "jaquettes", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libPlatform: 0, libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], igdbTip: false, vibration: true, theme: "auto", autostart: false, showRecent: true, trailerQ: "auto", onboarded: false, hideAdult: false, showEpicFree: true, optsV: 1, lang: defaultLang() };
 function loadSettings(): Settings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
@@ -82,7 +78,6 @@ interface State {
   qmOpen: boolean;
   qmSub: QmSub;
   confirm: Game | null;
-  egg: boolean;
   search: boolean;
   libAdd: boolean;
   pageEdit: number | null;
@@ -106,7 +101,6 @@ interface State {
   setQm: (open: boolean) => void;
   setQmSub: (sub: QmSub) => void;
   setConfirm: (g: Game | null) => void;
-  setEgg: (on: boolean) => void;
   setSearch: (open: boolean) => void;
   setDice: (g: Game | null) => void;
   setWheel: (w: { strip: Game[]; win: number; total: number } | null) => void;
@@ -131,7 +125,6 @@ export const useStore = create<State>((set) => ({
   qmOpen: false,
   qmSub: null,
   confirm: null,
-  egg: false,
   search: false,
   libAdd: false,
   pageEdit: null,
@@ -159,7 +152,6 @@ export const useStore = create<State>((set) => ({
   setDice: (dice) => set({ dice }),
   setWheel: (wheel) => set({ wheel }),
   setReader: (reader) => set({ reader }),
-  setEgg: (egg) => set((s) => (s.egg === egg ? s : { egg })),
   setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
   setOpt: (p) => set((s) => {
     const settings = { ...s.settings, ...p };
