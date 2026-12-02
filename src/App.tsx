@@ -7,6 +7,7 @@ import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
 import { chiptune, EggMenu } from "./components/Cracktro";
+import { startRgb } from "./rgb";
 import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
 import { Roulette } from "./components/Roulette";
@@ -89,7 +90,10 @@ export default function App() {
   const wheel = useStore((s) => s.wheel);
   const rgb = useStore((s) => s.settings.eggs && s.settings.rgb);
   const chip = useStore((s) => s.egg || (s.settings.eggs && s.settings.chip));
-  useEffect(() => { document.body.classList.toggle("rgb", rgb); }, [rgb]);
+  useEffect(() => {
+    document.body.classList.toggle("rgb", rgb);
+    return rgb ? startRgb() : undefined;
+  }, [rgb]);
   useEffect(() => (chip ? chiptune() : undefined), [chip]);
   const bgRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
