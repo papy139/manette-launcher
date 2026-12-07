@@ -16,6 +16,8 @@ export const COMPONENTS: Record<string, string> = {
   "Installer le jeu": "Install the game",
   "Pas installé": "Not installed",
   "Lancer le jeu": "Launch the game",
+  "Page du magasin": "Store page",
+  "Ce jeu est sur plusieurs magasins : choisissez lequel ouvrir.": "This game is on several stores: choose which one to open.",
   "Ce jeu est disponible sur plusieurs plateformes : choisissez où l'installer.": "This game is available on several platforms: choose where to install it.",
   "Le jeu n'est pas installé. {store} va s'ouvrir pour l'installer.": "The game isn't installed. {store} will open to install it.",
   "Ce jeu ne peut pas être installé depuis l'app : ouvrez son launcher.": "This game can't be installed from the app: open its launcher.",

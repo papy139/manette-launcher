@@ -6,15 +6,15 @@ import { GameEdit } from "../components/GameEdit";
 import { Glyph } from "../components/Glyph";
 import { gameArt } from "../art";
 import { Ident } from "../components/Ident";
-import { ownExe } from "../components/Stores";
+import { ownExe, storePages } from "../components/Stores";
 import { press } from "../feedback";
 import { Facts, ICONS, sizeLabel } from "../icons";
 import { currentDevice, idleFor, onAction, type Action } from "../input";
 import { rollDice } from "../dice";
-import { launchGame } from "../launch";
+import { launchGame, openStorePage } from "../launch";
 import { onTrailerEnd, replayTrailer, setFrameShot, setTrailerLoop, setVolumeTarget } from "../media";
 import { shortDate, t } from "../i18n";
-import { moveInRow } from "../nav";
+import { lineMove, moveInRow } from "../nav";
 import { knownTime, inLang, REVIEW, shortPath } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
@@ -28,16 +28,6 @@ type Btn = "claim" | "play" | "dice" | "fav" | "store" | "edit" | "hide";
 
 const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", t(","))} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 
-const btnLine = (from: number, dir: 1 | -1): number | null => {
-  const boxes = [...document.querySelectorAll("#pActions > .btn")].map((e) => e.getBoundingClientRect());
-  const r = boxes[from];
-  if (!r) return null;
-  const next = boxes.map((b, i) => [b, i] as const).filter(([b]) => (dir > 0 ? b.top >= r.bottom - 2 : b.bottom <= r.top + 2));
-  if (!next.length) return null;
-  const line = dir > 0 ? Math.min(...next.map(([b]) => b.top)) : Math.max(...next.map(([b]) => b.top));
-  const mid = (b: DOMRect) => b.left + b.width / 2;
-  return next.filter(([b]) => Math.abs(b.top - line) < 4).reduce((a, c) => (Math.abs(mid(c[0]) - mid(r)) < Math.abs(mid(a[0]) - mid(r)) ? c : a))[1];
-};
 
 export function Page() {
   const visible = useStore((s) => s.screen === "page");
@@ -135,8 +125,8 @@ export function Page() {
       );
     }
     if (k === "store") {
-      SFX.ok();
-      invoke<boolean>("open_store", { gameId: g.id }).then((wait) => { if (wait) showToast(t("Epic Games s'ouvre, patiente un instant…")); }, () => showToast(t("Impossible d'ouvrir la page du magasin")));
+      if (storePages(g.stores).length > 1) { SFX.ok(); useStore.getState().setConfirm(g, true); }
+      else openStorePage(g);
     }
   };
 
@@ -176,12 +166,12 @@ export function Page() {
       SFX.move();
       setIdx(n);
     } else if (a === "down") {
-      const n = zone === "btn" ? btnLine(idx, 1) : null;
+      const n = zone === "btn" ? lineMove("#pActions > .btn", idx, 1) : null;
       if (n !== null) { SFX.move(); return setIdx(n); }
       if (zone === "shot" || !shots.length) return SFX.edge();
       SFX.rail(); setZone("shot"); setIdx(0);
     } else if (a === "up") {
-      const n = zone === "btn" ? btnLine(idx, -1) : null;
+      const n = zone === "btn" ? lineMove("#pActions > .btn", idx, -1) : null;
       if (n !== null) { SFX.move(); return setIdx(n); }
       if (zone === "btn") return SFX.edge();
       SFX.rail(); setZone("btn"); setIdx(0);

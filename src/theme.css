@@ -304,8 +304,8 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #pDesc.long { -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent); mask-image: linear-gradient(180deg, #000 45%, transparent); }
 #pActions { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: auto; padding-top: .4rem; flex: none; }
 #pActions .btn { white-space: nowrap; padding-right: 1.2em; }
-#pActions.many { flex-wrap: nowrap; gap: .5rem; font-size: .8em; }
-#pActions.many .btn { padding-left: .8em; padding-right: .9em; letter-spacing: .04em; }
+#pActions.many, body[data-input="pad"] #pActions:has(> .btn:nth-child(4)) { flex-wrap: nowrap; gap: .5rem; font-size: .8em; }
+#pActions.many .btn, body[data-input="pad"] #pActions:has(> .btn:nth-child(4)) .btn { padding-left: .8em; padding-right: .9em; letter-spacing: .04em; }
 #pActions .heartBtn { padding: .75em 1em; }
 #pActions .heartBtn .heart svg { width: 1.3em; height: 1.3em; }
 #pActions .btn.sel { background: var(--accent); color: var(--on-accent); }

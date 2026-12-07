@@ -27,3 +27,14 @@ export function visibleRange(sel: number, cols: number, total: number, rowsVisib
     firstRow,
   };
 }
+
+export const lineMove = (selector: string, from: number, dir: 1 | -1): number | null => {
+  const boxes = [...document.querySelectorAll(selector)].map((e) => e.getBoundingClientRect());
+  const r = boxes[from];
+  if (!r) return null;
+  const next = boxes.map((b, i) => [b, i] as const).filter(([b]) => (dir > 0 ? b.top >= r.bottom - 2 : b.bottom <= r.top + 2));
+  if (!next.length) return null;
+  const line = dir > 0 ? Math.min(...next.map(([b]) => b.top)) : Math.max(...next.map(([b]) => b.top));
+  const mid = (b: DOMRect) => b.left + b.width / 2;
+  return next.filter(([b]) => Math.abs(b.top - line) < 4).reduce((a, c) => (Math.abs(mid(c[0]) - mid(r)) < Math.abs(mid(a[0]) - mid(r)) ? c : a))[1];
+};

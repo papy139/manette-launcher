@@ -15,6 +15,7 @@ LOGOS["Steam Shortcuts"] = LOGOS.Steam!;
 LOGOS.Manuel = "M3 3h18v18H3zm2 4v12h14V7zm2.5 2.5h5v1.6h-5zm0 3.2h9v1.6h-9zm0 3.2h7v1.6h-7z";
 export const LABELS: Record<string, string> = { "Steam Shortcuts": "Raccourci Steam", Epic: "Epic Games", Manuel: "Ajouté à la main", Dossier: "Trouvé sur le disque", Heroic: "Heroic Games Launcher", Humble: "Humble App" };
 export const ownExe = (store: string) => store === "Manuel" || store === "Dossier";
+export const storePages = (stores: string) => [...new Set(stores.split(",").filter((s) => s && !ownExe(s)))];
 LOGOS.Dossier = "M2 5.5A1.5 1.5 0 0 1 3.5 4h5.2l2 2H20.5A1.5 1.5 0 0 1 22 7.5v11a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5z";
 
 export function Stores({ game }: { game: Game }) {

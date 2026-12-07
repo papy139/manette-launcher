@@ -89,6 +89,7 @@ interface State {
   qmOpen: boolean;
   qmSub: QmSub;
   confirm: Game | null;
+  pickStore: boolean;
   search: boolean;
   libAdd: boolean;
   pageEdit: number | null;
@@ -113,7 +114,7 @@ interface State {
   setDevice: (d: Device) => void;
   setQm: (open: boolean) => void;
   setQmSub: (sub: QmSub) => void;
-  setConfirm: (g: Game | null) => void;
+  setConfirm: (g: Game | null, pickStore?: boolean) => void;
   setSearch: (open: boolean) => void;
   setWheel: (w: { strip: Game[]; win: number; total: number; gold?: number[]; golden?: boolean } | null) => void;
   setReader: (open: boolean) => void;
@@ -140,6 +141,7 @@ export const useStore = create<State>((set) => ({
   qmOpen: false,
   qmSub: null,
   confirm: null,
+  pickStore: false,
   search: false,
   libAdd: false,
   pageEdit: null,
@@ -166,7 +168,7 @@ export const useStore = create<State>((set) => ({
   setDevice: (device) => set({ device }),
   setQm: (qmOpen) => set({ qmOpen, qmSub: null }),
   setQmSub: (qmSub) => set({ qmSub }),
-  setConfirm: (confirm) => set({ confirm }),
+  setConfirm: (confirm, pickStore = false) => set({ confirm, pickStore }),
   setSearch: (search) => set({ search }),
   kbd: null,
   openKbd: (kbd) => set({ kbd }),

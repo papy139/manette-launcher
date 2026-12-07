@@ -148,10 +148,13 @@ pub(crate) fn open_epic_when_ready(app: tauri::AppHandle, uri: String, web: Opti
 }
 
 #[tauri::command(async)]
-pub(crate) fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64) -> Result<bool, String> {
+pub(crate) fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: Option<String>) -> Result<bool, String> {
     let (sources, name, art) = {
         let conn = db.conn();
-        let sources = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?;
+        let sources: Vec<_> = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?.into_iter().filter(|s| store.as_ref().is_none_or(|w| &s.0 == w)).collect();
+        if sources.is_empty() {
+            return Err("magasin inconnu pour ce jeu".into());
+        }
         let (name, art): (String, Option<String>) =
             conn.query_row("SELECT name, art_appid FROM games WHERE id = ?1", [game_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
         (sources, name, art)
