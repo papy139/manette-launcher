@@ -21,8 +21,8 @@ pub(crate) fn game_platforms(db: State<Db>, game_id: i64) -> Result<Vec<Platform
     Ok(sources
         .into_iter()
         .map(|(store, id, installed)| Platform {
-            can_launch: launch::launch_uri(&store, &id).is_ok() || launch::exe_command(&store, &id).is_ok() || (store == "Xbox" && launch::xbox_ok(&id)),
-            can_install: launch::install_uri(&store, &id).is_ok() || (store == "Riot" && launch::exe_command(&store, &id).is_ok()),
+            can_launch: launch::action(&store, &id, false).is_ok(),
+            can_install: launch::action(&store, &id, true).is_ok(),
             store,
             installed,
         })

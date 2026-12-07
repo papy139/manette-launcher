@@ -23,32 +23,26 @@ pub(crate) fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, st
             .map(|s| s.1)
             .ok_or("plateforme inconnue pour ce jeu")?
     };
-    if store == "Xbox" {
-        if install || !launch::xbox_ok(&id) {
-            return Err("lancement impossible".into());
-        }
-        return std::process::Command::new(crate::system_exe("explorer.exe")).arg(format!("shell:AppsFolder\\{id}")).spawn().map(|_| ()).map_err(|e| e.to_string());
-    }
-    if launch::EXE_STORES.contains(&store.as_str()) {
-        if install && store != "Riot" {
-            return Err("installation impossible depuis l'app".into());
-        }
-        let (exe, args) = launch::exe_command(&store, &id)?;
-        let mut cmd = std::process::Command::new(&exe);
-        cmd.args(args);
-        if let Some(dir) = exe.parent() {
-            cmd.current_dir(dir);
-        }
-        return match cmd.spawn() {
-            Err(e) if e.raw_os_error() == Some(740) => app.opener().open_path(exe.display().to_string(), None::<&str>).map_err(|e| e.to_string()),
-            r => r.map(|_| ()).map_err(|e| e.to_string()),
-        };
-    }
     let epic = (store == "Epic").then(|| scan::epic_catalog(&programdata()).into_iter().find(|e| e.app == id)).flatten();
     let uri = match epic {
         Some(e) => launch::epic_uri(&e.namespace, &e.catalog, &e.app, install)?,
-        None if install => launch::install_uri(&store, &id)?,
-        None => launch::launch_uri(&store, &id)?,
+        None => match launch::action(&store, &id, install)? {
+            launch::Action::Uri(uri) => uri,
+            launch::Action::Xbox(id) => {
+                return std::process::Command::new(crate::system_exe("explorer.exe")).arg(format!("shell:AppsFolder\\{id}")).spawn().map(|_| ()).map_err(|e| e.to_string());
+            }
+            launch::Action::Exe(exe, args) => {
+                let mut cmd = std::process::Command::new(&exe);
+                cmd.args(args);
+                if let Some(dir) = exe.parent() {
+                    cmd.current_dir(dir);
+                }
+                return match cmd.spawn() {
+                    Err(e) if e.raw_os_error() == Some(740) => app.opener().open_path(exe.display().to_string(), None::<&str>).map_err(|e| e.to_string()),
+                    r => r.map(|_| ()).map_err(|e| e.to_string()),
+                };
+            }
+        },
     };
     if install && store == "Epic" && !epic_running() {
         open_epic_when_ready(app, uri, None);
@@ -203,14 +197,7 @@ pub(crate) async fn free_games() -> Result<Vec<meta::FreeGame>, String> {
 
 #[tauri::command(async)]
 pub(crate) fn open_free(app: tauri::AppHandle, store: String, id: String) -> Result<bool, String> {
-    let steam_ok = launch::valid_steam(&id);
-    let epic_ok = !id.is_empty() && id.len() <= 120 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'/') && !id.contains("//");
-    let (native, web) = match store.as_str() {
-        "Steam" if steam_ok => (format!("steam://store/{id}"), format!("https://store.steampowered.com/app/{id}")),
-        "Epic" if epic_ok => (format!("com.epicgames.launcher://store/p/{id}"), format!("https://store.epicgames.com/fr/p/{id}")),
-        _ => return Err("page refusée".into()),
-    };
-    open_first(app, vec![native, web])
+    open_first(app, launch::free_page(&store, &id)?)
 }
 
 #[tauri::command(async)]

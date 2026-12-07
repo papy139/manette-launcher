@@ -59,6 +59,39 @@ pub fn launch_uri(store: &str, id: &str) -> Result<String, String> {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub enum Action {
+    Uri(String),
+    Exe(std::path::PathBuf, Vec<String>),
+    Xbox(String),
+}
+
+pub fn action(store: &str, id: &str, install: bool) -> Result<Action, String> {
+    if store == "Xbox" {
+        return if install || !xbox_ok(id) { Err("lancement impossible".into()) } else { Ok(Action::Xbox(id.to_string())) };
+    }
+    if EXE_STORES.contains(&store) {
+        if install && store != "Riot" {
+            return Err("installation impossible depuis l'app".into());
+        }
+        return exe_command(store, id).map(|(exe, args)| Action::Exe(exe, args));
+    }
+    if install { install_uri(store, id) } else { launch_uri(store, id) }.map(Action::Uri)
+}
+
+fn steam_page(id: &str) -> Vec<String> {
+    vec![format!("steam://store/{id}"), format!("https://store.steampowered.com/app/{id}")]
+}
+
+pub fn free_page(store: &str, slug: &str) -> Result<Vec<String>, String> {
+    let epic_ok = !slug.is_empty() && slug.len() <= 120 && slug.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'/') && !slug.contains("//");
+    match store {
+        "Steam" if valid_steam(slug) => Ok(steam_page(slug)),
+        "Epic" if epic_ok => Ok(vec![format!("com.epicgames.launcher://store/p/{slug}"), format!("https://store.epicgames.com/fr/p/{slug}")]),
+        _ => Err("page refusée".into()),
+    }
+}
+
 pub fn epic_uri(namespace: &str, catalog: &str, app: &str, install: bool) -> Result<String, String> {
     if ![namespace, catalog, app].iter().all(|p| valid_epic(p)) {
         return Err("identifiant Epic refusé".into());
@@ -79,11 +112,10 @@ pub fn install_uri(store: &str, id: &str) -> Result<String, String> {
 pub fn store_targets(sources: &[(String, String, bool)], name: &str, art: Option<&str>, gog: Option<&str>) -> Vec<String> {
     let q = enc(name);
     let has = |store: &str| sources.iter().find(|s| s.0 == store).map(|s| s.1.as_str());
-    let steam = |id: &str| vec![format!("steam://store/{id}"), format!("https://store.steampowered.com/app/{id}")];
     let web = |url: String| vec![url];
     let search = |store: &str| web(format!("https://www.google.com/search?q={q}%20{}", enc(store)));
     if let Some(id) = has("Steam") {
-        return if valid_steam(id) { steam(id) } else { web(format!("https://store.steampowered.com/search/?term={q}")) };
+        return if valid_steam(id) { steam_page(id) } else { web(format!("https://store.steampowered.com/search/?term={q}")) };
     }
     if let Some(id) = has("Xbox").or(has("Microsoft Store")) {
         let search = format!("https://apps.microsoft.com/search?query={q}");
@@ -123,7 +155,7 @@ pub fn store_targets(sources: &[(String, String, bool)], name: &str, art: Option
         }
     }
     match art.filter(|id| valid_steam(id)) {
-        Some(id) => steam(id),
+        Some(id) => steam_page(id),
         None => web(format!("https://store.steampowered.com/search/?term={q}")),
     }
 }
@@ -178,6 +210,39 @@ mod tests {
         let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()) + r"\System32\notepad.exe";
         assert_eq!(exe_command("Manuel", &sys).map(|c| c.1.len()), Ok(0));
         assert_eq!(exe_command("Riot", &format!("{sys}|valorant|live")).map(|c| c.1), Ok(vec!["--launch-product=valorant".to_string(), "--launch-patchline=live".to_string()]));
+    }
+
+    #[test]
+    fn actions_per_store() {
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()) + r"\System32\notepad.exe";
+        let uri = |s: &str| Ok(Action::Uri(s.to_string()));
+        assert_eq!(action("Steam", "620", false), uri("steam://rungameid/620"));
+        assert_eq!(action("Steam", "620", true), uri("steam://install/620"));
+        assert_eq!(action("Epic", "Fortnite", true), uri("com.epicgames.launcher://apps/Fortnite?action=install"));
+        assert_eq!(action("Ubisoft Connect", "635", true), uri("uplay://install/635"));
+        assert_eq!(action("Heroic", "gog|abc", false), uri("heroic://launch?appName=abc&runner=gog"));
+        assert!(action("Heroic", "gog|abc", true).is_err());
+        assert!(action("Amazon Games", "amzn1.x", true).is_err());
+        assert_eq!(action("Xbox", "Microsoft.Halo_8wekyb3d8bbwe!Game", false), Ok(Action::Xbox("Microsoft.Halo_8wekyb3d8bbwe!Game".to_string())));
+        assert!(action("Xbox", "Microsoft.Halo_8wekyb3d8bbwe!Game", true).is_err());
+        assert!(action("Xbox", "bad id", false).is_err());
+        assert_eq!(action("Manuel", &sys, false), Ok(Action::Exe(sys.clone().into(), vec![])));
+        assert!(action("GOG", &sys, true).is_err());
+        assert!(action("GOG", r"C:\nope\game.exe", false).is_err());
+        let riot = format!("{sys}|valorant|live");
+        assert_eq!(action("Riot", &riot, true), action("Riot", &riot, false));
+        assert!(matches!(action("Riot", &riot, true), Ok(Action::Exe(_, a)) if a.len() == 2));
+        assert!(action("Inconnu", "1", false).is_err());
+    }
+
+    #[test]
+    fn free_pages() {
+        assert_eq!(free_page("Steam", "620"), Ok(vec!["steam://store/620".to_string(), "https://store.steampowered.com/app/620".to_string()]));
+        assert_eq!(free_page("Epic", "p/hades"), Ok(vec!["com.epicgames.launcher://store/p/p/hades".to_string(), "https://store.epicgames.com/fr/p/p/hades".to_string()]));
+        assert!(free_page("Epic", "a//b").is_err());
+        assert!(free_page("Epic", "a?b").is_err());
+        assert!(free_page("Steam", "62a").is_err());
+        assert!(free_page("GOG", "1").is_err());
     }
 
     #[test]
