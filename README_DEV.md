@@ -40,6 +40,17 @@ La base est créée dans `%APPDATA%\dev.local.manettelauncher\library.db`.
 **Fusion des doublons.** Deux entrées ne deviennent un seul jeu que si leur nom normalisé est identique
 et non vide **et** qu'elles viennent de magasins différents. Deux jeux Steam ne sont jamais fusionnés.
 
+## Ajouter un magasin
+
+1. **Détection** : `src-tauri/src/stores.rs`, une fonction qui renvoie les jeux trouvés, appelée dans `installed()` ;
+   ajouter le nom dans `DETECTED` (et dans `failed` si la lecture peut échouer). Où le magasin range ses jeux : `docs/sources-de-jeux.md`.
+2. **Lancer / installer** : `src-tauri/src/launch.rs`. Lien du magasin → `launch_uri` (et `install_uri` s'il sait installer) ;
+   programme lancé directement → ajouter le nom à `EXE_STORES`. `action()` décide pour l'interface et pour le lancement, rien d'autre à toucher.
+   Page magasin du jeu → `store_targets`. Chaque identifiant est validé avant de construire un lien (ajouter un test dans `launch.rs`).
+3. **Temps de jeu** : `src-tauri/src/track.rs`, `targets()` si le magasin ne compte pas le temps lui-même.
+4. **Interface** : `src/components/Stores.tsx`, logo dans `LOGOS` et nom affiché dans `LABELS` (+ traduction anglaise dans `src/locales/`).
+   Filtres de la bibliothèque : `PLATFORMS` dans `src/rails.ts` (sinon il tombe dans « Autres »).
+
 ## Sécurité
 
 - CSP stricte, permissions Tauri réduites au minimum.
