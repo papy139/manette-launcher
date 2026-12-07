@@ -155,7 +155,7 @@ function LoadStep({ next }: { next: (needKey: boolean) => void }) {
           <li key={label} className={i < doneCount ? "ok" : i === doneCount ? "now" : ""}>
             <b>{i < doneCount ? "✓" : ""}</b>
             <span>{t(label)}</span>
-            <em>{i < doneCount && n !== null ? (n ? t("{n} jeux", { n: n.toLocaleString(locale()) }) : t("aucun")) : ""}</em>
+            <em>{i < doneCount && n !== null ? (n > 1 ? t("{n} jeux", { n: n.toLocaleString(locale()) }) : n ? t("1 jeu") : t("aucun")) : ""}</em>
           </li>
         ))}
       </ul>

@@ -15,14 +15,14 @@ pub struct Found {
     pub dir: Option<String>,
 }
 
-pub fn steam_installed() -> Vec<Found> {
-    let Ok(steam) = steamlocate::SteamDir::locate() else { return vec![] };
-    let Ok(libraries) = steam.libraries() else { return vec![] };
-    libraries
+pub fn steam_installed() -> Option<Vec<Found>> {
+    let Ok(steam) = steamlocate::SteamDir::locate() else { return Some(vec![]) };
+    let libraries = steam.libraries().ok()?;
+    Some(libraries
         .filter_map(Result::ok)
-        .flat_map(|lib| lib.apps().filter_map(Result::ok).collect::<Vec<_>>())
-        .filter(|app| app.app_id != 228980)
-        .filter_map(|app| {
+        .flat_map(|lib| lib.apps().filter_map(Result::ok).map(|app| (lib.resolve_app_dir(&app), app)).collect::<Vec<_>>())
+        .filter(|(_, app)| app.app_id != 228980)
+        .filter_map(|(dir, app)| {
             let flags = app.state_flags.map_or(4, |f| f.0);
             Some(Found {
                 store: "Steam",
@@ -31,10 +31,10 @@ pub fn steam_installed() -> Vec<Found> {
                 size: app.size_on_disk.filter(|&s| s > 0).map(|s| s as i64),
                 update: flags & 2 != 0 || flags & 4 == 0,
                 update_size: app.bytes_to_download.map(|t| t.saturating_sub(app.bytes_downloaded.unwrap_or(0)) as i64).filter(|&n| n > 0),
-                dir: None,
+                dir: Some(dir.display().to_string()),
             })
         })
-        .collect()
+        .collect())
 }
 
 #[derive(Deserialize)]
@@ -47,29 +47,36 @@ struct EpicItem {
     #[serde(default)]
     main_game_app_name: String,
     #[serde(default)]
+    app_categories: Vec<String>,
+    #[serde(default)]
     install_size: i64,
     #[serde(default)]
     install_location: String,
 }
 
 pub fn parse_epic_item(json: &str) -> Option<Found> {
-    let it: EpicItem = serde_json::from_str(json).ok()?;
+    let it: EpicItem = serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()?;
     let is_dlc = !it.main_game_app_name.is_empty() && it.main_game_app_name != it.app_name;
-    if it.incomplete || is_dlc || it.app_name.is_empty() {
+    if it.incomplete || is_dlc || it.app_name.is_empty() || it.app_categories.iter().any(|c| c == "engines") {
         return None;
     }
     let dir = Some(it.install_location).filter(|d| !d.is_empty());
     Some(Found { store: "Epic", id: it.app_name, name: it.display_name, size: (it.install_size > 0).then_some(it.install_size), dir, ..Default::default() })
 }
 
-pub fn epic_installed(manifests: &Path) -> Vec<Found> {
-    let Ok(entries) = std::fs::read_dir(manifests) else { return vec![] };
-    entries
-        .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|x| x == "item"))
-        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-        .filter_map(|json| parse_epic_item(&json))
-        .collect()
+pub fn epic_installed(manifests: &Path) -> Option<Vec<Found>> {
+    let entries = match std::fs::read_dir(manifests) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(vec![]),
+        Err(_) => return None,
+    };
+    let mut found = vec![];
+    for path in entries.flatten().map(|e| e.path()) {
+        if path.extension().is_some_and(|x| x == "item") && std::fs::metadata(&path).is_ok_and(|m| m.len() < 1 << 20) {
+            found.extend(std::fs::read_to_string(&path).ok().and_then(|t| parse_epic_item(&t)));
+        }
+    }
+    Some(found)
 }
 
 #[derive(Debug, PartialEq)]
@@ -120,11 +127,23 @@ pub fn parse_epic_catalog(raw: &[u8]) -> Vec<EpicEntry> {
                 tall: image("DieselGameBoxTall", "w=400&h=533"),
                 wide: image("DieselGameBox", "w=1280&h=720"),
                 desc: it["description"].as_str().map(|d| d.trim().to_string()).filter(|d| !d.is_empty()),
-                app: it["releaseInfo"].as_array()?.first()?["appId"].as_str()?.to_string(),
+                app: it["releaseInfo"].as_array().and_then(|r| r.iter().find(|x| x["platform"].as_array().is_some_and(|p| p.iter().any(|v| v == "Windows"))).or(r.first()))?["appId"].as_str()?.to_string(),
                 namespace: it["namespace"].as_str()?.to_string(),
                 catalog: it["id"].as_str()?.to_string(),
                 title: it["title"].as_str()?.trim().to_string(),
             })
+        })
+        .collect()
+}
+
+pub fn epic_owned(programdata: &Path) -> Vec<(String, String, String, bool)> {
+    let raw = std::fs::read(programdata.join(r"Epic\EpicGamesLauncher\Data\Catalog\catcache.bin")).unwrap_or_default();
+    let Ok(items) = serde_json::from_slice::<Vec<serde_json::Value>>(&b64(&raw)) else { return vec![] };
+    items
+        .iter()
+        .filter_map(|it| {
+            let game = it["categories"].as_array().into_iter().flatten().any(|c| c["path"] == "games");
+            Some((it["id"].as_str()?.to_string(), it["namespace"].as_str()?.to_string(), it["title"].as_str().unwrap_or_default().trim().to_string(), game))
         })
         .collect()
 }
@@ -139,7 +158,7 @@ pub fn sync_owned(conn: &mut Connection, store: &str, owned: &[(String, String)]
     let tx = conn.transaction()?;
     let mut added = 0;
     for (id, name) in owned {
-        let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM game_sources WHERE store = ?1 AND store_id = ?2)", params![store, id], |r| r.get(0))?;
+        let known: bool = tx.prepare_cached("SELECT EXISTS (SELECT 1 FROM game_sources WHERE store = ?1 AND store_id = ?2)")?.query_row( params![store, id], |r| r.get(0))?;
         if !known && add_game(&tx, store, id, name, false, 0, 0)? {
             added += 1;
         }
@@ -153,9 +172,8 @@ fn add_game(tx: &Transaction, store: &str, id: &str, name: &str, installed: bool
     let same: Option<i64> = if norm.is_empty() {
         None
     } else {
-        tx.query_row(
-            "SELECT g.id FROM games g WHERE g.norm = ?1
-             AND NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id = g.id AND s.store = ?2) LIMIT 1",
+        tx.prepare_cached("SELECT g.id FROM games g WHERE g.norm = ?1
+             AND NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id = g.id AND s.store = ?2) ORDER BY g.id LIMIT 1")?.query_row(
             params![norm, store],
             |r| r.get(0),
         )
@@ -164,13 +182,12 @@ fn add_game(tx: &Transaction, store: &str, id: &str, name: &str, installed: bool
     let game_id = match same {
         Some(id) => id,
         None => {
-            tx.execute("INSERT INTO games (name, norm, added_at) VALUES (?1, ?2, ?3)", params![name.trim(), norm, now()])?;
+            tx.prepare_cached("INSERT INTO games (name, norm, added_at) VALUES (?1, ?2, ?3)")?.execute( params![name.trim(), norm, now()])?;
             tx.last_insert_rowid()
         }
     };
-    tx.execute(
-        "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions, last_played)
-         VALUES (?1, ?2, ?3, ?4, ?5, 0, NULLIF(?6, 0))",
+    tx.prepare_cached("INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions, last_played)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, NULLIF(?6, 0))")?.execute(
         params![game_id, store, id, installed, playtime, last],
     )?;
     Ok(same.is_none())
@@ -181,6 +198,7 @@ pub fn add_manual(conn: &mut Connection, path: &str, name: &str) -> rusqlite::Re
     let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM game_sources WHERE store = 'Manuel' AND store_id = ?1)", [path], |r| r.get(0))?;
     if !known {
         add_game(&tx, "Manuel", path, name, true, 0, 0)?;
+        tx.execute("UPDATE games SET hidden = 0 WHERE id = (SELECT game_id FROM game_sources WHERE store = 'Manuel' AND store_id = ?1)", [path])?;
     }
     tx.commit()?;
     Ok(!known)
@@ -189,14 +207,16 @@ pub fn add_manual(conn: &mut Connection, path: &str, name: &str) -> rusqlite::Re
 pub fn rename_merge(conn: &mut Connection, game_id: i64, name: &str) -> rusqlite::Result<Option<i64>> {
     let norm = normalize(name);
     let tx = conn.transaction()?;
-    let target: Option<i64> = tx.query_row("SELECT id FROM games WHERE norm = ?1 AND id != ?2 LIMIT 1", params![norm, game_id], |r| r.get(0)).optional()?;
+    let target: Option<i64> = if norm.is_empty() { None } else { tx.query_row("SELECT id FROM games WHERE norm = ?1 AND id != ?2 AND NOT EXISTS (SELECT 1 FROM game_sources a JOIN game_sources b ON a.store = b.store WHERE a.game_id = ?2 AND b.game_id = games.id) LIMIT 1", params![norm, game_id], |r| r.get(0)).optional()? };
     match target {
         Some(t) => {
             tx.execute("UPDATE game_sources SET game_id = ?1 WHERE game_id = ?2", params![t, game_id])?;
             tx.execute(
                 "UPDATE games SET custom_art = coalesce(custom_art, (SELECT custom_art FROM games WHERE id = ?2)),
                  note = coalesce(note, (SELECT note FROM games WHERE id = ?2)),
-                 favorite = max(favorite, (SELECT favorite FROM games WHERE id = ?2)) WHERE id = ?1",
+                 favorite = max(favorite, (SELECT favorite FROM games WHERE id = ?2)),
+                 finished = max(finished, (SELECT finished FROM games WHERE id = ?2)),
+                 added_at = coalesce(min(added_at, (SELECT added_at FROM games WHERE id = ?2)), added_at, (SELECT added_at FROM games WHERE id = ?2)) WHERE id = ?1",
                 params![t, game_id],
             )?;
             tx.execute("DELETE FROM games WHERE id = ?1", [game_id])?;
@@ -211,7 +231,8 @@ pub fn rename_merge(conn: &mut Connection, game_id: i64, name: &str) -> rusqlite
 
 pub fn remove_manual(conn: &mut Connection, game_id: i64) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
-    tx.execute("DELETE FROM game_sources WHERE game_id = ?1 AND store = 'Manuel'", [game_id])?;
+    tx.execute("INSERT OR IGNORE INTO settings (k, v) SELECT 'removed_dir:' || store_id, '1' FROM game_sources WHERE game_id = ?1 AND store IN ('Manuel', 'Dossier')", [game_id])?;
+    tx.execute("DELETE FROM game_sources WHERE game_id = ?1 AND store IN ('Manuel', 'Dossier')", [game_id])?;
     tx.execute("DELETE FROM games WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM game_sources WHERE game_id = ?1)", [game_id])?;
     tx.commit()
 }
@@ -231,11 +252,10 @@ pub fn clean_name(raw: &str) -> String {
     if !s.contains(' ') {
         s = s.replace(['.', '_'], " ");
     }
-    if let Some((left, group)) = s.rsplit_once('-') {
-        if !group.trim().is_empty() && group.len() <= 12 && left.trim().len() > 1 && group.chars().all(|c| c.is_ascii_alphanumeric() && !c.is_lowercase()) {
+    if let Some((left, group)) = s.rsplit_once('-')
+        && group.len() >= 3 && group.len() <= 12 && left.trim().len() > 1 && group.chars().all(|c| c.is_ascii_alphanumeric() && !c.is_lowercase()) && group.chars().any(|c| c.is_ascii_alphabetic()) && !group.chars().all(|c| "IVXL".contains(c)) {
             s = left.to_string();
         }
-    }
     let words: Vec<&str> = s.split_whitespace().collect();
     let keep = words.iter().position(|w| {
         let l = w.to_lowercase();
@@ -274,7 +294,7 @@ fn stem_name(stem: &str) -> String {
 }
 
 pub fn manual_name(path: &Path) -> String {
-    const GENERIC: [&str; 13] = ["bin", "binaries", "engine", "win64", "win32", "x64", "x86", "game", "retail", "shipping", "client", "app", "windows"];
+    const GENERIC: [&str; 22] = ["bin", "binaries", "engine", "win64", "win32", "x64", "x86", "game", "retail", "shipping", "client", "app", "windows", "release", "debug", "bin64", "bin32", "x86_64", "win_x64", "windows64", "windowsnoeditor", "build"];
     const PLACES: [&str; 14] = ["downloads", "téléchargements", "desktop", "bureau", "documents", "games", "jeux", "program files", "program files (x86)", "programs", "common", "users", "user", "public"];
     path.ancestors()
         .skip(1)
@@ -290,39 +310,50 @@ pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-pub fn sync_installed(conn: &mut Connection, found: &[Found]) -> rusqlite::Result<usize> {
+pub fn sync_installed(conn: &mut Connection, found: &[Found], failed: &[&str]) -> rusqlite::Result<usize> {
     let tx = conn.transaction()?;
     let before: HashSet<(String, String)> = {
         let mut stmt = tx.prepare("SELECT store, store_id FROM game_sources WHERE installed = 1")?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
-    for store in crate::stores::DETECTED {
-        tx.execute("UPDATE game_sources SET installed = 0 WHERE store = ?1", [store])?;
+    for store in crate::stores::DETECTED.iter().filter(|s| !failed.contains(s)) {
+        tx.prepare_cached("UPDATE game_sources SET installed = 0 WHERE store = ?1")?.execute( [store])?;
     }
     let mut added = 0;
+    let mut exact = Vec::with_capacity(found.len());
     for f in found {
-        let mut known = tx.execute("UPDATE game_sources SET installed = 1 WHERE store = ?1 AND store_id = ?2", params![f.store, f.id])?;
+        exact.push(tx.prepare_cached("UPDATE game_sources SET installed = 1 WHERE store = ?1 AND store_id = ?2")?.execute( params![f.store, f.id])?);
+    }
+    for (f, mut known) in found.iter().zip(exact) {
         if known == 0 && f.id.contains('\\') {
-            known = tx.execute(
-                "UPDATE game_sources SET store_id = ?1, installed = 1 WHERE rowid = (SELECT s.rowid FROM game_sources s JOIN games g ON g.id = s.game_id
-                 WHERE s.store = ?2 AND s.installed = 0 AND g.norm = ?3 LIMIT 1)",
-                params![f.id, f.store, normalize(&f.name)],
-            )?;
+            let old = tx.prepare_cached("SELECT s.rowid, s.store_id, s.dir, g.norm = ?2 FROM game_sources s JOIN games g ON g.id = s.game_id
+                 WHERE s.store = ?1 AND s.installed = 0 AND (g.norm = ?2 OR s.dir = ?3) ORDER BY s.rowid")?
+                .query_map(params![f.store, normalize(&f.name), f.dir], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, bool>(3)?)))?
+                .filter_map(Result::ok)
+                .find(|(_, p, d, same)| (d.as_deref().and_then(crate::track::folder).is_some() && *d == f.dir)
+                    || (*same && p.get(..3).is_some_and(|d| Path::new(d).exists()) && !Path::new(p).exists()));
+            if let Some((rowid, ..)) = old {
+                known = tx.prepare_cached("UPDATE game_sources SET store_id = ?1, installed = 1 WHERE rowid = ?2")?.execute(params![f.id, rowid])?;
+            }
         }
         if known == 0 && add_game(&tx, f.store, &f.id, &f.name, true, 0, 0)? {
             added += 1;
         }
-        let fresh = !before.contains(&(f.store.to_string(), f.id.clone()));
-        tx.execute(
-            "UPDATE game_sources SET size = coalesce(?3, size), needs_update = ?4, dir = coalesce(?5, dir),
-             installed_at = CASE WHEN ?6 THEN ?7 ELSE installed_at END, update_size = ?8 WHERE store = ?1 AND store_id = ?2",
+        let fresh = !before.contains(&(f.store.to_string(), f.id.clone()))
+            && tx.prepare_cached("SELECT 1 FROM game_sources WHERE store = ?1 AND store_id = ?2 AND ?3 IS NOT NULL AND dir = ?3 AND installed_at IS NOT NULL")?
+                .query_row(params![f.store, f.id, f.dir], |_| Ok(())).optional()?.is_none();
+        tx.prepare_cached("UPDATE game_sources SET size = CASE WHEN ?3 IS NOT NULL THEN ?3 WHEN ?6 THEN NULL ELSE size END, needs_update = ?4, dir = coalesce(?5, dir),
+             installed_at = CASE WHEN ?6 THEN ?7 ELSE installed_at END, update_size = ?8 WHERE store = ?1 AND store_id = ?2")?.execute(
             params![f.store, f.id, f.size, f.update, f.dir, fresh, now(), f.update_size],
         )?;
     }
     tx.commit()?;
     Ok(added)
 }
+
+pub type Names = HashMap<u32, (String, String)>;
+pub type Owned = (Vec<Played>, Names);
 
 #[derive(Debug, PartialEq)]
 pub struct Played {
@@ -397,7 +428,7 @@ impl<'a> Cur<'a> {
     }
 }
 
-pub fn appinfo_names(data: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, (String, String)> {
+fn appinfo_each<T>(data: &[u8], wanted: &HashSet<u32>, mut read: impl FnMut(&mut Cur, Option<&[String]>) -> Option<T>) -> HashMap<u32, T> {
     let mut out = HashMap::new();
     let mut c = Cur { b: data, p: 0 };
     let magic = c.u32();
@@ -416,13 +447,17 @@ pub fn appinfo_names(data: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, (String
         let Some(end) = c.u32().map(|size| c.p + size as usize) else { break };
         if wanted.contains(&appid) {
             let mut kv = Cur { b: data.get(..end).unwrap_or(&[]), p: c.p + 60 };
-            if let Some(found) = common_name_type(&mut kv, strings.as_deref()) {
-                out.insert(appid, found);
+            if let Some(v) = read(&mut kv, strings.as_deref()) {
+                out.insert(appid, v);
             }
         }
         c.p = end;
     }
     out
+}
+
+pub fn appinfo_names(data: &[u8], wanted: &HashSet<u32>) -> Names {
+    appinfo_each(data, wanted, common_name_type)
 }
 
 #[derive(Debug)]
@@ -451,7 +486,10 @@ impl Kv {
     }
 }
 
-fn parse_kv(c: &mut Cur, strings: Option<&[String]>) -> Option<Kv> {
+fn parse_kv(c: &mut Cur, strings: Option<&[String]>, depth: u8) -> Option<Kv> {
+    if depth > 64 {
+        return None;
+    }
     let mut out = vec![];
     loop {
         let t = c.u8()?;
@@ -463,7 +501,7 @@ fn parse_kv(c: &mut Cur, strings: Option<&[String]>) -> Option<Kv> {
             None => c.cstr()?,
         };
         let v = match t {
-            0 => parse_kv(c, strings)?,
+            0 => parse_kv(c, strings, depth + 1)?,
             1 => Kv::S(c.cstr()?),
             2 | 4 | 6 => Kv::N(i32::from_le_bytes(c.take(4)?.try_into().ok()?) as i64),
             3 => Kv::N(f32::from_le_bytes(c.take(4)?.try_into().ok()?) as i64),
@@ -476,7 +514,7 @@ fn parse_kv(c: &mut Cur, strings: Option<&[String]>) -> Option<Kv> {
 
 fn install_size(app: &Kv, lang: &str) -> Option<i64> {
     let Some(Kv::M(depots)) = app.get("depots") else { return None };
-    let mut total = 0;
+    let mut total: i64 = 0;
     for (id, d) in depots {
         if !id.bytes().all(|b| b.is_ascii_digit()) || d.get("dlcappid").is_some() || d.get("sharedinstall").is_some() {
             continue;
@@ -487,39 +525,16 @@ fn install_size(app: &Kv, lang: &str) -> Option<i64> {
         if (!os.is_empty() && !os.contains("windows")) || (!language.is_empty() && language != lang) {
             continue;
         }
-        total += d.get("manifests").and_then(|m| m.get("public")).and_then(|p| p.get("size")).and_then(Kv::num).unwrap_or(0);
+        total = total.saturating_add(d.get("manifests").and_then(|m| m.get("public")).and_then(|p| p.get("size")).and_then(Kv::num).unwrap_or(0).max(0));
     }
     (total > 0).then_some(total)
 }
 
 pub fn appinfo_sizes(data: &[u8], wanted: &HashSet<u32>, lang: &str) -> HashMap<u32, i64> {
-    let mut out = HashMap::new();
-    let mut c = Cur { b: data, p: 0 };
-    let magic = c.u32();
-    c.u32();
-    let strings: Option<Vec<String>> = match magic {
-        Some(0x0756_4429) => {
-            let Some(off) = c.take(8).and_then(|b| Some(u64::from_le_bytes(b.try_into().ok()?) as usize)) else { return out };
-            let mut t = Cur { b: data, p: off };
-            let Some(v) = t.u32().and_then(|n| (0..n).map(|_| t.cstr()).collect()) else { return out };
-            Some(v)
-        }
-        Some(0x0756_4428) => None,
-        _ => return out,
-    };
-    while let Some(appid) = c.u32().filter(|&a| a != 0) {
-        let Some(end) = c.u32().map(|size| c.p + size as usize) else { break };
-        if wanted.contains(&appid) {
-            let mut kv = Cur { b: data.get(..end).unwrap_or(&[]), p: c.p + 60 };
-            let root = parse_kv(&mut kv, strings.as_deref());
-            let app = root.as_ref().map(|r| r.get("appinfo").unwrap_or(r));
-            if let Some(size) = app.and_then(|a| install_size(a, lang)) {
-                out.insert(appid, size);
-            }
-        }
-        c.p = end;
-    }
-    out
+    appinfo_each(data, wanted, |kv, strings| {
+        let root = parse_kv(kv, strings, 0)?;
+        install_size(root.get("appinfo").unwrap_or(&root), lang)
+    })
 }
 
 pub fn dir_size(path: &Path) -> u64 {
@@ -578,7 +593,7 @@ fn common_name_type(c: &mut Cur, strings: Option<&[String]>) -> Option<(String, 
     Some((name?, kind.unwrap_or_default()))
 }
 
-pub fn steam_played() -> (Vec<Played>, HashMap<u32, (String, String)>) {
+pub fn steam_played(installed: &[u32]) -> Owned {
     let Ok(steam) = steamlocate::SteamDir::locate() else { return Default::default() };
     let account = crate::steamapi::steam_id()
         .and_then(|id| id.parse::<u64>().ok())
@@ -601,21 +616,20 @@ pub fn steam_played() -> (Vec<Played>, HashMap<u32, (String, String)>) {
         }
         same
     });
-    let wanted = played.iter().map(|p| p.appid).collect();
+    let wanted = played.iter().map(|p| p.appid).chain(installed.iter().copied()).collect();
     let names = std::fs::read(steam.path().join(r"appcache\appinfo.vdf"))
         .map(|d| appinfo_names(&d, &wanted))
         .unwrap_or_default();
     (played, names)
 }
 
-pub fn sync_played(conn: &mut Connection, played: &[Played], names: &HashMap<u32, (String, String)>) -> rusqlite::Result<usize> {
+pub fn sync_played(conn: &mut Connection, played: &[Played], names: &Names) -> rusqlite::Result<usize> {
     let tx = conn.transaction()?;
     let mut added = 0;
     for p in played {
         let id = p.appid.to_string();
-        let known = tx.execute(
-            "UPDATE game_sources SET playtime = max(playtime, ?1), last_played = NULLIF(max(coalesce(last_played, 0), ?2), 0)
-             WHERE store = 'Steam' AND store_id = ?3",
+        let known = tx.prepare_cached("UPDATE game_sources SET playtime = max(playtime, ?1), last_played = NULLIF(max(coalesce(last_played, 0), ?2), 0)
+             WHERE store = 'Steam' AND store_id = ?3")?.execute(
             params![p.minutes * 60, p.last, id],
         )?;
         if known > 0 {
@@ -649,6 +663,11 @@ mod tests {
         assert_eq!(manual_name(Path::new(r"C:\Users\Pierre\Desktop\MoonSweepers.exe")), "Moon Sweepers");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\celeste.exe")), "Celeste");
         assert_eq!(manual_name(Path::new(r"D:\hollow_knight.exe")), "Hollow Knight");
+        assert_eq!(manual_name(Path::new(r"C:\Users\Pierre\Downloads\celeste.exe")), "Celeste");
+        assert_eq!(manual_name(Path::new(r"D:\Jeux\Hades\Release\x64\Hades.exe")), "Hades");
+        assert_eq!(clean_name("Half-Life-2"), "Half-Life-2");
+        assert_eq!(clean_name("Warcraft-III"), "Warcraft-III");
+        assert_eq!(clean_name("Some.Game-CODEX"), "Some Game");
     }
 
     #[test]
@@ -662,12 +681,23 @@ mod tests {
         let m: i64 = conn.query_row("SELECT game_id FROM game_sources WHERE store = 'Manuel'", [], |r| r.get(0)).unwrap();
         conn.execute("UPDATE games SET note = 'n' WHERE id = ?1", [m]).unwrap();
         assert_eq!(rename_merge(&mut conn, m, "Autre").unwrap(), None);
+        let e = add_manual(&mut conn, r"C:\y\a.exe", "®").map(|_| conn.query_row("SELECT game_id FROM game_sources WHERE store_id = 'C:\\y\\a.exe'", [], |r| r.get::<_, i64>(0)).unwrap()).unwrap();
+        add_manual(&mut conn, r"C:\z\b.exe", "!").unwrap();
+        assert_eq!(rename_merge(&mut conn, e, "™").unwrap(), None);
+        assert_eq!(conn.query_row("SELECT count(*) FROM games", [], |r| r.get::<_, i64>(0)).unwrap(), 4);
+        conn.execute("DELETE FROM game_sources WHERE store_id IN ('C:\\y\\a.exe', 'C:\\z\\b.exe')", []).unwrap();
+        conn.execute("DELETE FROM games WHERE id NOT IN (SELECT game_id FROM game_sources)", []).unwrap();
         let t = rename_merge(&mut conn, m, "Hollow Knight").unwrap().unwrap();
         assert_ne!(t, m);
         let (games, sources, note): (i64, i64, String) = conn.query_row(
             "SELECT (SELECT count(*) FROM games), (SELECT count(*) FROM game_sources WHERE game_id = ?1), (SELECT note FROM games WHERE id = ?1)",
             [t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
         assert_eq!((games, sources, note.as_str()), (1, 2, "n"));
+        let tx = conn.transaction().unwrap();
+        add_game(&tx, "Steam", "70", "Half-Life", true, 0, 0).unwrap();
+        tx.commit().unwrap();
+        let hl: i64 = conn.query_row("SELECT game_id FROM game_sources WHERE store_id = '70'", [], |r| r.get(0)).unwrap();
+        assert_eq!(rename_merge(&mut conn, hl, "Hollow Knight").unwrap(), None);
     }
     use rusqlite::Connection;
 
@@ -681,6 +711,17 @@ mod tests {
     }
     fn installed(c: &Connection, store: &str, id: &str) -> Option<bool> {
         c.query_row("SELECT installed FROM game_sources WHERE store=?1 AND store_id=?2", [store, id], |r| r.get(0)).ok()
+    }
+
+    #[test]
+    fn remove_disk_game_is_remembered() {
+        let mut c = mem();
+        sync_installed(&mut c, &[found("Dossier", "D:\\Jeux\\Moto\\moto.exe", "Moto")], &[]).unwrap();
+        let id: i64 = c.query_row("SELECT game_id FROM game_sources", [], |r| r.get(0)).unwrap();
+        remove_manual(&mut c, id).unwrap();
+        assert_eq!(installed(&c, "Dossier", "D:\\Jeux\\Moto\\moto.exe"), None);
+        let k: String = c.query_row("SELECT k FROM settings WHERE k LIKE 'removed_dir:%'", [], |r| r.get(0)).unwrap();
+        assert_eq!(k, "removed_dir:D:\\Jeux\\Moto\\moto.exe");
     }
 
     #[test]
@@ -731,6 +772,8 @@ mod tests {
         assert_eq!(parse_epic_item(dlc), None);
         assert_eq!(parse_epic_item(partial), None);
         assert_eq!(parse_epic_item("pas du json"), None);
+        let engine = r#"{"DisplayName":"Unreal Engine","AppName":"UE_5.3","bIsIncompleteInstall":false,"MainGameAppName":"UE_5.3","AppCategories":["engines","applications"]}"#;
+        assert_eq!(parse_epic_item(engine), None);
     }
 
     #[test]
@@ -738,11 +781,25 @@ mod tests {
         let mut c = mem();
         c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Portal 2', 'portal2'), (2, 'Team Fortress 2', 'teamfortress2')", []).unwrap();
         c.execute("INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES (1, 'Steam', '620', 0, 0, 0), (2, 'Steam', '440', 1, 0, 0)", []).unwrap();
-        let new = sync_installed(&mut c, &[found("Steam", "620", "Portal 2"), found("Steam", "400", "Portal")]).unwrap();
+        let new = sync_installed(&mut c, &[found("Steam", "620", "Portal 2"), found("Steam", "400", "Portal")], &[]).unwrap();
         assert_eq!(new, 1);
         assert_eq!(installed(&c, "Steam", "620"), Some(true));
         assert_eq!(installed(&c, "Steam", "440"), Some(false));
         assert_eq!(installed(&c, "Steam", "400"), Some(true));
+        sync_installed(&mut c, &[], &["Steam"]).unwrap();
+        assert_eq!(installed(&c, "Steam", "620"), Some(true));
+        let fresh: Option<i64> = c.query_row("SELECT installed_at FROM game_sources WHERE store_id = '620'", [], |r| r.get(0)).unwrap();
+        sync_installed(&mut c, &[found("Steam", "620", "Portal 2")], &[]).unwrap();
+        let again: Option<i64> = c.query_row("SELECT installed_at FROM game_sources WHERE store_id = '620'", [], |r| r.get(0)).unwrap();
+        assert_eq!(fresh, again);
+        c.execute("UPDATE game_sources SET installed_at = 5, size = 9 WHERE store_id = '620'", []).unwrap();
+        let on_d = Found { dir: Some("D:\\Steam\\Portal 2".into()), ..found("Steam", "620", "Portal 2") };
+        sync_installed(&mut c, std::slice::from_ref(&on_d), &[]).unwrap();
+        sync_installed(&mut c, &[], &[]).unwrap();
+        assert_eq!(installed(&c, "Steam", "620"), Some(false));
+        sync_installed(&mut c, &[on_d], &[]).unwrap();
+        let back: (i64, Option<i64>) = c.query_row("SELECT installed_at, size FROM game_sources WHERE store_id = '620'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(back, (5, Some(9)));
     }
 
     #[test]
@@ -750,7 +807,7 @@ mod tests {
         let mut c = mem();
         c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Brotato', 'brotato')", []).unwrap();
         c.execute("INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES (1, 'Steam', '1942280', 0, 0, 0)", []).unwrap();
-        let new = sync_installed(&mut c, &[found("Epic", "abc", "Brotato")]).unwrap();
+        let new = sync_installed(&mut c, &[found("Epic", "abc", "Brotato")], &[]).unwrap();
         assert_eq!(new, 0);
         let game: i64 = c.query_row("SELECT game_id FROM game_sources WHERE store='Epic'", [], |r| r.get(0)).unwrap();
         assert_eq!(game, 1);
@@ -776,9 +833,9 @@ mod tests {
     #[test]
     fn sync_follows_a_moved_exe_game() {
         let mut c = mem();
-        let new = sync_installed(&mut c, &[found("EA app", r"C:\Jeux\bf.exe", "Battlefield")]).unwrap();
+        let new = sync_installed(&mut c, &[found("EA app", r"C:\Jeux\bf.exe", "Battlefield")], &[]).unwrap();
         assert_eq!(new, 1);
-        let new = sync_installed(&mut c, &[found("EA app", r"D:\Jeux\bf.exe", "Battlefield")]).unwrap();
+        let new = sync_installed(&mut c, &[found("EA app", r"D:\Jeux\bf.exe", "Battlefield")], &[]).unwrap();
         assert_eq!(new, 0);
         let games: i64 = c.query_row("SELECT count(*) FROM games", [], |r| r.get(0)).unwrap();
         assert_eq!(games, 1);
@@ -861,7 +918,7 @@ mod tests {
 
     #[test]
     fn real_steam_files() {
-        let (played, names) = steam_played();
+        let (played, names) = steam_played(&[]);
         if played.is_empty() {
             eprintln!("Steam absent : test ignoré");
             return;
@@ -870,7 +927,7 @@ mod tests {
         eprintln!("{} jeux lancés, {} noms trouvés dont {games} jeux", played.len(), names.len());
         assert!(names.len() * 2 > played.len(), "la plupart des noms doivent être trouvés");
         let mut c = mem();
-        sync_installed(&mut c, &steam_installed()).unwrap();
+        sync_installed(&mut c, &steam_installed().unwrap(), &[]).unwrap();
         sync_played(&mut c, &played, &names).unwrap();
         let all = crate::db::all_games(&c).unwrap().len();
         let with_time: i64 = c.query_row("SELECT count(DISTINCT game_id) FROM game_sources WHERE playtime > 0", [], |r| r.get(0)).unwrap();

@@ -1,6 +1,6 @@
 
-use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
+use rusqlite::{params, Connection};
+use serde::Serialize;
 use std::collections::HashMap;
 use unicode_normalization::UnicodeNormalization;
 
@@ -80,187 +80,85 @@ CREATE TABLE IF NOT EXISTS steam_meta (
     json       TEXT NOT NULL,
     fetched_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS gs_game ON game_sources(game_id);
 ";
 
 pub fn normalize(name: &str) -> String {
-    name.nfkd()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
+    let mut out = String::new();
+    let mut latin = true;
+    for c in name.chars().filter(|c| !matches!(c, '™' | '℠' | '©' | '®')).nfkd() {
+        if c.is_alphanumeric() {
+            latin = (c as u32) < 0x250;
+            out.extend(c.to_lowercase());
+        } else if !latin && unicode_normalization::char::is_combining_mark(c) {
+            out.push(c);
+        }
+    }
+    out
 }
 
 pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
-    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 10000;")?;
+    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
     conn.execute_batch(SCHEMA)?;
-    for (table, col, decl) in [
-        ("game_sources", "last_played", "INTEGER"),
-        ("games", "art_appid", "TEXT"),
-        ("games", "favorite", "INTEGER NOT NULL DEFAULT 0"),
-        ("games", "hidden", "INTEGER NOT NULL DEFAULT 0"),
-        ("games", "added_at", "INTEGER"),
-        ("games", "custom_art", "TEXT"),
-        ("games", "note", "TEXT"),
-        ("games", "pick", "TEXT"),
-        ("game_sources", "installed_at", "INTEGER"),
-        ("game_sources", "size", "INTEGER"),
-        ("game_sources", "needs_update", "INTEGER NOT NULL DEFAULT 0"),
-        ("game_sources", "dir", "TEXT"),
-        ("game_sources", "update_size", "INTEGER"),
-        ("steam_info", "rev_pct", "INTEGER"),
-        ("steam_info", "rev_count", "INTEGER"),
-        ("steam_info", "rev_score", "INTEGER"),
-        ("steam_info", "descriptors", "TEXT"),
-        ("steam_info", "modes", "TEXT"),
-        ("steam_info", "est_size", "INTEGER"),
-        ("epic_meta", "genre", "TEXT"),
-        ("epic_meta", "rev_pct", "INTEGER"),
-        ("epic_meta", "rev_count", "INTEGER"),
-    ] {
-        let has: bool = conn.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [col], |r| r.get(0))?;
-        if !has {
-            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {decl}"))?;
-            if col == "rev_score" || col == "descriptors" || col == "modes" {
-                conn.execute_batch("DELETE FROM steam_info")?;
-            }
-            if table == "epic_meta" {
-                conn.execute_batch("DELETE FROM epic_meta WHERE app LIKE 'xbox:%'")?;
-            }
-            if col == "modes" {
-                conn.execute_batch("UPDATE games SET art_appid = NULL WHERE art_appid = ''")?;
+    conn.execute_batch("DELETE FROM steam_meta WHERE appid NOT LIKE '%:3' OR fetched_at < unixepoch() - 604800;")?;
+    let version = conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
+    if version < 1 {
+        for (table, col, decl) in [
+            ("game_sources", "last_played", "INTEGER"),
+            ("games", "art_appid", "TEXT"),
+            ("games", "favorite", "INTEGER NOT NULL DEFAULT 0"),
+            ("games", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+            ("games", "added_at", "INTEGER"),
+            ("games", "custom_art", "TEXT"),
+            ("games", "note", "TEXT"),
+            ("games", "pick", "TEXT"),
+            ("game_sources", "installed_at", "INTEGER"),
+            ("game_sources", "size", "INTEGER"),
+            ("game_sources", "needs_update", "INTEGER NOT NULL DEFAULT 0"),
+            ("game_sources", "dir", "TEXT"),
+            ("game_sources", "update_size", "INTEGER"),
+            ("steam_info", "rev_pct", "INTEGER"),
+            ("steam_info", "rev_count", "INTEGER"),
+            ("steam_info", "rev_score", "INTEGER"),
+            ("steam_info", "descriptors", "TEXT"),
+            ("steam_info", "modes", "TEXT"),
+            ("steam_info", "est_size", "INTEGER"),
+            ("epic_meta", "genre", "TEXT"),
+            ("epic_meta", "rev_pct", "INTEGER"),
+            ("epic_meta", "rev_count", "INTEGER"),
+        ] {
+            let has: bool = conn.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [col], |r| r.get(0))?;
+            if !has {
+                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {decl}"))?;
+                if col == "rev_score" || col == "descriptors" || col == "modes" {
+                    conn.execute_batch("DELETE FROM steam_info")?;
+                }
+                if table == "epic_meta" {
+                    conn.execute_batch("DELETE FROM epic_meta WHERE app LIKE 'xbox:%'")?;
+                }
+                if col == "modes" {
+                    conn.execute_batch("UPDATE games SET art_appid = NULL WHERE art_appid = ''")?;
+                }
             }
         }
+    }
+    if version < 2 {
+        let tx = conn.unchecked_transaction()?;
+        let rows: Vec<(i64, String)> = tx.prepare("SELECT id, name FROM games")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        let mut up = tx.prepare("UPDATE games SET norm = ?2 WHERE id = ?1")?;
+        for (id, name) in rows {
+            up.execute(params![id, normalize(&name)])?;
+        }
+        drop(up);
+        tx.execute_batch("PRAGMA user_version = 2")?;
+        tx.commit()?;
     }
     Ok(conn)
 }
 
 pub fn is_empty(conn: &Connection) -> rusqlite::Result<bool> {
     conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM games)", [], |r| r.get(0))
-}
-
-#[derive(Deserialize)]
-struct CsvRow {
-    #[serde(rename = "Nom")]
-    name: String,
-    #[serde(rename = "Id jeu")]
-    store_id: String,
-    #[serde(rename = "Jeu installé")]
-    installed: String,
-    #[serde(rename = "Nombre de sessions")]
-    sessions: i64,
-    #[serde(rename = "Temps de jeu")]
-    playtime: i64,
-    #[serde(rename = "Sources")]
-    store: String,
-    #[serde(rename = "Étiquette(s)")]
-    tags: String,
-}
-
-#[derive(Deserialize)]
-struct Annotation {
-    m: Option<u8>,
-    g: Option<String>,
-    mo: Option<String>,
-    d: Option<String>,
-    p: Option<String>,
-}
-
-#[derive(Debug, PartialEq)]
-pub struct ImportStats {
-    pub rows: usize,
-    pub games: usize,
-    pub annotated: usize,
-}
-
-pub fn import(conn: &mut Connection, csv: &str, data_js: &str) -> Result<ImportStats, String> {
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    let mut by_norm: HashMap<String, Vec<(i64, Vec<String>)>> = HashMap::new();
-    let mut rows = 0;
-    let mut games = 0;
-
-    let csv = csv.strip_prefix('\u{feff}').unwrap_or(csv);
-    for rec in csv::Reader::from_reader(csv.as_bytes()).deserialize::<CsvRow>() {
-        let row = rec.map_err(|e| format!("CSV ligne {}: {e}", rows + 2))?;
-        rows += 1;
-        let name = clean_name(&row.name);
-        let norm = normalize(&name);
-        let store = if row.store.is_empty() { "Inconnu".to_string() } else { row.store };
-
-        let existing = if norm.is_empty() {
-            None
-        } else {
-            by_norm
-                .get_mut(&norm)
-                .and_then(|v| v.iter_mut().find(|(_, stores)| !stores.contains(&store)))
-        };
-        let game_id = match existing {
-            Some((id, stores)) => {
-                stores.push(store.clone());
-                *id
-            }
-            None => {
-                tx.execute(
-                    "INSERT INTO games (name, norm, tags) VALUES (?1, ?2, ?3)",
-                    params![name, norm, row.tags],
-                )
-                .map_err(|e| e.to_string())?;
-                let id = tx.last_insert_rowid();
-                games += 1;
-                if !norm.is_empty() {
-                    by_norm.entry(norm).or_default().push((id, vec![store.clone()]));
-                }
-                id
-            }
-        };
-        tx.execute(
-            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![game_id, store, row.store_id, row.installed == "True", row.playtime, row.sessions],
-        )
-        .map_err(|e| format!("{e} (jeu « {name} »)"))?;
-    }
-
-    let annotated = apply_annotations(&tx, data_js)?;
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(ImportStats { rows, games, annotated })
-}
-
-fn clean_name(name: &str) -> String {
-    name.chars()
-        .filter(|c| !matches!(c, '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{feff}'))
-        .collect::<String>()
-        .trim()
-        .to_string()
-}
-
-fn apply_annotations(tx: &rusqlite::Transaction, data_js: &str) -> Result<usize, String> {
-    let (start, end) = match (data_js.find('{'), data_js.rfind('}')) {
-        (Some(s), Some(e)) if s < e => (s, e),
-        _ => return Err("data.js : objet JSON introuvable".into()),
-    };
-    let db: HashMap<String, Annotation> =
-        serde_json::from_str(&data_js[start..=end]).map_err(|e| format!("data.js : {e}"))?;
-
-    let mut annotated = 0;
-    for (key, a) in db {
-        let target: Option<i64> = tx
-            .query_row(
-                "SELECT g.id FROM games g JOIN game_sources s ON s.game_id = g.id
-                 WHERE g.norm = ?1 GROUP BY g.id ORDER BY SUM(s.playtime) DESC LIMIT 1",
-                [&key],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?;
-        let Some(id) = target else { continue };
-        tx.execute(
-            "UPDATE games SET pad = ?1, genre = ?2, modes = ?3, duration = ?4, pitch = ?5 WHERE id = ?6",
-            params![a.m, a.g, a.mo, a.d, a.p, id],
-        )
-        .map_err(|e| format!("annotation « {key} » invalide : {e}"))?;
-        annotated += 1;
-    }
-    Ok(annotated)
 }
 
 #[derive(Serialize)]
@@ -345,14 +243,14 @@ pub fn set_hidden(conn: &Connection, game_id: i64, hidden: bool) -> rusqlite::Re
     Ok(())
 }
 
-pub fn set_epic_meta(conn: &mut Connection, rows: &[(String, Option<String>, Option<String>, Option<String>)]) -> rusqlite::Result<()> {
+pub fn set_epic_meta(conn: &mut Connection, rows: &[crate::scan::EpicEntry]) -> rusqlite::Result<()> {
     if rows.is_empty() {
         return Ok(());
     }
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%' AND app NOT LIKE 'ms:%' AND app NOT LIKE 'wiki:%' AND app NOT LIKE 'igdb:%'", [])?;
-    for (app, tall, wide, desc) in rows {
-        tx.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)", params![app, tall, wide, desc])?;
+    for e in rows {
+        tx.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)", params![e.app, e.tall, e.wide, e.desc])?;
     }
     tx.commit()
 }
@@ -382,7 +280,11 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
                   max(s.installed = 1 AND s.needs_update = 1), max(CASE WHEN s.installed = 1 AND s.needs_update = 1 THEN s.update_size END) AS upd
            FROM games g JOIN game_sources s ON s.game_id = g.id
            GROUP BY g.id
-         ) x LEFT JOIN epic_meta em ON em.app = coalesce(x.epic, (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1), (SELECT pick FROM games WHERE id = x.id))
+         ) x LEFT JOIN epic_meta em ON em.app = coalesce(
+             (SELECT app FROM epic_meta WHERE app = x.epic AND (tall IS NOT NULL OR wide IS NOT NULL)),
+             (SELECT e.app FROM game_sources t JOIN epic_meta e ON e.app = 'xbox:' || t.store_id WHERE t.game_id = x.id AND t.store = 'Xbox' AND (e.tall IS NOT NULL OR e.wide IS NOT NULL) LIMIT 1),
+             (SELECT pick FROM games WHERE id = x.id), x.epic,
+             (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
          LEFT JOIN steam_info si ON si.appid = x.steam",
     )?;
     let rows = stmt.query_map([], |r| {
@@ -426,7 +328,14 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             est_size: r.get(37)?,
         })
     })?;
-    rows.collect()
+    let games: Vec<GameRow> = rows.collect::<rusqlite::Result<_>>()?;
+    let norms: std::collections::HashSet<&str> = games.iter().map(|g| g.norm.as_str()).collect();
+    let keep: Vec<bool> = games.iter().map(|g| g.installed || !trial_of(&g.norm).is_some_and(|b| norms.contains(b))).collect();
+    Ok(games.into_iter().zip(keep).filter_map(|(g, k)| k.then_some(g)).collect())
+}
+
+fn trial_of(norm: &str) -> Option<&str> {
+    ["freetrial", "trial", "demo"].iter().find_map(|s| norm.strip_suffix(s)).filter(|b| b.len() >= 3)
 }
 
 #[cfg(test)]
@@ -434,63 +343,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn trials_point_to_their_game() {
+        assert_eq!(trial_of(&normalize("The Crew Motorfest Trial")), Some(normalize("The Crew: Motorfest").as_str()));
+        assert_eq!(trial_of(&normalize("Hades Demo")), Some("hades"));
+        assert_eq!(trial_of(&normalize("Hades")), None);
+        assert_eq!(trial_of("demo"), None);
+    }
+
+    #[test]
     fn normalize_rules() {
         assert_eq!(normalize("Tell Me Why"), "tellmewhy");
         assert_eq!(normalize("Pokémon : Édition Spéciale!"), "pokemoneditionspeciale");
         assert_eq!(normalize("\u{feff}\u{200b}Triple Fantasy"), "triplefantasy");
-        assert_eq!(normalize("《蜀山：初章》"), "");
+        assert_eq!(normalize("《蜀山：初章》"), "蜀山初章");
+        assert_eq!(normalize("Ведьмак 3"), "ведьмак3");
+        assert_ne!(normalize("Ведьмак 3"), normalize("Доктор 3"));
+        assert_eq!(normalize("®!"), "");
+        assert_eq!(normalize("Middle-earth™: Shadow of War™"), normalize("Middle-earth: Shadow of War"));
+        assert_eq!(normalize("Pokémon"), "pokemon");
+        assert_ne!(normalize("が"), normalize("か"));
+        assert_ne!(normalize("Бой"), normalize("Бои"));
     }
 
-    #[test]
-    fn merge_rules_small() {
-        let csv = "\u{feff}Nom,Développeurs,Éditeurs,Id jeu,Jeu installé,Plateformes,Nombre de sessions,Temps de jeu,PluginId,Sources,Étiquette(s),Id
-Brotato,,,1,False,,1,100,,Steam,,
-Brotato,,,abc,True,,1,50,,Epic,,
-!Dream,,,2,False,,0,0,,Steam,,
-DREAM,,,3,False,,0,0,,Steam,,
-《蜀山》,,,4,False,,0,0,,Steam,,
-《蜀山》,,,def,False,,0,0,,Epic,,
-";
-        let data = r#"window.CONTROLLER_DB = {"brotato":{"m":3,"g":"Rogue-lite","mo":"S","d":"I","p":"x"}};"#;
-        let mut conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(SCHEMA).unwrap();
-        let s = import(&mut conn, csv, data).unwrap();
-        assert_eq!(s, ImportStats { rows: 6, games: 5, annotated: 1 });
-        let all = all_games(&conn).unwrap();
-        let b = all.iter().find(|g| g.norm == "brotato").unwrap();
-        assert_eq!((b.playtime, b.installed, b.pad), (150, true, Some(3)));
-        assert_eq!(b.steam_app_id.as_deref(), Some("1"));
-        assert_eq!(b.epic_app_name.as_deref(), Some("abc"));
-    }
-
-    #[test]
-    fn invalid_annotation_is_rejected() {
-        let csv = "Nom,Développeurs,Éditeurs,Id jeu,Jeu installé,Plateformes,Nombre de sessions,Temps de jeu,PluginId,Sources,Étiquette(s),Id\nA,,,1,False,,0,0,,Steam,,\n";
-        let mut conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(SCHEMA).unwrap();
-        assert!(import(&mut conn, csv, r#"{"a":{"m":7}}"#).is_err());
-    }
-
-    #[test]
-    fn import_real_seed() {
-        let (Ok(csv), Ok(data)) = (
-            std::fs::read_to_string("../seed/game.csv"),
-            std::fs::read_to_string("../seed/data.js"),
-        ) else {
-            eprintln!("seed/ absent : test ignoré");
-            return;
-        };
-        let mut conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(SCHEMA).unwrap();
-        let s = import(&mut conn, &csv, &data).unwrap();
-        assert_eq!(s, ImportStats { rows: 19747, games: 19722, annotated: 271 });
-        let merged: i64 = conn
-            .query_row(
-                "SELECT count(*) FROM (SELECT game_id FROM game_sources GROUP BY game_id HAVING count(*) > 1)",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(merged, 24);
-    }
 }

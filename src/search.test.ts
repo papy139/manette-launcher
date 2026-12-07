@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { search } from "./rails";
+import { normName, search } from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, name: string, over: Partial<Game> = {}) =>
@@ -17,4 +17,11 @@ test("recherche : nom d'abord, puis installé, joué, connu", () => {
   ];
   expect(search(games, "horizon").map((g) => g.id)).toEqual([7, 4, 6, 2, 1, 3, 5]);
   expect(search(games, "zero dawn").map((g) => g.id)).toEqual([2]);
+});
+
+test("recherche en cyrillique et avec accents", () => {
+  expect(normName("Ведьмак 3")).toBe("ведьмак3");
+  expect(normName("Pokémon : Édition!")).toBe("pokemonedition");
+  const list = [game(1, "Ведьмак 3", { norm: "ведьмак3" }), game(2, "Portal")];
+  expect(search(list, "ведь").map((x) => x.id)).toEqual([1]);
 });

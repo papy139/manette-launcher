@@ -1,4 +1,4 @@
-import { isNew } from "../rails";
+import { isAdult, isNew } from "../rails";
 import { useStore } from "../store";
 import type { Game } from "../types";
 import { t } from "../i18n";
@@ -24,11 +24,13 @@ export function Stores({ game }: { game: Game }) {
     {showRecent && isNew(game) && <span className="newTag">{t("Nouveau")}</span>}
     <span className="stores">
       {game.favorite && <i className="fav" title={t("Favori")}><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.8-4.7-9.3-9.6C1.6 7.4 3.9 4 7.4 4c2 0 3.6 1.1 4.6 2.7C13 5.1 14.6 4 16.6 4c3.5 0 5.8 3.4 4.7 6.9-1.5 4.9-9.3 9.6-9.3 9.6Z" /></svg></i>}
-      {list.map((s) => (
+      {isAdult(game) && <b className="age">18</b>}
+      {(list.length > 3 ? list.slice(0, 2) : list).map((s) => (
         <i key={s} title={t(LABELS[s] ?? s)}>
           {LOGOS[s] ? <svg viewBox="0 0 24 24"><path d={LOGOS[s]} /></svg> : <b>{s[0]}</b>}
         </i>
       ))}
+      {list.length > 3 && <i className="more" title={list.slice(2).map((s) => t(LABELS[s] ?? s)).join(", ")}><b>+{list.length - 2}</b></i>}
       {game.installed ? (
         <i className="st on" title={t("Installé")}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#22c55e" /><path d="M7 12.4l3.3 3.3L17 9" stroke="#fff" strokeWidth="2.8" /></svg></i>
       ) : (

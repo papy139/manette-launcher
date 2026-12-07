@@ -9,14 +9,13 @@ const exeIcon = (path: string) => {
 };
 
 export function useExeIcon(path: string | null) {
-  const [icon, setIcon] = useState("");
+  const [got, setGot] = useState(["", ""]);
   useEffect(() => {
     let alive = true;
-    setIcon("");
-    if (path) void exeIcon(path).then((b) => { if (alive) setIcon(b); });
+    if (path) void exeIcon(path).then((b) => { if (alive) setGot([path, b]); });
     return () => { alive = false; };
   }, [path]);
-  return icon && `data:image/png;base64,${icon}`;
+  return path && got[0] === path && got[1] ? `data:image/png;base64,${got[1]}` : "";
 }
 
 export function DefaultArt({ game }: { game: Game }) {

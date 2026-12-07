@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import { gameArt, retryArt, type ArtKind } from "../art";
 import type { Game } from "../types";
 import { DefaultArt } from "./DefaultArt";
@@ -24,11 +24,11 @@ function ArtImg({ game, kind, cors }: ArtProps) {
 
 interface Props { game: Game; focused: boolean; style: CSSProperties; onHover: () => void; onClick: () => void }
 
-export function Cover({ game, focused, style, onHover, onClick }: Props) {
+export const Cover = memo(function Cover({ game, focused, style, onHover, onClick }: Props) {
   return (
     <div className={`card${focused ? " focus" : ""}`} style={style} onMouseEnter={onHover} onClick={onClick}>
       <GameArt key={game.id} game={game} kind="library_capsule" cors />
       <Stores game={game} />
     </div>
   );
-}
+}, (a, b) => a.game === b.game && a.focused === b.focused && (Object.keys(a.style) as (keyof CSSProperties)[]).every((k) => a.style[k] === b.style[k]));

@@ -4,12 +4,14 @@ import { currentDevice, getInputScope, onAction, setInputScope } from "../input"
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { loadGames, useStore } from "../store";
+import { shortPath } from "../rails";
 import type { Game } from "../types";
 import { getLang, t } from "../i18n";
+import { ask } from "./Ask";
 
 const SCOPE = "edit";
-type Row = "name" | "match" | "note" | "image" | "noimage" | "remove" | "done";
-const LABEL: Record<Row, string> = { name: "Nom", match: "Fiche du magasin", note: "Note", image: "Image", noimage: "Retirer l'image", remove: "Retirer de la bibliothèque", done: "Valider" };
+type Row = "name" | "exe" | "match" | "note" | "image" | "noimage" | "remove" | "done";
+const LABEL: Record<Row, string> = { name: "Nom", exe: "Emplacement", match: "Fiche du magasin", note: "Note", image: "Image", noimage: "Retirer l'image", remove: "Retirer de la bibliothèque", done: "Valider" };
 
 async function scaled(buf: ArrayBuffer): Promise<string> {
   const img = await createImageBitmap(new Blob([buf]));
@@ -18,6 +20,7 @@ async function scaled(buf: ArrayBuffer): Promise<string> {
   c.width = Math.round(img.width * k);
   c.height = Math.round(img.height * k);
   c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  img.close();
   return c.toDataURL("image/jpeg", 0.86);
 }
 
@@ -32,7 +35,7 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
   const cur = game.pick ?? game.steamAppId ?? "";
   const shown = pick ?? cur;
   const own = !steam && shown === "";
-  const rows: Row[] = ["name", ...(steam ? [] : ["match" as const]), ...(own ? ["image" as const, ...(game.customArt ? ["noimage" as const] : [])] : []), "note", "remove", "done"];
+  const rows: Row[] = ["name", ...(game.exe ? ["exe" as const] : []), ...(steam ? [] : ["match" as const]), ...(own ? ["image" as const, ...(game.customArt ? ["noimage" as const] : [])] : []), "note", ...(game.stores.split(",").some((s) => s === "Manuel" || s === "Dossier") ? ["remove" as const] : []), "done"];
   const [sel, setSel] = useState(fresh ? rows.length - 1 : 0);
   const toast = (m: string) => useStore.getState().showToast(m);
   const fail = () => toast(t("Impossible d'enregistrer"));
@@ -40,14 +43,16 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
   useEffect(() => {
     setMatches(null);
     setPick(null);
-    invoke<[string, string, string][]>("store_matches", { name: game.name, lang: getLang() }).then(setMatches, () => setMatches([]));
+    let alive = true;
+    invoke<[string, string, string][]>("store_matches", { name: game.name, lang: getLang() }).then((m) => { if (alive) setMatches(m); }, () => { if (alive) setMatches([]); });
     invoke<boolean>("igdb_key_status").then(setIgdb, () => {});
+    return () => { alive = false; };
   }, [game.name]);
   const storeOf = (id: string) => (id.startsWith("ms:") ? "Microsoft Store" : id.startsWith("wiki:") ? "Wikipedia" : id.startsWith("igdb:") ? "IGDB" : "Steam");
   const opts: [string, string, string][] = matches
     ? [...(cur && !matches.some((m) => m[0] === cur) ? [[cur, cur.startsWith("wiki:") ? cur.slice(5) : game.name, storeOf(cur)] as [string, string, string]] : []), ...matches, ["", "", ""], ...(igdb ? [] : [["igdb?", "", ""] as [string, string, string]])]
     : [];
-  const optLabel = (o?: [string, string, string]) => (o?.[0] === "igdb?" ? t("IGDB · clé requise") : o?.[0] ? `${o[1]} · ${o[2]}` : t("Aucune (je la fais moi-même)"));
+  const optLabel = (o?: [string, string, string]) => (o?.[0] === "igdb?" ? t("IGDB · clé requise") : o?.[0] ? `${o[1]} · ${o[2]}` : t("Personnalisée"));
   const cycle = (dir: -1 | 1) => {
     if (!opts.length) return SFX.edge();
     const i = opts.findIndex((o) => o[0] === shown);
@@ -71,12 +76,12 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
       if (id !== game.id) {
         const s = useStore.getState();
         onClose();
-        s.openPage(id, s.from);
+        if (s.screen === "page" && s.pageGameId === game.id) s.openPage(id, s.from);
         return toast(t("{name} était déjà dans ta bibliothèque : les deux sont réunis", { name: n }));
       }
       toast(found ? t("{name} reconnu : infos et images ajoutées", { name: n }) : t("{name} renommé", { name: n }));
       if (found) { await invoke("steam_info_batch").catch(() => {}); await loadGames(); }
-    }, fail);
+    }, () => { setName(game.name); fail(); });
   };
   const saveNote = (v: string) => { if (v.trim() !== (game.note ?? "")) invoke("set_game_extra", { gameId: game.id, note: v }).then(() => loadGames(), fail); };
   const setArt = (art: string) => invoke("set_game_extra", { gameId: game.id, art }).then(() => loadGames(), fail);
@@ -97,15 +102,21 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
       return;
     }
     if (r === "match") return cycle(1);
+    if (r === "exe") {
+      SFX.ok();
+      void invoke<boolean>("set_game_exe", { gameId: game.id }).then(async (ok) => { if (ok) { await loadGames(); toast(t("Emplacement changé")); } }, () => toast(t("Impossible de changer l'emplacement")));
+    }
     if (r === "image") { SFX.ok(); void pickImage(); }
     if (r === "noimage") { SFX.back(); void setArt(""); setSel(rows.indexOf("image")); }
     if (r === "remove") {
-      SFX.back();
-      onClose();
-      invoke("remove_game", { gameId: game.id }).then(
-        () => { toast(t("{name} retiré de la bibliothèque", { name: game.name })); useStore.getState().closePage(); void loadGames(); },
-        () => toast(t("Impossible de retirer ce jeu")),
-      );
+      SFX.ok();
+      ask({ title: t("Retirer {name} ?", { name: game.name }), text: t("Le jeu reste sur ton PC. Tu pourras le rajouter plus tard."), yes: t("Retirer"), onYes: () => {
+        onClose();
+        invoke("remove_game", { gameId: game.id }).then(
+          () => { toast(t("{name} retiré de la bibliothèque", { name: game.name })); useStore.getState().closePage(); void loadGames(); },
+          () => toast(t("Impossible de retirer ce jeu")),
+        );
+      } });
     }
     if (r === "done") { SFX.ok(); onClose(); }
   };
@@ -129,7 +140,7 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
       } else if ((a === "left" || a === "right") && rows[sel] === "match") latest.current.cycle(a === "left" ? -1 : 1);
       else if (a === "a") act(rows[sel]!);
     }, SCOPE);
-    return () => { off(); setInputScope(prev); };
+    return () => { off(); useStore.getState().closeKbd(); setInputScope(prev); };
   }, []);
 
   return (
@@ -145,6 +156,7 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
                 onClick={() => { setSel(i); act(r); }}>
                 <span>{t(LABEL[r])}</span>
                 {r === "name" && <em>{name}</em>}
+                {r === "exe" && <em title={game.exe ?? ""}>{shortPath(game.exe ?? "")}</em>}
                 {r === "match" && <em className={!matches ? "ph" : shown === "igdb?" ? "need" : ""}>{matches ? `‹ ${optLabel(opts.find((o) => o[0] === shown))} ›` : t("Recherche…")}</em>}
                 {r === "note" && <em className={note ? "" : "ph"}>{note || t("Écris ce que tu veux")}</em>}
                 {r === "image" && <b>{t(game.customArt ? "Changer ›" : "Choisir ›")}</b>}

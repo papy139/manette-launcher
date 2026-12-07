@@ -1,5 +1,6 @@
+use crate::meta::enc;
 
-fn valid_steam(id: &str) -> bool {
+pub fn valid_steam(id: &str) -> bool {
     (1..=10).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -33,8 +34,11 @@ pub fn exe_command(store: &str, id: &str) -> Result<(std::path::PathBuf, Vec<Str
         _ => return Err(format!("lancement impossible ({store})")),
     };
     let path = std::path::PathBuf::from(exe);
-    if !exe.to_ascii_lowercase().ends_with(".exe") || !path.is_absolute() || !path.is_file() {
+    if !exe.to_ascii_lowercase().ends_with(".exe") || exe.starts_with(r"\\") || !path.is_absolute() || !path.is_file() {
         return Err("programme du jeu introuvable".into());
+    }
+    if crate::owner::owned_by_other(&path) {
+        return Err("programme modifié par un autre compte Windows : lancement bloqué par sécurité".into());
     }
     Ok((path, args))
 }
@@ -70,10 +74,6 @@ pub fn install_uri(store: &str, id: &str) -> Result<String, String> {
         "Ubisoft Connect" if valid_steam(id) => Ok(format!("uplay://install/{id}")),
         _ => Err(format!("installation impossible depuis l'app ({store})")),
     }
-}
-
-fn enc(s: &str) -> String {
-    s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 pub fn store_targets(sources: &[(String, String, bool)], name: &str, art: Option<&str>, gog: Option<&str>) -> Vec<String> {

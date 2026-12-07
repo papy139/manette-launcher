@@ -4,6 +4,7 @@ import { currentDevice, onAction } from "../input";
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { loadGames, useStore } from "../store";
+import { ask } from "./Ask";
 import { Glyph } from "./Glyph";
 import { locale, t } from "../i18n";
 import { ICONS } from "../icons";
@@ -31,7 +32,7 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
         SFX.win();
         setValue("");
         onKeyChange(true);
-        setMsg({ text: added ? t("{n} jeux ajoutés à la bibliothèque", { n: added.toLocaleString(locale()) }) : t("Clé enregistrée : la bibliothèque était déjà complète"), err: false });
+        setMsg({ text: added > 1 ? t("{n} jeux ajoutés à la bibliothèque", { n: added.toLocaleString(locale()) }) : added ? t("1 jeu ajouté à la bibliothèque") : t("Clé enregistrée : la bibliothèque était déjà complète"), err: false });
         void loadGames();
       },
       (e: unknown) => { SFX.edge(); setMsg({ text: t(String(e)), err: true }); },
@@ -44,7 +45,7 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
     else if (it === "field") { SFX.ok(); field.current?.focus(); }
     else if (it === "ok") submit(value);
     else if (it === "later") { SFX.back(); onLater?.(); }
-    else if (it === "clear") { SFX.back(); invoke("steam_key_clear").then(() => { setSel(0); onKeyChange(false); setMsg({ text: t("Clé retirée (les jeux ajoutés restent)"), err: false }); }); }
+    else if (it === "clear") ask({ title: t("Retirer la clé Steam ?"), text: t("Les jeux déjà ajoutés restent. Il faudra recoller la clé pour que les nouveaux achats arrivent tout seuls."), yes: t("Retirer la clé"), onYes: () => invoke("steam_key_clear").then(() => { setSel(0); onKeyChange(false); setMsg({ text: t("Clé retirée (les jeux ajoutés restent)"), err: false }); }, () => setMsg({ text: t("Action impossible"), err: true })) });
   };
 
   useEffect(() => { if (items[sel] !== "field") field.current?.blur(); }, [sel]);
@@ -90,13 +91,12 @@ export function SteamKey({ hasKey, onKeyChange, scope, onLater }: { hasKey: bool
       <div className={cls("open")} onMouseEnter={hover("open")} onClick={() => act("open")}><span>{t("Ouvrir la page Steam")}</span></div>
       <div className={cls("field")} onMouseEnter={hover("field")} onClick={() => { setSel(1); field.current?.focus(); }}>
         <input ref={field} className="keyField" type="password" spellCheck={false} autoComplete="off" maxLength={64}
-          placeholder={t(hasKey ? "Clé enregistrée · coller une nouvelle clé" : "Clé (32 caractères)")}
+          placeholder={t("Clé (32 caractères)")}
           value={value} onChange={(e) => setValue(e.target.value)} onFocus={() => setSel(1)} />
       </div>
       <div className={cls("ok")} onMouseEnter={hover("ok")} onClick={() => act("ok")}>
         <span>{t(busy ? "Recherche…" : "Valider")}</span>
       </div>
-      {hasKey && <div className={cls("clear")} onMouseEnter={hover("clear")} onClick={() => act("clear")}><span>{t("Retirer la clé")}</span></div>}
       {onLater && <div className={`${cls("later")} later`} onMouseEnter={hover("later")} onClick={() => act("later")}><span>{t("Plus tard")}</span></div>}
       {msg && <p className={`qmMsg${msg.err ? " err" : ""}`}>{msg.text}</p>}
       <p className="qmText dim">{t("La clé reste sur ce PC et ne sert qu'à lire la liste de vos jeux.")}{!onLater && <> <Glyph a="b" /> {t("pour revenir.")}</>}</p>

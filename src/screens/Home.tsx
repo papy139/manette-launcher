@@ -1,4 +1,3 @@
-import { REVIEW } from "./Page";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { focusGame } from "../ambience";
@@ -10,53 +9,92 @@ import { Facts } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
 import { moveInRow } from "../nav";
-import { locale, t } from "../i18n";
-import { buildRows, daySeed } from "../rails";
+import { locale, shortDate, t } from "../i18n";
+import { buildRows, daySeed, normName, REVIEW } from "../rails";
+import { useKept } from "../kept";
 import { SFX } from "../sfx";
-import { useStore } from "../store";
+import { useStore, overlayOpen } from "../store";
 import type { FreeGame, Game } from "../types";
 
-const flat = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
-const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+export const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 const asGame = (f: FreeGame, i: number): Game => ({
-  id: -1 - i, name: f.title, norm: flat(f.title), tags: "", pad: null, genre: null, modes: null, duration: null, pitch: null,
-  stores: f.store, installed: false, playtime: 0, steamAppId: f.store === "Steam" ? f.slug : null, epicAppName: null, lastPlayed: null, favorite: false,
-  epicTall: f.tall, epicWide: f.wide, epicDesc: null, steamTags: "", controller: null, hidden: false, recent: null, size: null,
+  id: -1 - i, name: f.title, norm: normName(f.title), tags: "", pad: null, genre: null, modes: null, duration: null, pitch: null,
+  stores: f.store, installed: false, playtime: 0, steamAppId: f.store === "Steam" ? f.slug : f.appid, epicAppName: null, lastPlayed: null, favorite: false,
+  epicTall: f.tall, epicWide: f.wide, epicDesc: f.desc || null, steamTags: "", controller: null, hidden: false, recent: null, size: null,
   needsUpdate: false, revPct: null, revCount: null, revScore: null, descriptors: "", updateSize: null, steamModes: "", storeGenre: null, exe: null, customArt: null, note: null, pick: null, free: f,
 });
-const claim = (g: Game) => {
+export const claim = (g: Game) => {
+  const f = g.free!, toast = useStore.getState().showToast;
+  if (!f.slug) { SFX.edge(); return toast(t("Disponible à partir du {d}", { d: day(f.from) })); }
   SFX.ok();
-  invoke("open_free", { store: g.free!.store, id: g.free!.slug }).catch(() => useStore.getState().showToast(t("Impossible d'ouvrir la page du magasin")));
+  invoke<boolean>("open_free", { store: f.store, id: f.slug }).then((wait) => { if (wait) toast(t("Epic Games s'ouvre, patiente un instant…")); }, () => toast(t("Impossible d'ouvrir la page du magasin")));
+};
+const freeKey = (f: FreeGame) => `${f.store}:${f.title}`;
+export const hideFree = (g: Game) => {
+  const s = useStore.getState();
+  SFX.back();
+  s.setOpt({ freeHidden: [...s.settings.freeHidden, freeKey(g.free!)].slice(-60) });
+  s.showToast(t("{name} masqué des jeux gratuits", { name: g.name }));
+};
+export const claimLabel = (f: FreeGame) => (f.now && !f.owned && f.baseOwned ? "Récupérer" : "Voir la page");
+export const freeLine = (f: FreeGame): string => {
+  const store = f.store === "Epic" ? "Epic Games" : "Steam";
+  if (f.owned) return t("Déjà obtenu sur {store} · il est à toi", { store });
+  if (!f.now) return t("Gratuit sur {store} à partir du {d}", { store, d: day(f.from) });
+  if (f.dlc && !f.baseOwned) return f.base ? t("Il faut posséder {base} pour le récupérer", { base: f.base }) : t("Il faut posséder le jeu de base pour le récupérer");
+  if (f.dlc) return t("DLC offert par {store}", { store });
+  return t("Offert par {store} · à toi pour toujours une fois récupéré", { store });
 };
 
-const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 
 export function Home() {
   const games = useStore((s) => s.games);
   const visible = useStore((s) => s.screen === "home");
   const showRecent = useStore((s) => s.settings.showRecent);
   const showEpicFree = useStore((s) => s.settings.showEpicFree);
-  const [free, setFree] = useState<FreeGame[]>([]);
-  useEffect(() => { if (showEpicFree) invoke<FreeGame[]>("free_games").then(setFree, () => {}); }, [showEpicFree]);
+  const freeHidden = useStore((s) => s.settings.freeHidden);
+  const [free, setFree] = useKept<FreeGame[]>("home.free", []);
+  const [today, setToday] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    const id = window.setInterval(() => setToday(new Date().toDateString()), 600_000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => { if (showEpicFree) invoke<FreeGame[]>("free_games").then(setFree, () => {}); }, [showEpicFree, today]);
   const [roll, setRoll] = useState(0);
   const rows = useMemo(() => {
     const base = buildRows(games, daySeed(new Date()), Date.now() / 1000, roll)
-      .filter((r) => (showRecent || r.title !== "Ajoutés récemment"))
+      .filter((r) => (showRecent || r.id !== "recent"))
       .map((r) => (r.more ? { ...r, items: [...r.items, { game: null, why: "" }] } : r));
-    const owned = new Set(games.flatMap((g) => [g.norm, g.steamAppId ?? ""]));
-    const items = free
-      .filter((f) => !owned.has(flat(f.title)) && !(f.store === "Steam" && owned.has(f.slug)))
-      .map((f, i) => ({ game: asGame(f, i), why: f.store === "Steam" ? t("Temps limité") : f.now ? t("Jusqu'au {d}", { d: day(f.until) }) : t("Dès le {d}", { d: day(f.from) }) }));
+    const owned = new Set<string>();
+    if (free.length) for (const g of games) { owned.add(g.norm); if (g.steamAppId) owned.add(g.steamAppId); }
+    const hidden = new Set(freeHidden);
+    const items = free.filter((f) => !hidden.has(freeKey(f))).map((f, i) => {
+      const has = f.owned || (!f.dlc && (owned.has(normName(f.title)) || (f.store === "Steam" && owned.has(f.slug))));
+      const lacks = f.dlc && !f.baseOwned && (f.store === "Epic" || !!f.baseId) && !owned.has(f.baseId ?? "") && !(f.base && owned.has(normName(f.base)));
+      const why = has ? t("Obtenu") : !f.now ? t("Bientôt") : lacks ? t("Jeu requis") : f.dlc ? t("DLC") : f.store === "Steam" ? t("Temps limité") : t("Jusqu'au {d}", { d: day(f.until) });
+      return { game: asGame({ ...f, owned: has, baseOwned: !lacks }, i), why, tag: has ? "ok" as const : !f.now || lacks ? "dim" as const : undefined };
+    });
     if (!showEpicFree || !items.length) return base;
-    const at = base.findIndex((r) => r.title === "Pour ce soir");
-    base.splice(at < 0 ? base.length : at + 1, 0, { title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
+    const at = base.findIndex((r) => r.id === "tonight");
+    base.splice(at < 0 ? base.length : at + 1, 0, { id: "free", title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
     return base;
-  }, [games, showRecent, showEpicFree, free, roll]);
+  }, [games, showRecent, showEpicFree, free, freeHidden, roll, today]);
 
-  const [hr, setHr] = useState(0);
-  const [hc, setHc] = useState([0, 0, 0]);
-  const [scroll, setScroll] = useState([0, 0, 0]);
+  const [hr, setHr] = useKept("home.hr", 0);
+  const [hc, setHc] = useKept("home.hc", [0, 0, 0]);
+  const [scroll, setScroll] = useKept("home.scroll", [0, 0, 0]);
   const stripRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const rowIds = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const old = rowIds.current, now = rows.map((r) => r.id);
+    rowIds.current = now;
+    const clamp = (a: number[]) => { const n = a.map((c, i) => Math.max(0, Math.min(c, (rows[i]?.items.length ?? 1) - 1))); return n.every((v, i) => v === a[i]) ? a : n; };
+    if (!old.length || old.join("|") === now.join("|")) { setHc(clamp); return; }
+    const remap = (a: number[]) => now.map((id) => { const i = old.indexOf(id); return i < 0 ? 0 : a[i] ?? 0; });
+    setHc((a) => clamp(remap(a)));
+    setScroll(remap);
+    setHr((h) => { const i = h ? now.indexOf(old[h] ?? "") : 0; return i >= 0 ? i : Math.max(0, Math.min(h, now.length - 1)); });
+  }, [rows]);
   const rowsRef = useRef<HTMLDivElement>(null);
 
   const [offset, setOffset] = useState(0);
@@ -66,8 +104,9 @@ export function Home() {
   }, [hr, rows]);
 
   const row = rows[hr];
-  const item = row?.items[hc[hr] ?? 0];
+  const item = row?.items[Math.min(hc[hr] ?? 0, row.items.length - 1)];
   const game = item?.game ?? null;
+  const isOn = useStore((s) => !!game && s.running.includes(game.id));
 
   useEffect(() => { if (visible) focusGame(game, "home"); }, [game, visible]);
 
@@ -77,7 +116,7 @@ export function Home() {
     setHc(at);
     if (withScroll) setScroll(at);
   };
-  const openPage = (g: Game | null) => { if (g?.free) return claim(g); if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); } };
+  const openPage = (g: Game | null) => { if (g?.free) { SFX.ok(); return useStore.getState().openFree(g); } if (g) { SFX.ok(); useStore.getState().openPage(g.id, "home"); } };
 
   const reroll = (ri: number) => {
     SFX.ok();
@@ -89,7 +128,7 @@ export function Home() {
   latest.current = { rows, hr, hc, item, game };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== "home" || s.qmOpen || s.confirm || s.search || s.wheel) return;
+    if (s.screen !== "home" || overlayOpen(s)) return;
     const { rows, hr, hc, game, item } = latest.current;
     const count = rows[hr]?.items.length ?? 0;
     if (a === "b") {
@@ -132,8 +171,8 @@ export function Home() {
   };
 
   const kicker = !item || !game ? ""
-    : row?.title === "Reprendre" ? (game.lastPlayed ? t("Reprendre · dernière partie le {d}", { d: shortDate(game.lastPlayed) }) : t("Reprendre"))
-    : game.free ? t("Gratuit sur {store} · {why}", { store: game.free.store === "Epic" ? "Epic Games" : "Steam", why: item.why.toLowerCase() })
+    : row?.id === "resume" ? (game.lastPlayed ? t("Reprendre · dernière partie le {d}", { d: shortDate(game.lastPlayed) }) : t("Reprendre"))
+    : game.free ? t("Gratuit sur {store} · {why}", { store: game.free.store === "Epic" ? "Epic Games" : "Steam", why: item.why })
     : item.why || (row ? t(row.title) : "");
 
   return (
@@ -155,11 +194,11 @@ export function Home() {
           <div className="label" id="kicker">{kicker}</div>
           {game && <Ident game={game} id="ident" />}
           <div className="facts" id="meta">
-            {game?.free ? <span className="fact hl">{game.free.now ? t("Offert par {store} · à toi pour toujours une fois récupéré", { store: game.free.store === "Epic" ? "Epic Games" : "Steam" }) : t("Gratuit sur Epic Games à partir du {d}", { d: day(game.free.from) })}</span> : game && <Facts game={game} where="home" />}
+            {game?.free ? <span className="fact hl">{freeLine(game.free)}</span> : game && <Facts game={game} where="home" />}
           </div>
           <div id="actions">
-            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? (game.free.now ? t("Récupérer") : t("Voir la page")) : game && !game.installed ? t("Installer") : t("Jouer")}</span>
-            {!game?.free && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />{t("Fiche")}</span>}
+            <span className="btn primary cut" id="play" onClick={() => game && (game.free ? claim(game) : launchGame(game))}><Glyph a="a" />{game?.free ? t(claimLabel(game.free)) : game && !game.installed ? t("Installer") : isOn ? t("En cours") : t("Jouer")}</span>
+            {game && <span className="btn cut" id="second" onClick={() => openPage(game)}><Glyph a="y" />{t("Fiche")}</span>}
             {game && !game.free && game.revScore && game.revPct !== null && REVIEW[game.revScore] && (
               <div className={`stat rev homeRev r${game.revScore}`}><b>{game.revPct} %</b><span>{t(REVIEW[game.revScore]!)}</span></div>
             )}
@@ -172,7 +211,7 @@ export function Home() {
         <i className={`rowArrow down${hr < rows.length - 1 ? " on" : ""}`}><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></i>
         <div id="rowsIn" ref={rowsRef} style={{ transform: `translateY(${-offset}px)` }}>
         {rows.map((r, ri) => (
-          <div key={r.title} className={`row${ri === hr ? " on" : ri < hr ? " past" : ""}`}>
+          <div key={r.id} className={`row${ri === hr ? " on" : ri < hr ? " past" : ""}`}>
             <h2>{t(r.title)}<small>{t(r.sub)}</small></h2>
             <div className="strip-wrap">
               <div

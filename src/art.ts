@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getLang } from "./i18n";
 import { CDN } from "./media";
+import { loadGames } from "./store";
 import type { Game } from "./types";
 
 export type ArtKind = "library_capsule" | "header" | "library_hero";
@@ -16,7 +18,7 @@ export const artUrl = (appid: string, kind: ArtKind): string => resolved.get(app
 export const gameArt = (g: Game, kind: ArtKind): string | null =>
   g.customArt ?? (g.steamAppId ? artUrl(g.steamAppId, kind) : (kind === "library_capsule" ? g.epicTall : g.epicWide));
 
-export function resolveArt(appid: string): Promise<Urls> {
+function resolveArt(appid: string): Promise<Urls> {
   let p = known.get(appid);
   if (!p) {
     p = new Promise<Urls>((done) => queue.push({ appid, done }));
@@ -40,3 +42,44 @@ export async function retryArt(appid: string, kind: ArtKind, failed: string): Pr
   const u = (await resolveArt(appid))[kind];
   return u && u !== failed ? u : null;
 }
+
+let artStarted = false;
+let infoStarted = false;
+export const findInfo = async () => {
+  if (infoStarted) return;
+  infoStarted = true;
+  try {
+    for (let n = 1, k = 0; n > 0; k++) {
+      n = await invoke<number>("steam_info_batch");
+      if (n && k % 10 === 9) await loadGames();
+    }
+    for (let n = 1; n > 0;) n = await invoke<number>("est_size_batch");
+    await loadGames();
+  } catch (e) {
+    console.warn("Infos Steam :", e);
+  } finally {
+    infoStarted = false;
+  }
+};
+
+export const findArt = async () => {
+  if (artStarted) return;
+  artStarted = true;
+  try {
+    let any = false;
+    for (let left = 1; left > 0; ) {
+      const [found, rest] = await invoke<[number, number]>("art_batch");
+      if (found) await loadGames();
+      any ||= found > 0;
+      left = rest;
+    }
+    if (any) void findInfo();
+  } catch (e) {
+    console.warn("Jaquettes :", e);
+  } finally {
+    artStarted = false;
+  }
+};
+
+export const findXbox = () => invoke<number>("xbox_meta_batch", { lang: getLang() }).then((n) => { if (n) void loadGames(); }, (e: unknown) => console.warn("Xbox :", e));
+export const findSizes = () => invoke<number>("sizes_batch").then((n) => { if (n) void loadGames(); }, (e: unknown) => console.warn("Tailles :", e));

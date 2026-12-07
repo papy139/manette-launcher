@@ -16,15 +16,13 @@ cd src-tauri && cargo test      # tests Rust
 
 La base est créée dans `%APPDATA%\dev.local.manettelauncher\library.db`.
 
-**Import Playnite (optionnel).** Dépose `game.csv` (et en option `data.js`, des notes perso) dans
-`%APPDATA%\dev.local.manettelauncher\seed\`, puis supprime `library.db` pour relancer l'import.
-
 ## Architecture
 
 | Fichier | Rôle |
 |---|---|
-| `src-tauri/src/db.rs` | Schéma SQLite, normalisation des noms, import, tests |
-| `src-tauri/src/lib.rs` | Démarrage, commandes appelées par l'interface |
+| `src-tauri/src/db.rs` | Schéma SQLite, normalisation des noms, tests |
+| `src-tauri/src/lib.rs` | Démarrage, premier scan, liste des commandes |
+| `src-tauri/src/commands/` | Commandes appelées par l'interface : `library`, `play`, `steam`, `art`, `update` |
 | `src-tauri/src/launch.rs` | Lancement et installation, adresses construites et validées côté Rust |
 | `src-tauri/src/scan.rs`, `src-tauri/src/stores.rs` | Détection des jeux (Steam, Epic, Xbox et les autres magasins) |
 | `src-tauri/src/track.rs` | Temps de jeu mesuré pour les jeux sans compteur |

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { gameArt } from "../art";
 import { useStore, type SplashKind } from "../store";
 import { Avatar } from "./Profile";
@@ -107,7 +107,8 @@ function Mosaic() {
 
 function Back() {
   const name = useStore((s) => s.settings.name) || t("Joueur");
-  const last = useStore((s) => s.games.filter((g) => g.lastPlayed && gameArt(g, "library_hero")).sort((a, b) => b.lastPlayed! - a.lastPlayed!)[0]);
+  const games = useStore((s) => s.games);
+  const last = useMemo(() => games.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed! - a.lastPlayed!).find((g) => gameArt(g, "library_hero")), [games]);
   const arts = useArts(() => (last ? [last] : []), "library_hero", 1);
   const hours = last ? Math.round(last.playtime / 3600) : 0;
   return (

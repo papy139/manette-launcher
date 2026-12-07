@@ -8,7 +8,7 @@ import { search } from "../rails";
 import type { Game } from "../types";
 import { GameArt } from "./Cover";
 import { Glyph } from "./Glyph";
-import { keyRows } from "./PadKeyboard";
+import { alignedKey, keyRows } from "./PadKeyboard";
 import { Stores } from "./Stores";
 import { t } from "../i18n";
 
@@ -33,6 +33,16 @@ export function Search() {
     if (currentDevice() !== "pad") setTimeout(() => field.current?.focus(), 30);
   }, [open]);
   useEffect(() => { setRi(0); }, [q]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey || document.activeElement === field.current) return;
+      e.stopPropagation();
+      field.current?.focus();
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  }, [open]);
 
   const type = (k: string) => {
     if (k === "⌫") { SFX.back(); return setQ((v) => v.slice(0, -1)); }
@@ -50,11 +60,11 @@ export function Search() {
   useEffect(() => onAction((a) => {
     if (!useStore.getState().search) return;
     const { zone, r, c, ri, results } = latest.current;
-    const typing = document.activeElement === field.current;
+    const typing = document.activeElement === field.current && currentDevice() !== "pad";
     if (a === "x") return type("⌫");
     if (a === "y") return type("⎵");
     if (a === "a") {
-      if (zone === "res") return openGame(results[ri]);
+      if (zone === "res") return openGame(results[Math.min(ri, results.length - 1)]);
       if (typing) return openGame(results[0]);
       return type([...rows()[r]!][c]!);
     }
@@ -83,7 +93,7 @@ export function Search() {
       }
       SFX.move();
       setR(n);
-      setC((x) => Math.min(x, [...rows()[n]!].length - 1));
+      setC(alignedKey("#search", r, n, c));
     }
   }), []);
 

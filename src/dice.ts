@@ -1,13 +1,24 @@
 import { useStore } from "./store";
-import { goldens } from "./rails";
+import { FILTERS, goldens, MOODS, NEVER } from "./rails";
 import type { Game } from "./types";
 
-let pool: Game[] | null = null;
+export const POOLS: { label: string; test: (g: Game) => boolean }[] = [
+  { label: "Tout", test: () => true },
+  { label: "Ma collection", test: FILTERS[0]!.test },
+  { label: "Installés", test: (g) => g.installed },
+  { label: "Favoris", test: (g) => g.favorite },
+  { label: "Jamais lancés", test: NEVER },
+];
+export const WANTS = MOODS.filter((m) => m.test !== NEVER);
 
-export function rollDice(from?: Game[]): void {
+export function randomList(games: Game[], poolIdx: number, moodIdx: number): Game[] {
+  const pool = POOLS[poolIdx]?.test ?? (() => true), want = WANTS[moodIdx]?.test ?? (() => true);
+  return games.filter((g) => pool(g) && want(g));
+}
+
+export function rollDice(): void {
   const s = useStore.getState();
-  if (from) pool = from;
-  const list = pool?.length ? pool : s.games;
+  const list = randomList(s.games, s.settings.randPool, s.settings.randMood);
   if (s.wheel || !list.length) return;
   const pick = () => list[Math.floor(Math.random() * list.length)]!;
   const win = 90 + Math.floor(Math.random() * 10);
@@ -26,7 +37,6 @@ export function landDice(): void {
   if (!w) return;
   const g = w.strip[w.win]!;
   s.setWheel(null);
-  s.setDice(g);
   s.setOpt({ randHistory: [g.id, ...s.settings.randHistory.filter((id) => id !== g.id)].slice(0, 8) });
   s.openPage(g.id, s.screen === "page" ? s.from : s.screen, true);
 }

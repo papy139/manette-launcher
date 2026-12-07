@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Game } from "../types";
 import { focusGame } from "../ambience";
+import { useKept } from "../kept";
 import { Cover } from "../components/Cover";
 import { addGame } from "../components/Settings";
 import { bump, press } from "../feedback";
@@ -10,7 +12,7 @@ import { locale, t } from "../i18n";
 import { moveInGrid, moveInRow, visibleRange } from "../nav";
 import { FILTERS, libraryList, MOODS, PLATFORMS, SORTS, PADS } from "../rails";
 import { SFX } from "../sfx";
-import { useStore } from "../store";
+import { useStore, overlayOpen } from "../store";
 
 let remCache = 0;
 addEventListener("resize", () => { remCache = 0; });
@@ -29,27 +31,48 @@ export function Library({ fav = false }: { fav?: boolean }) {
   const games = useMemo(() => (fav ? all.filter((g) => g.favorite) : all), [all, fav]);
   const visible = useStore((s) => s.screen === me);
   const filtersRef = useRef<HTMLDivElement>(null);
-  const [filter, setFilter] = useState(0);
-  const [sel, setSel] = useState(0);
-  const [scrollSel, setScrollSel] = useState(0);
-  const [zone, setZone] = useState<"grid" | "filter" | "sort">("grid");
+  const [filter, setFilter] = useKept(`${me}.filter`, fav ? 2 : 0);
+  const [sel, setSel] = useKept(`${me}.sel`, 0);
+  const [scrollSel, setScrollSel] = useKept(`${me}.scroll`, 0);
+  const [zone, setZone] = useKept<"grid" | "filter" | "sort">(`${me}.zone`, "grid");
   const sort = useStore((s) => s.settings.libSort);
   const platform = useStore((s) => s.settings.libPlatform);
   const mood = useStore((s) => s.settings.libMood);
   const pad = useStore((s) => s.settings.libPad);
   const [sortOpen, setSortOpen] = useState(false);
   const [sortRow, setSortRow] = useState(0);
-  const list = useMemo(() => libraryList(games, filter, sort, platform, mood, pad), [games, filter, sort, platform, mood, pad]);
-  useEffect(() => { setSel(0); setScrollSel(0); }, [sort, platform, mood, pad]);
+  const shown = useRef<Game[]>([]);
+  const list = useMemo(() => (visible ? (shown.current = libraryList(games, filter, sort, platform, mood, pad)) : shown.current), [visible, games, filter, sort, platform, mood, pad]);
+  const [picked, setPicked] = useKept(`${me}.picked`, `${sort}|${platform}|${mood}|${pad}`);
+  useEffect(() => {
+    const now = `${sort}|${platform}|${mood}|${pad}`;
+    if (now === picked) return;
+    setPicked(now);
+    setSel(0);
+    setScrollSel(0);
+  }, [sort, platform, mood, pad]);
+  useEffect(() => { if (!visible) setSortOpen(false); }, [visible]);
+  const view = `${filter}|${sort}|${platform}|${mood}|${pad}`;
+  const held = useRef({ view, list, id: null as number | null });
+  useLayoutEffect(() => {
+    const h = held.current;
+    if (h.list !== list && h.view === view && h.id !== null && list[sel]?.id !== h.id) {
+      const i = list.findIndex((g) => g.id === h.id);
+      if (i >= 0) { held.current = { view, list, id: h.id }; setSel(i); setScrollSel(i); return; }
+    }
+    held.current = { view, list, id: list[sel]?.id ?? null };
+  }, [list, sel, view]);
   const total = list.length + (fav ? 0 : 1);
-  useEffect(() => { if (total && sel >= total) setSel(total - 1); }, [total, sel]);
+  useEffect(() => { if (visible && total && sel >= total) { setSel(total - 1); setScrollSel(total - 1); } }, [visible, total, sel, setScrollSel]);
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = wrapRef.current!;
-    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -72,7 +95,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
 
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== me || s.qmOpen || s.confirm || s.search || s.wheel) return;
+    if (s.screen !== me || overlayOpen(s)) return;
     const { total, sel, zone, filter, cols, game, sortOpen, sortRow } = latest.current;
     const filtersEl = filtersRef.current;
     if (sortOpen) {
@@ -186,7 +209,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
             </div>
           )}
         </div>
-        <i className={`rowArrow up libUp${zone === "grid" && sel < m.cols && !sortOpen ? " on" : ""}`}><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></i>
+        <i className={`rowArrow up libUp${zone === "grid" && !sortOpen ? " on" : ""}`}><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></i>
       </div>
       <div id="gridWrap" ref={wrapRef}>
         <div id="grid" ref={gridRef} style={{ display: "block", position: "relative", transform: `translateY(${-firstRow * m.rowH}px)` }}>
@@ -214,6 +237,9 @@ export function Library({ fav = false }: { fav?: boolean }) {
             </div>
           )}
         </div>
+      </div>
+      <div className="libDownWrap">
+        <i className={`rowArrow down libDown${!sortOpen && ((zone === "filter" && total > 0) || (zone === "grid" && Math.floor(sel / m.cols) < Math.floor((total - 1) / m.cols))) ? " on" : ""}`}><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></i>
       </div>
       {!list.length && (fav && !games.length ? (
         <div id="empty" className="noFav">

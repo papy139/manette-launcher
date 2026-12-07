@@ -52,6 +52,10 @@ fn clean_html(s: &str) -> String {
             in_tag = c != '>';
         } else if c == '<' {
             in_tag = true;
+            let tag = |t: &str| rest.get(..t.len()).is_some_and(|r| r.eq_ignore_ascii_case(t));
+            if (tag("<br") || tag("</p>")) && !out.ends_with(char::is_whitespace) {
+                out.push(' ');
+            }
         } else if c == '&' {
             let end = rest.char_indices().take(10).find(|(_, ch)| *ch == ';').map(|(i, _)| i);
             let decoded = end.and_then(|e| match &rest[1..e] {
@@ -85,11 +89,12 @@ pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
     }
     let d = entry.get("data")?;
     let text = |k: &str| d.get(k).and_then(|x| x.as_str()).map(clean_html).unwrap_or_default();
+    let steam_cdn = |u: &&str| u.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).is_some_and(|h| h.ends_with(".steamstatic.com")) && !u.contains(['"', '\\', '(', ')']);
     let shots = d["screenshots"].as_array().map_or(vec![], |a| {
-        a.iter().filter_map(|s| s["path_full"].as_str()).take(6).map(String::from).collect()
+        a.iter().filter_map(|s| s["path_full"].as_str()).filter(steam_cdn).take(6).map(String::from).collect()
     });
     let movies = d["movies"].as_array().map(|m| m.as_slice()).unwrap_or(&[]);
-    let hls = |m: &serde_json::Value| m["hls_h264"].as_str().map(String::from);
+    let hls = |m: &serde_json::Value| m["hls_h264"].as_str().filter(steam_cdn).map(String::from);
     let trailer = movies
         .iter()
         .find(|m| m["name"].as_str().is_some_and(|n| n.contains("railer")))
@@ -146,18 +151,13 @@ static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 fn get(url: &str) -> Option<String> {
     {
         let mut last = LAST_REQUEST.lock().ok()?;
-        if let Some(t) = *last {
-            if let Some(wait) = Duration::from_millis(1500).checked_sub(t.elapsed()) {
+        if let Some(t) = *last
+            && let Some(wait) = Duration::from_millis(1500).checked_sub(t.elapsed()) {
                 std::thread::sleep(wait);
             }
-        }
         *last = Some(Instant::now());
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(10)))
-        .build()
-        .into();
-    agent.get(url).call().ok()?.body_mut().read_to_string().ok()
+    fetch_plain(url)
 }
 
 pub fn fetch(appid: &str, lang: &str) -> Result<Option<SteamMeta>, String> {
@@ -183,8 +183,7 @@ pub fn parse_assets(json: &str) -> HashMap<String, HashMap<String, String>> {
 }
 
 fn fetch_plain(url: &str) -> Option<String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
-    agent.get(url).call().ok()?.body_mut().read_to_string().ok()
+    agent().get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
 pub fn parse_translation(body: &str) -> Option<String> {
@@ -220,18 +219,19 @@ pub struct SteamInfo {
     pub rev_score: Option<i64>,
 }
 
-static TAG_NAMES: Mutex<Option<HashMap<u64, String>>> = Mutex::new(None);
+static TAG_NAMES: Mutex<Option<std::sync::Arc<HashMap<u64, String>>>> = Mutex::new(None);
 
-fn tag_names() -> Option<HashMap<u64, String>> {
+fn tag_names() -> Option<std::sync::Arc<HashMap<u64, String>>> {
     if let Some(m) = TAG_NAMES.lock().ok()?.as_ref() {
         return Some(m.clone());
     }
     let v: serde_json::Value = serde_json::from_str(&fetch_plain("https://api.steampowered.com/IStoreService/GetTagList/v1/?language=french")?).ok()?;
-    let m: HashMap<u64, String> = v["response"]["tags"]
+    let m: std::sync::Arc<HashMap<u64, String>> = v["response"]["tags"]
         .as_array()?
         .iter()
         .filter_map(|t| Some((t["tagid"].as_u64()?, t["name"].as_str()?.to_string())))
-        .collect();
+        .collect::<HashMap<_, _>>()
+        .into();
     *TAG_NAMES.lock().ok()? = Some(m.clone());
     Some(m)
 }
@@ -274,7 +274,7 @@ pub fn fetch_info(appids: &[String]) -> Option<HashMap<String, SteamInfo>> {
     parse_info(&body, &names)
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct FreeGame {
     pub store: &'static str,
@@ -285,6 +285,17 @@ pub struct FreeGame {
     pub from: String,
     pub until: String,
     pub now: bool,
+    pub dlc: bool,
+    pub owned: bool,
+    pub base: Option<String>,
+    pub base_id: Option<String>,
+    pub base_owned: bool,
+    pub desc: String,
+    pub appid: Option<String>,
+    #[serde(skip)]
+    pub ns: String,
+    #[serde(skip)]
+    pub items: Vec<String>,
 }
 
 pub fn parse_epic_free(json: &str) -> Option<Vec<FreeGame>> {
@@ -310,8 +321,9 @@ pub fn parse_epic_free(json: &str) -> Option<Vec<FreeGame>> {
             .and_then(|m| m.first())
             .and_then(|m| m["pageSlug"].as_str())
             .or_else(|| e["productSlug"].as_str())
+            .map(|s| s.trim_end_matches("/home"))
+            .filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
             .unwrap_or("")
-            .trim_end_matches("/home")
             .to_string();
         let img = |t: &str| e["keyImages"].as_array().and_then(|a| a.iter().find(|i| i["type"] == t)).and_then(|i| i["url"].as_str()).map(String::from);
         let Some(title) = e["title"].as_str() else { continue };
@@ -324,12 +336,17 @@ pub fn parse_epic_free(json: &str) -> Option<Vec<FreeGame>> {
             from: o["startDate"].as_str().unwrap_or_default().to_string(),
             until: o["endDate"].as_str().unwrap_or_default().to_string(),
             now,
+            dlc: matches!(e["offerType"].as_str(), Some("ADD_ON" | "DLC")),
+            desc: e["description"].as_str().unwrap_or_default().trim().to_string(),
+            ns: e["namespace"].as_str().unwrap_or_default().to_string(),
+            items: e["items"].as_array().into_iter().flatten().filter_map(|i| i["id"].as_str().map(String::from)).collect(),
+            ..Default::default()
         });
     }
     Some(out)
 }
 
-pub fn parse_steam_free(json: &str) -> Option<Vec<FreeGame>> {
+pub fn parse_steam_free(json: &str, dlc: bool) -> Option<Vec<FreeGame>> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     Some(
         v["items"]
@@ -348,14 +365,25 @@ pub fn parse_steam_free(json: &str) -> Option<Vec<FreeGame>> {
                     from: String::new(),
                     until: String::new(),
                     now: true,
+                    dlc,
+                    ..Default::default()
                 })
             })
             .collect(),
     )
 }
 
+pub fn steam_base(appid: &str) -> Option<(String, String)> {
+    let v: serde_json::Value = serde_json::from_str(&get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic"))?).ok()?;
+    let g = &v[appid]["data"]["fullgame"];
+    Some((g["appid"].as_str()?.to_string(), g["name"].as_str()?.to_string()))
+}
+
 pub fn steam_free() -> Option<Vec<FreeGame>> {
-    parse_steam_free(&fetch_plain("https://store.steampowered.com/search/results/?maxprice=free&specials=1&json=1&cc=FR&l=french")?)
+    let url = |cat: u32| format!("https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1={cat}&json=1&cc=FR&l=french");
+    let mut all = parse_steam_free(&fetch_plain(&url(998))?, false)?;
+    all.extend(fetch_plain(&url(21)).and_then(|j| parse_steam_free(&j, true)).unwrap_or_default());
+    Some(all)
 }
 
 #[derive(Default, Debug, PartialEq)]
@@ -419,7 +447,7 @@ pub fn parse_xbox_catalog(json: &str) -> Option<XboxArt> {
 }
 
 pub fn xbox_catalog(family: &str, english: bool) -> Option<Option<XboxArt>> {
-    let (market, lang) = if english { ("US", "en-us") } else { ("FR", "fr-fr") };
+    let (market, lang) = market(english);
     let body = fetch_plain(&format!(
         "https://displaycatalog.mp.microsoft.com/v7.0/products/lookUp?alternateId=PackageFamilyName&value={family}&market={market}&languages={lang}&fieldsTemplate=details"
     ))?;
@@ -471,7 +499,7 @@ pub fn parse_search(json: &str, name: &str) -> Option<Option<String>> {
     Some(s.items.into_iter().find(|i| !want.is_empty() && core_name(&i.name) == want).map(|i| i.id.to_string()))
 }
 
-fn enc(s: &str) -> String {
+pub(crate) fn enc(s: &str) -> String {
     s.trim().bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
@@ -525,8 +553,7 @@ fn wiki(query: &str, english: bool) -> Vec<WikiPage> {
         "https://{}.wikipedia.org/w/api.php?action=query&format=json&prop=description%7Cextracts%7Cpageimages&exintro=1&explaintext=1&exlimit=max&piprop=original&{query}",
         if english { "en" } else { "fr" }
     );
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
-    agent.get(&url).header("User-Agent", "ManetteLauncher/0.8").call().ok()
+    agent().get(&url).header("User-Agent", concat!("ManetteLauncher/", env!("CARGO_PKG_VERSION"))).call().ok()
         .and_then(|mut r| r.body_mut().read_to_string().ok())
         .map_or_else(Vec::new, |b| parse_wiki(&b, english))
 }
@@ -549,13 +576,15 @@ const IGDB_GENRES: [(&str, &str); 17] = [
     ("Adventure", "Action et aventure"),
 ];
 
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into()
+static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).https_only(true).max_redirects(3).build().into());
+
+pub(crate) fn agent() -> ureq::Agent {
+    AGENT.clone()
 }
 
 fn igdb_token(id: &str, secret: &str) -> Option<String> {
-    let url = format!("https://id.twitch.tv/oauth2/token?client_id={}&client_secret={}&grant_type=client_credentials", enc(id), enc(secret));
-    let body = agent().post(&url).send_empty().ok()?.body_mut().read_to_string().ok()?;
+    let form = [("client_id", id), ("client_secret", secret), ("grant_type", "client_credentials")];
+    let body = agent().post("https://id.twitch.tv/oauth2/token").send_form(form).ok()?.body_mut().read_to_string().ok()?;
     serde_json::from_str::<serde_json::Value>(&body).ok()?["access_token"].as_str().map(String::from)
 }
 
@@ -587,7 +616,7 @@ fn igdb(id: &str, secret: &str, query: &str) -> Option<serde_json::Value> {
 }
 
 pub fn igdb_search(id: &str, secret: &str, name: &str) -> Vec<(String, String)> {
-    let q = format!("search \"{}\"; fields name; where version_parent = null; limit 3;", name.replace('"', ""));
+    let q = format!("search \"{}\"; fields name; where version_parent = null; limit 3;", name.replace(['"', '\\'], ""));
     igdb(id, secret, &q).and_then(|v| v.as_array().cloned()).unwrap_or_default().iter()
         .filter_map(|g| Some((format!("igdb:{}", g["id"].as_u64()?), g["name"].as_str()?.to_string())))
         .collect()
@@ -726,13 +755,15 @@ mod info_tests {
            "promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"A","endDate":"B","discountSetting":{"discountPercentage":70}}]}],"upcomingPromotionalOffers":[]}},
           {"title":"Bientot","catalogNs":{"mappings":null},"productSlug":"bientot/home","keyImages":[],
            "promotions":{"promotionalOffers":[],"upcomingPromotionalOffers":[{"promotionalOffers":[{"startDate":"C","endDate":"D","discountSetting":{"discountPercentage":0}}]}]}},
+          {"title":"Mystere","catalogNs":{"mappings":[]},"productSlug":"[]","keyImages":[],
+           "promotions":{"promotionalOffers":[],"upcomingPromotionalOffers":[{"promotionalOffers":[{"startDate":"C","endDate":"D","discountSetting":{"discountPercentage":0}}]}]}},
           {"title":"Sans promo","promotions":null}
         ]}}}}"#;
         let f = parse_epic_free(json).unwrap();
         let got: Vec<_> = f.iter().map(|g| (g.title.as_str(), g.slug.as_str(), g.now)).collect();
-        assert_eq!(got, vec![("Libre", "libre-1", true), ("Bientot", "bientot", false)]);
+        assert_eq!(got, vec![("Libre", "libre-1", true), ("Bientot", "bientot", false), ("Mystere", "", false)]);
         assert_eq!(f[0].wide.as_deref(), Some("https://cdn1.epicgames.com/w.jpg"));
-        let s = parse_steam_free(r#"{"desc":"","items":[{"name":"Jeu","logo":"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/701160/b7/capsule.jpg"},{"name":"Sans","logo":"x"}]}"#).unwrap();
+        let s = parse_steam_free(r#"{"desc":"","items":[{"name":"Jeu","logo":"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/701160/b7/capsule.jpg"},{"name":"Sans","logo":"x"}]}"#, false).unwrap();
         assert_eq!(s.iter().map(|g| (g.store, g.slug.as_str())).collect::<Vec<_>>(), vec![("Steam", "701160")]);
     }
 }
@@ -767,24 +798,24 @@ mod tests {
             "metacritic":{{"score":95}},
             "screenshots":[{s}],
             "movies":[
-              {{"name":"Gameplay","hls_h264":"https://v/gameplay.m3u8"}},
-              {{"name":"Launch Trailer","hls_h264":"https://v/trailer.m3u8"}}],
+              {{"name":"Gameplay","hls_h264":"https://video.akamai.steamstatic.com/gameplay.m3u8"}},
+              {{"name":"Launch Trailer","hls_h264":"https://video.akamai.steamstatic.com/trailer.m3u8"}}],
             "categories":[{categories}]
             }}}}}}"#,
-            s = (1..=8).map(|i| format!(r#"{{"path_full":"https://s/{i}.jpg"}}"#)).collect::<Vec<_>>().join(",")
+            s = (1..=8).map(|i| format!(r#"{{"path_full":"https://shared.akamai.steamstatic.com/{i}.jpg"}}"#)).collect::<Vec<_>>().join(",")
         )
     }
 
     #[test]
     fn parse_basic() {
         let m = parse_appdetails("620", &sample(r#"{"id":2},{"id":28}"#)).unwrap();
-        assert_eq!(m.desc, "Un jeu de puzzle & d'humour.Fin.");
+        assert_eq!(m.desc, "Un jeu de puzzle & d'humour. Fin.");
         assert_eq!(m.dev, "Valve, Autre");
         assert_eq!(m.date, "10 avr. 2011");
         assert_eq!(m.metacritic, Some(95));
         assert_eq!(m.shots.len(), 6);
-        assert_eq!(m.shots[0], "https://s/1.jpg");
-        assert_eq!(m.trailer.as_deref(), Some("https://v/trailer.m3u8"));
+        assert_eq!(m.shots[0], "https://shared.akamai.steamstatic.com/1.jpg");
+        assert_eq!(m.trailer.as_deref(), Some("https://video.akamai.steamstatic.com/trailer.m3u8"));
         assert_eq!(m.controller.as_deref(), Some("full"));
     }
 
@@ -798,9 +829,13 @@ mod tests {
 
     #[test]
     fn trailer_falls_back_to_first_movie() {
-        let body = r#"{"1":{"success":true,"data":{"movies":[{"name":"Gameplay","hls_h264":"https://v/a.m3u8"}]}}}"#;
+        let body = r#"{"1":{"success":true,"data":{"movies":[{"name":"Gameplay","hls_h264":"https://video.akamai.steamstatic.com/a.m3u8"}]}}}"#;
         let m = parse_appdetails("1", body).unwrap();
-        assert_eq!(m.trailer.as_deref(), Some("https://v/a.m3u8"));
+        assert_eq!(m.trailer.as_deref(), Some("https://video.akamai.steamstatic.com/a.m3u8"));
+        let evil = r#"{"1":{"success":true,"data":{"movies":[{"name":"Trailer","hls_h264":"https://evil.com/a.m3u8"}],"screenshots":[{"path_full":"http://shared.akamai.steamstatic.com/1.jpg"},{"path_full":"https://x.steamstatic.com.evil.com/2.jpg"},{"path_full":"https://evil.com#.steamstatic.com/4.jpg"},{"path_full":"https://evil.com?.steamstatic.com/5.jpg"},{"path_full":"https://shared.akamai.steamstatic.com/3.jpg\") url(\"x"}]}}}"#;
+        let m = parse_appdetails("1", evil).unwrap();
+        assert_eq!(m.trailer, None);
+        assert!(m.shots.is_empty());
     }
 
     #[test]

@@ -15,13 +15,19 @@ const now = (h24: boolean) => {
 export function TopBar() {
   const screen = useStore((s) => s.screen);
   const from = useStore((s) => s.from);
-  const { name, avatar } = useStore((s) => s.settings);
+  const name = useStore((s) => s.settings.name);
+  const avatar = useStore((s) => s.settings.avatar);
   const h24 = useStore((s) => s.settings.clock24);
   const [clock, setClock] = useState(() => now(h24));
-  const [pad, setPad] = useState(false);
+  const [pad, setPad] = useState(padConnected);
   useEffect(() => {
     setClock(now(h24));
-    const t = setInterval(() => { setClock(now(h24)); setPad(padConnected()); }, 1000);
+    const t = setInterval(() => {
+      if (useStore.getState().asleep) return;
+      const n = now(h24);
+      setClock((c) => (c.date === n.date && c.time === n.time ? c : n));
+      setPad(padConnected());
+    }, 1000);
     return () => clearInterval(t);
   }, [h24]);
   const section = screen === "page" ? from : screen;

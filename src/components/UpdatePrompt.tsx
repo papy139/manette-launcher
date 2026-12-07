@@ -8,7 +8,7 @@ import { useStore } from "../store";
 import { getLang, t } from "../i18n";
 import { Glyph } from "./Glyph";
 
-export const highlights = (notes: unknown): string[] => {
+const highlights = (notes: unknown): string[] => {
   try {
     const j = JSON.parse(String(notes ?? "")) as Record<string, unknown>;
     const list = j[getLang()] ?? j.fr;
@@ -23,7 +23,7 @@ const CHOICES = ["Mettre à jour", "Voir tout", "Plus tard"];
 export function UpdatePrompt() {
   const open = useStore((s) => s.updOpen);
   const version = useStore((s) => s.update);
-  const notes = useStore((s) => s.updNotes);
+  const notes = highlights(useStore((s) => s.updNotes));
   const [sel, setSel] = useState(0);
   const [pct, setPct] = useState<number | null>(null);
   const latest = useRef({ sel, pct, version });
@@ -48,7 +48,8 @@ export function UpdatePrompt() {
     );
   };
 
-  useEffect(() => { if (open) setSel(0); }, [open]);
+  const openedAt = useRef(0);
+  useEffect(() => { if (open) { setSel(0); openedAt.current = Date.now(); } }, [open]);
 
   useEffect(() => onAction((a) => {
     if (!useStore.getState().updOpen) return;
@@ -60,7 +61,7 @@ export function UpdatePrompt() {
       if (n === null) return SFX.edge();
       SFX.move();
       setSel(n);
-    } else if (a === "a") run(sel);
+    } else if (a === "a" && Date.now() - openedAt.current > 700) run(sel);
   }), []);
 
   if (!open || !version) return null;
@@ -73,7 +74,7 @@ export function UpdatePrompt() {
           {notes.length > 0 && (
             <>
               <div className="updNew">{t("Nouveautés")}</div>
-              <ul className="updList">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+              <ul className="updList">{[...notes, t("Et bien plus encore…")].map((n) => <li key={n}>{n}</li>)}</ul>
             </>
           )}
           {pct === null ? (

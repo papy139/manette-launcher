@@ -1,6 +1,6 @@
 export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "x" | "y" | "lb" | "rb" | "menu" | "sound";
 export type Device = "pad" | "keys" | "mouse";
-export const DIRS: readonly Action[] = ["up", "down", "left", "right"];
+const DIRS: readonly Action[] = ["up", "down", "left", "right"];
 
 type Listener = (a: Action) => void;
 type Entry = { fn: Listener; scope: string | null };
@@ -19,11 +19,15 @@ export function onDevice(fn: (d: Device) => void): () => void {
   deviceListeners.add(fn);
   return () => deviceListeners.delete(fn);
 }
-const emit = (a: Action) => listeners.forEach((e) => { if (e.scope === scope) e.fn(a); });
+let lastInput = performance.now();
+export const idleFor = (): number => performance.now() - lastInput;
+let lastAct: Action = "a";
+export const lastAction = (): Action => lastAct;
+const emit = (a: Action) => { lastInput = performance.now(); lastAct = a; listeners.forEach((e) => { if (e.scope === scope || (a === "sound" && e.scope === null)) try { e.fn(a); } catch (err) { console.error(err); } }); };
 
 let device: Device = "keys";
 let cursorTimer = 0;
-export function setDevice(d: Device): void {
+function setDevice(d: Device): void {
   if (d !== "mouse") {
     document.body.classList.add("nocursor");
     clearTimeout(cursorTimer);
@@ -70,9 +74,13 @@ export const padConnected = (): boolean => navigator.getGamepads().some(Boolean)
 
 export function startInput(): () => void {
   const held = new Map<Action, number>();
-  let raf = 0;
+  let raf = 0, pads = navigator.getGamepads().filter(Boolean).length;
+  const count = () => { pads = navigator.getGamepads().filter(Boolean).length; };
+  addEventListener("gamepadconnected", count);
+  addEventListener("gamepaddisconnected", count);
+  const none = new Set<Action>();
   const tick = (now: number) => {
-    const pressed = document.hasFocus() ? pressedActions() : new Set<Action>();
+    const pressed = pads && document.hasFocus() ? pressedActions() : none;
     for (const a of pressed) {
       const next = held.get(a);
       if (next === undefined) {
@@ -90,6 +98,7 @@ export function startInput(): () => void {
   raf = requestAnimationFrame(tick);
 
   const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.target instanceof HTMLInputElement && !["Enter", "Escape", "ArrowUp", "ArrowDown"].includes(e.key)) return;
     const a = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!a || (e.repeat && !DIRS.includes(a))) return;
@@ -99,6 +108,7 @@ export function startInput(): () => void {
   };
   const onMouse = (e: MouseEvent) => {
     if (Math.abs(e.movementX) + Math.abs(e.movementY) < 2) return;
+    lastInput = performance.now();
     setDevice("mouse");
     document.body.classList.remove("nocursor");
     clearTimeout(cursorTimer);
@@ -114,6 +124,8 @@ export function startInput(): () => void {
   addEventListener("mousemove", onMouse);
   addEventListener("contextmenu", onContext);
   return () => {
+    removeEventListener("gamepadconnected", count);
+    removeEventListener("gamepaddisconnected", count);
     removeEventListener("contextmenu", onContext);
     cancelAnimationFrame(raf);
     removeEventListener("keydown", onKey);

@@ -1,9 +1,11 @@
-import { fold } from "./fx";
 import { getLang, t } from "./i18n";
 import type { Game } from "./types";
 
-export interface Item { game: Game | null; why: string }
-export interface Row { title: string; sub: string; items: Item[]; more?: boolean }
+export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export const REVIEW: Record<number, string> = { 9: "Extrêmement positif", 8: "Très positif", 7: "Positif", 6: "Plutôt positif", 5: "Moyen", 4: "Plutôt négatif", 3: "Négatif", 2: "Très négatif", 1: "Extrêmement négatif" };
+
+export interface Item { game: Game | null; why: string; tag?: "ok" | "dim" }
+export interface Row { id: string; title: string; sub: string; items: Item[]; more?: boolean }
 
 export const daySeed = (d: Date): number => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 
@@ -19,19 +21,20 @@ function mulberry32(seed: number): () => number {
 
 const has = (g: Game, mode: string) => (g.modes ?? "").includes(mode);
 export const padLevel = (g: Game) => g.controller || (g.pad ?? g.controller);
-export const padReady = (g: Game) => padLevel(g) === 3;
-const tagText = new WeakMap<Game, string>();
+const padReady = (g: Game) => padLevel(g) === 3;
+const tagText = new Map<number, [string, string]>();
 const tag = (re: RegExp) => (g: Game) => {
-  let t = tagText.get(g);
-  if (t === undefined) { t = fold(`${g.steamTags},${g.tags},${g.genre ?? ""}`); tagText.set(g, t); }
-  return re.test(t);
+  const raw = `${g.steamTags},${g.tags},${g.genre ?? ""}`;
+  let t = tagText.get(g.id);
+  if (t?.[0] !== raw) { t = [raw, fold(raw)]; tagText.set(g.id, t); }
+  return re.test(t[1]);
 };
 const byName = new Intl.Collator("fr", { sensitivity: "base" });
 
 const DAY = 86400;
 export const isNew = (g: Game, now = Date.now() / 1000): boolean => !!g.recent && now - g.recent < 14 * DAY;
 
-export function rating(g: Game): number {
+function rating(g: Game): number {
   if (!g.revCount || g.revPct === null) return -1;
   const n = g.revCount, p = g.revPct / 100, z = 1.96;
   return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / (1 + (z * z) / n);
@@ -81,12 +84,12 @@ const SOFTWARE = new Set(["Utilitaires", "Logiciel", "Test de performance", "Ani
   "Développement de jeux", "Retouche photo", "Logiciel d'apprentissage", "Production vidéo"]);
 const software = (tags: string[]) => tags.some((x) => SOFTWARE.has(x));
 
-export function steamGenre(tags: string[]): string | null {
+function steamGenre(tags: string[]): string | null {
   if (software(tags)) return null;
   return tags.slice(0, 8).find((x) => x in GENRES) ?? tags.find((x) => x in BROAD) ?? null;
 }
 
-export function guessDuration(tags: string[], modes: string): Game["duration"] {
+function guessDuration(tags: string[], modes: string): Game["duration"] {
   if ((modes && !modes.includes("S")) || software(tags) || tags.some((x) => ENDLESS.has(x))) return null;
   if (tags.slice(0, 3).includes("Multijoueur") && !tags.includes("Scénario riche")) return null;
   if (tags.some((x) => SHORT.has(x))) return "C";
@@ -95,7 +98,7 @@ export function guessDuration(tags: string[], modes: string): Game["duration"] {
   return tags.some((x) => MID.has(x) || RPG.has(x)) ? "M" : null;
 }
 
-export const EGG_APPID = "480";
+const EGG_APPID = "480";
 
 export function complete(g: Game): Game {
   if (g.steamAppId === EGG_APPID) {
@@ -170,14 +173,15 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000, 
   const installed = resume.length ? [] : games
     .filter((g) => g.installed)
     .sort((a, b) => byName.compare(a.name, b.name))
+    .slice(0, 30)
     .map((game) => ({ game, why: "" }));
 
   return [
-    { title: "Reprendre", sub: "Le dernier lancé d'abord", items: resume },
-    { title: "Ajoutés récemment", sub: "Achetés ou installés ces deux dernières semaines", items: recent },
-    { title: "Installés", sub: "Prêts à lancer", items: installed },
-    { title: "Pour ce soir", sub: "Des idées choisies pour toi aujourd'hui", items: tonight },
-    { title: "Pépites", sub: "Très bien notés par les joueurs, jamais lancés", items: gems, more: pool.length > 12 },
+    { id: "resume", title: "Reprendre", sub: "Le dernier lancé d'abord", items: resume },
+    { id: "recent", title: "Ajoutés récemment", sub: "Achetés ou installés ces deux dernières semaines", items: recent },
+    { id: "installed", title: "Installés", sub: "Prêts à lancer", items: installed },
+    { id: "tonight", title: "Pour ce soir", sub: "Des idées choisies pour toi aujourd'hui", items: tonight },
+    { id: "gems", title: "Pépites", sub: "Très bien notés par les joueurs, jamais lancés", items: gems, more: pool.length > 12 },
   ].filter((r) => r.items.length);
 }
 
@@ -241,17 +245,17 @@ export function libraryList(games: Game[], filter: number, sort = 0, platform = 
   return games.filter((g) => test(g) && plat(g) && want(g) && hand(g)).sort(SORTS[sort]?.cmp ?? name);
 }
 
-const searchNorm = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+export const normName = (s: string): string => s.normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 
 const match = (g: Game, n: string) => {
   if (g.norm === n) return 3;
   if (g.norm.startsWith(n)) return 2;
-  const words = g.name.split(/[^\p{L}\p{N}]+/u).map(searchNorm).filter(Boolean);
+  const words = g.name.split(/[^\p{L}\p{N}]+/u).map(normName).filter(Boolean);
   return words.some((_, i) => words.slice(i).join("").startsWith(n)) ? 1 : 0;
 };
 
 export function search(games: Game[], q: string): Game[] {
-  const n = searchNorm(q);
+  const n = normName(q);
   if (!n) return [];
   return games
     .filter((g) => g.norm.includes(n))
@@ -269,7 +273,7 @@ export const shortPath = (p: string) => {
 
 export function goldens(list: Game[], all: Game[], now = Date.now() / 1000): Game[] {
   const fav = new Map<string, number>();
-  for (const g of [...all].sort((a, b) => b.playtime - a.playtime).slice(0, 15)) {
+  for (const g of all.filter((g) => g.playtime > 0).sort((a, b) => b.playtime - a.playtime).slice(0, 15)) {
     for (const tag of (g.steamTags || g.tags).split(",").slice(0, 4)) {
       const k = tag.trim();
       if (k) fav.set(k, (fav.get(k) ?? 0) + 1);

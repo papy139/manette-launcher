@@ -28,7 +28,7 @@ export function QuickMenu() {
   useEffect(() => {
     document.body.classList.toggle("qm", open);
     pauseFx(open);
-    if (open) { void getCurrentWindow().isFullscreen().then(setFull); invoke<boolean>("steam_key_status").then(setHasKey, () => {}); invoke<boolean>("igdb_key_status").then(setHasIgdb, () => {}); }
+    if (open) { getCurrentWindow().isFullscreen().then(setFull, () => {}); invoke<boolean>("steam_key_status").then(setHasKey, () => {}); invoke<boolean>("igdb_key_status").then(setHasIgdb, () => {}); }
   }, [open]);
 
   return (

@@ -1,19 +1,22 @@
-import { findArt } from "../App";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { THEMES } from "../accent";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useKept } from "../kept";
 import { ICONS, type IconName } from "../icons";
-import { currentDevice, onAction } from "../input";
+import { currentDevice, getInputScope, onAction } from "../input";
 import { moveInRow } from "../nav";
 import { rumble, SFX, SFX_PACKS } from "../sfx";
-import { loadGames, useStore, type FontKind, type QmSub, type Section, type Settings } from "../store";
+import { loadGames, overlayOpen, useStore, type FontKind, type QmSub, type Section, type Settings } from "../store";
 import type { Game } from "../types";
 import { SPLASHES } from "./Splash";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import { GameArt } from "./Cover";
 import { LABELS } from "./Stores";
 import { isAdult } from "../rails";
+import { ask } from "./Ask";
+import { gfxLevel, gpuName } from "../gfx";
+import { findArt } from "../art";
 
 export const FONTS: Record<FontKind, { label: string; display: string; text: string }> = {
   neon: { label: "Par défaut", display: "'Unbounded', sans-serif", text: "'Chakra Petch', sans-serif" },
@@ -88,22 +91,14 @@ const installUpdate = () => {
   useStore.setState({ updOpen: true });
 };
 
-let armed = { what: "", at: 0 };
-const power = (what: string, label: string) => {
-  if (armed.what !== what || Date.now() - armed.at > 4000) {
-    armed = { what, at: Date.now() };
-    SFX.toggle();
-    st().showToast(t("Appuie encore pour {action}", { action: t(label) }));
-    return;
-  }
-  armed = { what: "", at: 0 };
-  SFX.ok();
-  invoke("power", { action: what }).catch(() => st().showToast(t("Action impossible")));
+const power = (what: string, label: string, verb: string) => {
+  SFX.toggle();
+  ask({ title: t(label), text: t("Veux-tu vraiment {action} ?", { action: t(verb) }), yes: t(label), onYes: () => invoke("power", { action: what }).catch(() => st().showToast(t("Action impossible"))) });
 };
 
 export const hiddenRows = (games: Game[]): Row[] =>
   games.length
-    ? games.map((g) => ({ ...action(g.name, "search", "›", () => { SFX.ok(); st().setQm(false); st().openPage(g.id, st().screen === "page" ? st().from : (st().screen as Section)); }), game: g }))
+    ? games.map((g) => ({ ...action(g.name, "search", "›", () => { if (st().settings.hideAdult && isAdult(g)) { SFX.edge(); return st().showToast(t("Fiche NSFW bloquée : active « Jeux NSFW » dans Paramètres › Options")); } SFX.ok(); st().setQm(false); st().openPage(g.id, st().screen === "page" ? st().from : (st().screen as Section)); }), game: g }))
     : [{ label: "Aucun jeu masqué", kind: "action", get: () => "" }];
 
 const when = (show: (s: Settings) => boolean, r: Row): Row => ({ ...r, show });
@@ -137,9 +132,9 @@ export const PANELS: Record<"profile" | "sound" | "sounds" | "vibration" | "disp
     { label: "Jeux NSFW", icon: "search", kind: "toggle", get: (s) => !s.hideAdult, change: () => { SFX.toggle(); set({ hideAdult: !st().settings.hideAdult }); } },
   ],
   power: [
-    action("Mettre en veille", "clock", "", () => power("sleep", "mettre le PC en veille")),
-    action("Redémarrer", "full", "", () => power("restart", "redémarrer le PC")),
-    action("Éteindre", "full", "", () => power("off", "éteindre le PC")),
+    action("Mettre en veille", "clock", "", () => power("sleep", "Mettre en veille", "mettre le PC en veille")),
+    action("Redémarrer", "full", "", () => power("restart", "Redémarrer", "redémarrer le PC")),
+    action("Éteindre", "full", "", () => power("off", "Éteindre", "éteindre le PC")),
   ],
   display: [
     link("Graphique", "graphics", "brush"),
@@ -170,7 +165,7 @@ export function mainRows(full: boolean, setFull: (f: boolean) => void, update: s
     link("Avancé", "advanced", "key"),
     {
       label: "Plein écran", icon: "full", kind: "toggle", get: () => full,
-      change: () => { SFX.toggle(); const w = getCurrentWindow(); void w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))); },
+      change: () => { SFX.toggle(); const w = getCurrentWindow(); w.isFullscreen().then((f) => w.setFullscreen(!f).then(() => setFull(!f))).catch(() => st().showToast(t("Réglage impossible"))); },
     },
     link("Veille et arrêt du PC", "power", "clock"),
     ...(update ? [action("Mettre à jour", "down", update, installUpdate)] : []),
@@ -187,18 +182,48 @@ const autostart: Row = {
   },
 };
 
+const PERF_MS = 8000;
+let perf: [string, () => string][] = [];
+const testPerf = () => {
+  SFX.ok();
+  const from = st().screen;
+  st().setQm(false);
+  st().showToast(t("Mesure en cours, 8 secondes…"));
+  let frames = 0;
+  const t0 = performance.now();
+  const count = () => { frames++; if (performance.now() - t0 < PERF_MS) requestAnimationFrame(count); };
+  requestAnimationFrame(count);
+  void invoke<[number, number]>("perf_usage", { ms: PERF_MS }).catch(() => null).then((u) => {
+    const gpu = gpuName();
+    perf = [
+      ["Fluidité", () => `${Math.round(frames / (PERF_MS / 1000))} ${t("i/s")}`],
+      ...(u ? [["Processeur", () => `${u[0].toLocaleString(locale(), { maximumFractionDigits: 1 })} %`], ["Mémoire", () => `${Math.round(u[1] / 1048576)} ${t("Mo")}`]] as [string, () => string][] : []),
+      ["Carte graphique", () => !gpu ? t("inconnue") : /basic render|swiftshader|llvmpipe/i.test(gpu) ? t("Non utilisée") : gpu.replace(/^ANGLE \([^,]*, (.*?)( \(0x[0-9a-f]+\))? Direct3D.*$/i, "$1").replace(/^(NVIDIA|AMD|Intel\(R\)) /i, "")],
+      ["Qualité graphique", () => t(GFX[gfxLevel()])],
+    ];
+    const s = st();
+    if (s.screen !== from || s.asleep || !document.hasFocus() || overlayOpen(s) || getInputScope() !== null) return s.showToast(t("Test terminé : résultats dans Paramètres › Avancé"));
+    SFX.ok();
+    s.setQm(true);
+    s.setQmSub("advanced");
+  });
+};
+
 export const advancedRows = (hasKey: boolean, hasIgdb: boolean, hidden: number): Row[] => [
   link("Steam API", "steam", "key", () => (hasKey ? "Activé" : "Non")),
   link("IGDB API", "igdb", "key", () => (hasIgdb ? "Activé" : "Non")),
   autostart,
   link("Jeux masqués", "hidden", "search", () => (hidden ? String(hidden) : "")),
   action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),
+  action("Tester les performances", "spark", "Lancer ›", testPerf),
+  ...perf.map(([label, get]): Row => ({ label, kind: "action", get })),
 ];
 
 export function Panel({ id, rows: all }: { id: QmSub; rows: Row[] }) {
   const settings = useStore((s) => s.settings);
   const rows = all.filter((r) => !r.show || r.show(settings));
-  const [sel, setSel] = useState(0);
+  const [kept, setSel] = useKept(`panel.${id}`, 0);
+  const sel = Math.min(kept, Math.max(0, rows.length - 1));
   const latest = useRef({ sel, rows });
   latest.current = { sel, rows };
 
@@ -209,7 +234,8 @@ export function Panel({ id, rows: all }: { id: QmSub; rows: Row[] }) {
   useEffect(() => document.getElementById("qm")?.getAnimations().forEach((a) => { if ((a as CSSAnimation).animationName === "scrollHint") { a.cancel(); a.play(); } }), [rows.length]);
 
   const act = (i: number, dir: -1 | 1) => {
-    const r = latest.current.rows[i]!;
+    const r = latest.current.rows[i];
+    if (!r) return;
     if (r.kind === "link") { SFX.ok(); st().setQmSub(r.to ?? null); return; }
     if (r.kind === "text") {
       SFX.ok();
@@ -223,14 +249,15 @@ export function Panel({ id, rows: all }: { id: QmSub; rows: Row[] }) {
   useEffect(() => onAction((a) => {
     const s = st();
     if (!s.qmOpen || s.qmSub !== id) return;
-    const { sel, rows } = latest.current;
+    const { rows } = latest.current;
+    const sel = Math.min(latest.current.sel, rows.length - 1);
     if (a === "up" || a === "down") {
       const n = moveInRow(sel, rows.length, a === "up" ? -1 : 1);
       if (n === null) return SFX.edge();
       SFX.move();
       setSel(n);
     } else if (a === "left" || a === "right") {
-      const k = rows[sel]!.kind;
+      const k = rows[sel]?.kind;
       if (k === "cycle" || k === "level") act(sel, a === "left" ? -1 : 1);
     } else if (a === "a") {
       act(sel, 1);
@@ -245,7 +272,7 @@ export function Panel({ id, rows: all }: { id: QmSub; rows: Row[] }) {
           <div key={r.game?.id ?? r.label} className={`qi k-${r.kind}${i === sel ? " sel" : ""}${r.icon ? "" : " sub"}${r.game ? " qiGame" : ""}`}
             onMouseEnter={() => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } }}
             onClick={() => { setSel(i); act(i, 1); }}>
-            {r.game ? <span className="qiArt">{!(settings.hideAdult && isAdult(r.game)) && <GameArt game={r.game} kind="header" />}</span> : r.icon ? ICONS[r.icon] : <i className="qiDot" />}
+            {r.game ? <span className="qiArt">{settings.hideAdult && isAdult(r.game) ? <b className="age">18</b> : <GameArt game={r.game} kind="header" />}</span> : r.icon ? ICONS[r.icon] : <i className="qiDot" />}
             {r.game ? <span className="qiName"><b>{r.game.name}</b><small>{r.game.stores.split(",").filter(Boolean).map((s) => t(LABELS[s] ?? s)).join(" · ")}</small></span> : <span>{t(r.label)}</span>}
             <span className="val">
               {r.kind === "toggle" && <span className={`sw${v ? " on" : ""}`} />}

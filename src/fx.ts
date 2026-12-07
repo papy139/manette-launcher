@@ -1,8 +1,9 @@
+import { fold } from "./rails";
 type Fx = string | [string, string[]];
 const AUTUMN = ["#e08a3c", "#c9572b", "#e8b04a"];
 const NEON = ["#ff2bd6", "#2bf0ff"];
 
-export const FX_BY_APPID: Record<string, Fx> = {
+const FX_BY_APPID: Record<string, Fx> = {
   219150: ["glitch", NEON], 4125930: ["sparks", ["#ff4d6d"]], 289650: "embers", 383180: "rain", 3513350: ["petals", ["#cfe8ff", "#ffffff"]],
   3564740: "petals", 1367080: "stars", 1872550: ["stars", ["#9dff6b", "#ffffff"]], 1172620: "bubbles", 1510860: ["leaves", ["#8fd14f", "#b6e36a"]],
   1180660: "snow", 287630: ["dust", ["#ffcf7a"]], 319630: ["butterflies", ["#5ab4ff"]], 383870: ["embers", ["#ff8a3d"]], 532210: ["leaves", AUTUMN],
@@ -68,7 +69,6 @@ const RULES: [RegExp, string, string[]?][] = [
 
 const GENERIC = new Set(["dust", "sparks", "fireflies", "twinkle"]);
 
-export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export function pickFx(g: { steamAppId: string | null; name: string; genre?: string | null; tags?: string; steamTags?: string; pitch?: string | null; epicDesc?: string | null } | null,
   meta?: { desc?: string; genres?: string[] } | null): FxPick {
@@ -112,9 +112,12 @@ interface Effect {
 let c2: CanvasRenderingContext2D | null = null;
 let W = 0, H = 0, K = 1, page = false, fxT = 0, enabled = true, clean = false, born = 0, hold = 0, drawMs = 1000 / 61, slow = false, drawn = false, extra = 1;
 
-let asleep = false;
+let asleep = false, calm = false;
 export function sleepFx(on: boolean): void {
   asleep = on;
+}
+export function calmFx(on: boolean): void {
+  calm = on;
 }
 
 export function pauseFx(on: boolean): void {
@@ -359,7 +362,7 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
     if (asleep) { last = 0; return; }
     const idle = !enabled || !E || mode === "none";
     if (idle && clean) { last = 0; return; }
-    if (!idle && last && (t - last < drawMs || (t < hold && !prism))) return;
+    if (!idle && last && (t - last < (calm ? Math.max(drawMs, 29) : drawMs) || (t < hold && !prism))) return;
     acc += (last ? Math.min(t - last, 100) : drawMs) * (slow ? 0.25 : 1);
     last = t;
     c.clearRect(0, 0, W, H);
@@ -369,7 +372,7 @@ export function startFx(canvas: HTMLCanvasElement): () => void {
     const steps = settle ? 720 : Math.floor(acc / STEP_MS);
     if (!settle) acc -= steps * STEP_MS;
     drawn = true;
-    const fade = Math.min(1, (t - born) / 600);
+    const fade = Math.max(0, Math.min(1, (t - born) / 600));
     E.tick?.(t);
     page = document.body.classList.contains("s-page");
     c.globalAlpha = 1;

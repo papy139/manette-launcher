@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { focusGame } from "../ambience";
 import { useExeIcon } from "../components/DefaultArt";
 import { GameEdit } from "../components/GameEdit";
@@ -8,47 +8,63 @@ import { gameArt } from "../art";
 import { Ident } from "../components/Ident";
 import { press } from "../feedback";
 import { Facts, ICONS, sizeLabel } from "../icons";
-import { currentDevice, onAction, type Action } from "../input";
+import { currentDevice, idleFor, onAction, type Action } from "../input";
 import { rollDice } from "../dice";
 import { launchGame } from "../launch";
-import { setFrameShot, setVolumeTarget } from "../media";
-import { locale, t } from "../i18n";
+import { onTrailerEnd, replayTrailer, setFrameShot, setTrailerLoop, setVolumeTarget } from "../media";
+import { shortDate, t } from "../i18n";
 import { moveInRow } from "../nav";
-import { knownTime, inLang, shortPath } from "../rails";
+import { knownTime, inLang, REVIEW, shortPath } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
-import { loadGames, useStore } from "../store";
+import { loadGames, useStore, overlayOpen } from "../store";
 import type { Game } from "../types";
+import { claim, claimLabel, day, freeLine, hideFree } from "./Home";
 
 const DUR_SHORT: Record<string, [ReactNode, string]> = { C: ["<10h", "Pour le finir"], M: ["10-30h", "Pour le finir"], L: ["30h+", "Pour le finir"] };
-const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 
-type Btn = "play" | "dice" | "fav" | "store" | "edit" | "hide";
+type Btn = "claim" | "play" | "dice" | "fav" | "store" | "edit" | "hide";
 
-export const REVIEW: Record<number, string> = { 9: "Extrêmement positif", 8: "Très positif", 7: "Positif", 6: "Plutôt positif", 5: "Moyen", 4: "Plutôt négatif", 3: "Négatif", 2: "Très négatif", 1: "Extrêmement négatif" };
 const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", t(","))} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
+
+const btnLine = (from: number, dir: 1 | -1): number | null => {
+  const boxes = [...document.querySelectorAll("#pActions > .btn")].map((e) => e.getBoundingClientRect());
+  const r = boxes[from];
+  if (!r) return null;
+  const next = boxes.map((b, i) => [b, i] as const).filter(([b]) => (dir > 0 ? b.top >= r.bottom - 2 : b.bottom <= r.top + 2));
+  if (!next.length) return null;
+  const line = dir > 0 ? Math.min(...next.map(([b]) => b.top)) : Math.max(...next.map(([b]) => b.top));
+  const mid = (b: DOMRect) => b.left + b.width / 2;
+  return next.filter(([b]) => Math.abs(b.top - line) < 4).reduce((a, c) => (Math.abs(mid(c[0]) - mid(r)) < Math.abs(mid(a[0]) - mid(r)) ? c : a))[1];
+};
 
 export function Page() {
   const visible = useStore((s) => s.screen === "page");
-  const game = useStore((s) => s.games.find((g) => g.id === s.pageGameId) ?? s.hiddenGames.find((g) => g.id === s.pageGameId) ?? null);
-  const [meta, setMeta] = useState<SteamMeta | null>(null);
+  const pageId = useStore((s) => s.pageGameId);
+  const allGames = useStore((s) => s.allGames);
+  const pageFree = useStore((s) => s.pageFree);
+  const isOn = useStore((s) => s.running.includes(s.pageGameId ?? -1));
+  const game = useMemo(() => (pageFree?.id === pageId ? pageFree : allGames.find((g) => g.id === pageId) ?? null), [pageId, pageFree, allGames]);
+  const [got, setGot] = useState<[string | null, SteamMeta | null]>([null, null]);
+  const meta = game?.steamAppId && got[0] === game.steamAppId ? got[1] : null;
   const [zone, setZone] = useState<"btn" | "shot">("btn");
   const [idx, setIdx] = useState(0);
+  const [auto, setAuto] = useState(false);
   const [pop, setPop] = useState(0);
   const reader = useStore((s) => s.reader);
   const descRef = useRef<HTMLParagraphElement>(null);
   const readRef = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
   const pageDice = useStore((s) => s.pageDice);
-  const manual = !!game?.stores.split(",").includes("Manuel");
+  const manual = !!game?.stores.split(",").some((s) => s === "Manuel" || s === "Dossier");
   const exeIcon = useExeIcon(game && !gameArt(game, "library_hero") ? game.exe : null);
-  const keys: Btn[] = game?.egg ? ["fav", "hide"] : ["play", ...(pageDice ? ["dice" as const] : []), manual ? "edit" : "store", "fav", "hide"];
+  const keys: Btn[] = game?.free ? ["claim", "hide"] : game?.egg ? ["fav", "hide"] : ["play", ...(pageDice ? ["dice" as const] : []), manual ? "edit" : "store", "fav", "hide"];
   const [editing, setEditing] = useState<false | "edit" | "new">(false);
 
   useEffect(() => {
-    setMeta(null);
     let alive = true;
-    if (game?.steamAppId) void getMeta(game.steamAppId).then((m) => { if (alive) setMeta(m); });
+    const id = game?.steamAppId;
+    if (id) void getMeta(id).then((m) => { if (alive) setGot([id, m]); });
     return () => { alive = false; };
   }, [game?.id, game?.steamAppId]);
 
@@ -63,12 +79,13 @@ export function Page() {
 
   const raw = meta?.desc || game?.epicDesc || "";
   const lang = useStore((s) => s.settings.lang);
-  const [desc, setDesc] = useState(raw);
+  const native = !raw || inLang(raw, lang);
+  const [tr, setTr] = useState(["", ""]);
+  const desc = native ? raw : tr[0] === lang + raw ? tr[1]! : "";
   useEffect(() => {
-    if (!raw || inLang(raw, lang)) return setDesc(raw);
-    setDesc("");
+    if (native) return;
     let alive = true;
-    invoke<string>("translate", { text: raw, to: lang }).then((out) => { if (alive) setDesc(out); }, () => { if (alive) setDesc(raw); });
+    invoke<string>("translate", { text: raw, to: lang }).then((out) => { if (alive) setTr([lang + raw, out]); }, () => { if (alive) setTr([lang + raw, raw]); });
     return () => { alive = false; };
   }, [raw, lang]);
 
@@ -81,14 +98,16 @@ export function Page() {
   useEffect(() => {
     if (!visible) return;
     const shot = zone === "shot" ? shots[idx] ?? null : null;
-    setFrameShot(shot);
+    setFrameShot(shot, auto);
     setVolumeTarget(shot ? "shot" : "page", shot ? 500 : 600);
-  }, [visible, zone, idx, meta]);
+  }, [visible, zone, idx, meta, auto]);
 
   const act = (i: number, g: Game) => {
     const { showToast } = useStore.getState();
     const k = latest.current.keys[i];
     press(document.querySelectorAll("#pActions .btn")[i]);
+    if (k === "claim") claim(g);
+    if (k === "hide" && g.free) { hideFree(g); return useStore.getState().closePage(); }
     if (k === "play") { SFX.ok(); launchGame(g); }
     if (k === "dice") { SFX.ok(); rollDice(); }
     if (k === "fav") {
@@ -97,7 +116,7 @@ export function Page() {
       useStore.getState().setFavorite(g.id, v);
       setPop((p) => (v ? p + 1 : -Math.abs(p) - 1));
       invoke("set_favorite", { gameId: g.id, favorite: v }).then(
-        () => showToast(v ? t("Ajouté aux favoris") : t("Retiré des favoris"), v ? "heart" : undefined),
+        () => { showToast(v ? t("Ajouté aux favoris") : t("Retiré des favoris"), v ? "heart" : undefined); void loadGames(); },
         () => { useStore.getState().setFavorite(g.id, !v); showToast(t("Impossible d'enregistrer")); },
       );
     }
@@ -116,15 +135,29 @@ export function Page() {
     }
     if (k === "store") {
       SFX.ok();
-      invoke("open_store", { gameId: g.id }).catch(() => showToast(t("Impossible d'ouvrir la page du magasin")));
+      invoke<boolean>("open_store", { gameId: g.id }).then((wait) => { if (wait) showToast(t("Epic Games s'ouvre, patiente un instant…")); }, () => showToast(t("Impossible d'ouvrir la page du magasin")));
     }
   };
 
-  const latest = useRef({ zone, idx, shots, game, keys, long, visible });
-  latest.current = { zone, idx, shots, game, keys, long, visible };
+  const latest = useRef({ zone, idx, shots, game, keys, long, visible, auto });
+  latest.current = { zone, idx, shots, game, keys, long, visible, auto };
+  useEffect(() => { if (!visible) return; setTrailerLoop(false); return () => setTrailerLoop(true); }, [visible]);
+  useEffect(() => { setAuto(false); }, [game?.id, visible]);
+  useEffect(() => onTrailerEnd(() => {
+    const { visible, zone, shots } = latest.current;
+    if (!visible) return;
+    if (zone === "btn" && shots.length && idleFor() > 15000 && !overlayOpen(useStore.getState())) { setZone("shot"); setIdx(0); setAuto(true); }
+    else replayTrailer();
+  }), []);
+  useEffect(() => {
+    if (!auto) return;
+    const id = setInterval(() => setIdx((i) => (i + 1) % Math.max(1, latest.current.shots.length)), 6000);
+    return () => clearInterval(id);
+  }, [auto]);
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== "page" || s.qmOpen || s.confirm || s.search || s.wheel) return;
+    if (s.screen !== "page" || overlayOpen(s)) return;
+    if (latest.current.auto) setAuto(false);
     const { zone, idx, shots, game, keys } = latest.current;
     if (!game || !latest.current.visible) return;
     if (s.reader) {
@@ -142,9 +175,13 @@ export function Page() {
       SFX.move();
       setIdx(n);
     } else if (a === "down") {
+      const n = zone === "btn" ? btnLine(idx, 1) : null;
+      if (n !== null) { SFX.move(); return setIdx(n); }
       if (zone === "shot" || !shots.length) return SFX.edge();
       SFX.rail(); setZone("shot"); setIdx(0);
     } else if (a === "up") {
+      const n = zone === "btn" ? btnLine(idx, -1) : null;
+      if (n !== null) { SFX.move(); return setIdx(n); }
       if (zone === "btn") return SFX.edge();
       SFX.rail(); setZone("btn"); setIdx(0);
     } else if (a === "a" && zone === "btn") {
@@ -158,7 +195,12 @@ export function Page() {
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const why = game.pitch && !/clavier|souris/i.test(game.pitch) ? game.pitch : null;
   const known = knownTime(game);
-  const stats: [ReactNode, string, boolean][] = game.egg !== undefined ? [["?", "???", true], ["?", "? ??", false]] : [
+  const f = game.free;
+  const stats: [ReactNode, string, boolean][] = f ? [
+    ...(f.now && f.until ? [[day(f.until), "Fin de l'offre", true] as [ReactNode, string, boolean]] : []),
+    ...(!f.now && f.from ? [[day(f.from), "Début de l'offre", true] as [ReactNode, string, boolean]] : []),
+    ...(!game.revScore && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
+  ] : game.egg !== undefined ? [["?", "???", true], ["?", "? ??", false]] : [
     ...(game.playtime > 0 || known ? [[game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h", game.playtime ? "Jouées" : "Jamais lancé", true] as [ReactNode, string, boolean]] : []),
     ...(game.lastPlayed ? [[shortDate(game.lastPlayed), "Dernière partie", false] as [ReactNode, string, boolean]] : []),
     ...(dur ? [[`${game.durGuess ? "~" : ""}${dur[0]}`, dur[1], false] as [ReactNode, string, boolean]] : []),
@@ -168,7 +210,7 @@ export function Page() {
     ...(!game.revScore && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
   ];
   const review = game.revScore && game.revPct !== null ? game : null;
-  const LABEL: Record<Btn, string> = { play: game.installed ? "Jouer" : "Installer", dice: "Relancer", fav: "Favori", store: "Magasin", edit: "Modifier", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
+  const LABEL: Record<Btn, string> = { claim: f ? claimLabel(f) : "", play: isOn ? "En cours" : game.installed ? "Jouer" : "Installer", dice: "Relancer", fav: "Favori", store: "Magasin", edit: "Modifier", hide: game.hidden ? "Ne plus masquer" : "Masquer" };
   const hover = (z: "btn" | "shot", i: number) => {
     if (currentDevice() === "mouse" && (zone !== z || idx !== i)) { SFX.move(); setZone(z); setIdx(i); }
   };
@@ -186,9 +228,9 @@ export function Page() {
           {desc && <p id="pDesc" className={long ? "long" : ""} ref={descRef}>{desc}</p>}
           {long && <span id="pMore" onClick={() => { SFX.ok(); useStore.getState().setReader(true); }}><Glyph a="y" /> {t("Lire la suite")}</span>}
         </>
-        <div className="facts" id="pFacts"><Facts game={game} where="page" /></div>
+        <div className="facts" id="pFacts">{f ? <span className="fact hl">{freeLine(f)}</span> : <Facts game={game} where="page" />}</div>
         {game.exe && <div id="pPath" title={game.exe}><span>{t("Emplacement")}</span>{shortPath(game.exe)}</div>}
-        <div id="pActions" className={keys.length > 4 ? "many" : ""}>
+        <div id="pActions" className={keys.length > 4 || isOn ? "many" : ""}>
           {keys.map((k, i) => (
             <span key={i} className={`btn cut${zone === "btn" && idx === i ? " sel" : ""}${k === "fav" ? ` heartBtn${game.favorite ? " on" : ""}` : ""}${k === "dice" ? " diceBtn" : ""}`}
               title={t(LABEL[k])} onMouseEnter={() => hover("btn", i)} onClick={() => act(i, game)}>

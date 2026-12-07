@@ -4,6 +4,7 @@ import { currentDevice, onAction } from "../input";
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
+import { ask } from "./Ask";
 import { Glyph } from "./Glyph";
 import { t } from "../i18n";
 import { ICONS } from "../icons";
@@ -43,7 +44,7 @@ export function IgdbKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange:
     );
     else if (it === "id" || it === "secret") { SFX.ok(); fields[it].current?.focus(); }
     else if (it === "ok") submit();
-    else { SFX.back(); invoke("igdb_key_clear").then(() => { setSel(0); onKeyChange(false); setMsg({ text: t("Clé retirée"), err: false }); }); }
+    else ask({ title: t("Retirer la clé IGDB ?"), text: t("Les images déjà trouvées restent. Il faudra recoller la clé pour en chercher de nouvelles."), yes: t("Retirer la clé"), onYes: () => invoke("igdb_key_clear").then(() => { setSel(0); onKeyChange(false); setMsg({ text: t("Clé retirée"), err: false }); }, () => setMsg({ text: t("Action impossible"), err: true })) });
   };
 
   useEffect(() => {
@@ -78,7 +79,7 @@ export function IgdbKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange:
   const field = (it: "id" | "secret", value: string, set: (v: string) => void, ph: string) => (
     <div className={cls(it)} onMouseEnter={hover(it)} onClick={() => { setSel(items.indexOf(it)); fields[it].current?.focus(); }}>
       <input ref={fields[it]} className="keyField" type="password" spellCheck={false} autoComplete="off" maxLength={64}
-        placeholder={t(hasKey ? "Clé enregistrée · coller une nouvelle clé" : ph)}
+        placeholder={t(ph)}
         value={value} onChange={(e) => set(e.target.value)} onFocus={() => setSel(items.indexOf(it))} />
     </div>
   );
@@ -105,7 +106,6 @@ export function IgdbKey({ hasKey, onKeyChange }: { hasKey: boolean; onKeyChange:
       {field("id", id, setId, "ID client")}
       {field("secret", secret, setSecret, "Secret client")}
       <div className={cls("ok")} onMouseEnter={hover("ok")} onClick={() => act("ok")}><span>{t(busy ? "Vérification…" : "Valider")}</span></div>
-      {hasKey && <div className={cls("clear")} onMouseEnter={hover("clear")} onClick={() => act("clear")}><span>{t("Retirer la clé")}</span></div>}
       {msg && <p className={`qmMsg${msg.err ? " err" : ""}`}>{msg.text}</p>}
       <p className="qmText dim">{t("La clé reste sur ce PC.")} <Glyph a="b" /> {t("pour revenir.")}</p>
     </div>

@@ -1,4 +1,4 @@
-import { currentDevice } from "./input";
+import { currentDevice, lastAction } from "./input";
 import { useStore, type SfxPack } from "./store";
 
 let ctx: AudioContext | null = null;
@@ -45,10 +45,21 @@ export function rumble(ms: number, weak: number, strong: number, delay = 0): voi
   }
 }
 
+const stopRumble = () => { for (const p of navigator.getGamepads()) void p?.vibrationActuator?.reset().catch(() => {}); };
+addEventListener("blur", stopRumble);
+document.addEventListener("visibilitychange", stopRumble);
+
+const sided = (ms: number, m: number): void => {
+  const a = lastAction();
+  if (a === "left") rumble(ms, 0, m * 0.8);
+  else if (a === "right") rumble(ms, m, 0);
+  else rumble(ms, m * 0.6, m * 0.5);
+};
+
 export const SFX: Record<"move" | "rail" | "edge" | "ok" | "back" | "toggle" | "tick" | "win" | "golden" | "love" | "unlove" | "launch", () => void> = {
-  move: () => { blip({ f: 1500, f2: 1250, dur: 0.03, vol: 0.03 }); rumble(14, 0.12, 0); },
-  rail: () => { blip({ f: 950, f2: 760, dur: 0.045, vol: 0.035 }); rumble(22, 0.2, 0); },
-  edge: () => { blip({ f: 190, f2: 150, dur: 0.06, vol: 0.05, type: "sine" }); rumble(50, 0, 0.35); },
+  move: () => { blip({ f: 1500, f2: 1250, dur: 0.03, vol: 0.03 }); sided(14, 0.12); },
+  rail: () => { blip({ f: 950, f2: 760, dur: 0.045, vol: 0.035 }); sided(22, 0.2); },
+  edge: () => { blip({ f: 190, f2: 150, dur: 0.06, vol: 0.05, type: "sine" }); sided(50, 0.35); },
   ok: () => { blip({ f: 660, dur: 0.05, vol: 0.05, type: "sine" }); blip({ f: 990, dur: 0.09, vol: 0.05, type: "sine", delay: 0.055 }); rumble(40, 0.3, 0.1); },
   back: () => { blip({ f: 740, dur: 0.045, vol: 0.045, type: "sine" }); blip({ f: 494, dur: 0.08, vol: 0.045, type: "sine", delay: 0.05 }); rumble(30, 0.2, 0); },
   toggle: () => { blip({ f: 1180, f2: 1480, dur: 0.05, vol: 0.04 }); rumble(25, 0.25, 0); },
@@ -61,5 +72,5 @@ export const SFX: Record<"move" | "rail" | "edge" | "ok" | "back" | "toggle" | "
     [523, 659, 784, 1047].forEach((f) => blip({ f, dur: 0.9, vol: 0.03, type: "sine", delay: 0.4 }));
     rumble(200, 0.6, 0.4); rumble(700, 1, 1, 380);
   },
-  launch: () => rumble(380, 0.5, 0.9),
+  launch: () => { blip({ f: 660, dur: 0.05, vol: 0.05, type: "sine" }); blip({ f: 990, dur: 0.09, vol: 0.05, type: "sine", delay: 0.055 }); rumble(250, 0.5, 0.9); },
 };

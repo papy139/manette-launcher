@@ -1,13 +1,13 @@
-import { highlights, UpdatePrompt } from "./components/UpdatePrompt";
+import { UpdatePrompt } from "./components/UpdatePrompt";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { setTheme } from "./accent";
-import { getLang, t } from "./i18n";
+import { t } from "./i18n";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
 import { Confirm } from "./components/Confirm";
-import { startRgb } from "./rgb";
+import { Ask } from "./components/Ask";
 import { FONTS } from "./components/Settings";
 import { QuickMenu } from "./components/QuickMenu";
 import { Roulette } from "./components/Roulette";
@@ -18,9 +18,10 @@ import { Welcome } from "./components/Welcome";
 import { PadKeyboard } from "./components/PadKeyboard";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
-import { setFxEnabled, setFxQuality, sleepFx, startFx } from "./fx";
+import { calmFx, setFxEnabled, setFxQuality, setPrism, sleepFx, startFx } from "./fx";
 import { detectGfx, watchFps } from "./gfx";
-import { onAction, onDevice, startInput } from "./input";
+import { idleFor, onAction, onDevice, startInput } from "./input";
+import { findArt, findInfo, findSizes, findXbox } from "./art";
 import { initMedia, refreshVolume, sleepMedia } from "./media";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
@@ -28,48 +29,7 @@ import { Random } from "./screens/Random";
 import { Page } from "./screens/Page";
 import { startMusic } from "./music";
 import { SFX, unlockAudio } from "./sfx";
-import { loadGames, QM_PARENT, useStore } from "./store";
-
-let artStarted = false;
-let infoStarted = false;
-const findInfo = async () => {
-  if (infoStarted) return;
-  infoStarted = true;
-  try {
-    for (let n = 1, k = 0; n > 0; k++) {
-      n = await invoke<number>("steam_info_batch");
-      if (n && k % 10 === 9) await loadGames();
-    }
-    for (let n = 1; n > 0;) n = await invoke<number>("est_size_batch");
-    await loadGames();
-  } catch (e) {
-    console.warn("Infos Steam :", e);
-  } finally {
-    infoStarted = false;
-  }
-};
-
-export const findArt = async () => {
-  if (artStarted) return;
-  artStarted = true;
-  try {
-    let any = false;
-    for (let left = 1; left > 0; ) {
-      const [found, rest] = await invoke<[number, number]>("art_batch");
-      if (found) await loadGames();
-      any ||= found > 0;
-      left = rest;
-    }
-    if (any) void findInfo();
-  } catch (e) {
-    console.warn("Jaquettes :", e);
-  } finally {
-    artStarted = false;
-  }
-};
-
-const findXbox = () => invoke<number>("xbox_meta_batch", { lang: getLang() }).then((n) => { if (n) void loadGames(); }, (e: unknown) => console.warn("Xbox :", e));
-const findSizes = () => invoke<number>("sizes_batch").then((n) => { if (n) void loadGames(); }, (e: unknown) => console.warn("Tailles :", e));
+import { loadGames, overlayOpen, QM_PARENT, useStore } from "./store";
 
 let lastScan = Date.now();
 const rescan = async () => {
@@ -87,11 +47,17 @@ const rescan = async () => {
 
 export default function App() {
   const screen = useStore((s) => s.screen);
-  const settings = useStore((s) => s.settings);
+  const fx = useStore((s) => s.settings.fx);
+  const theme = useStore((s) => s.settings.theme);
+  const font = useStore((s) => s.settings.font);
+  const volKey = useStore((s) => `${s.settings.music}|${s.settings.volume}|${s.settings.volTrailer}|${s.settings.onboarded}`);
   const wheel = useStore((s) => s.wheel);
   const rgb = useStore((s) => s.settings.theme === "rgb");
+  const lang = useStore((s) => s.settings.lang);
   const gfx = useStore((s) => (s.settings.gfx === "auto" ? s.autoGfx : s.settings.gfx));
-  useEffect(() => { useStore.setState({ autoGfx: detectGfx() }); return watchFps(); }, []);
+  useEffect(() => { useStore.setState({ autoGfx: detectGfx() }); }, []);
+  const watching = useStore((s) => s.settings.gfx === "auto" && s.autoGfx !== "eco");
+  useEffect(() => (watching ? watchFps() : undefined), [watching]);
   const asleep = useStore((s) => s.asleep);
   useEffect(() => {
     const upd = () => useStore.setState({ asleep: document.hidden || !document.hasFocus() });
@@ -113,7 +79,7 @@ export default function App() {
   }, [gfx]);
   useEffect(() => {
     document.body.classList.toggle("rgb", rgb);
-    return rgb ? startRgb() : undefined;
+    setPrism(rgb);
   }, [rgb]);
   const bgRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -125,7 +91,7 @@ export default function App() {
     initMedia(frameRef.current!);
     const stopFx = startFx(fxRef.current!);
     startMusic();
-    const offGames = listen("games-changed", () => { void loadGames(); });
+    const offGames = listen("games-changed", () => { void loadGames(); void findSizes(); });
     const stopInput = startInput();
     const offDevice = onDevice(setDevice);
     if (!useStore.getState().settings.name) {
@@ -141,7 +107,15 @@ export default function App() {
     );
     window.setTimeout(() => {
       invoke<{ version: string; notes: unknown } | null>("check_update").then((u) => {
-        if (u) useStore.setState({ update: u.version, updNotes: highlights(u.notes), updOpen: true });
+        if (!u) return;
+        useStore.setState({ update: u.version, updNotes: u.notes });
+        const offer = () => {
+          const s = useStore.getState();
+          if (overlayOpen(s) || !s.settings.onboarded || s.screen === "page") return false;
+          useStore.setState({ updOpen: true });
+          return true;
+        };
+        if (!offer()) { const off = useStore.subscribe(() => { if (offer()) off(); }); }
       }, () => {});
     }, 4000);
     addEventListener("focus", rescan);
@@ -155,13 +129,25 @@ export default function App() {
     document.body.classList.add(screen === "fav" || screen === "rand" ? "s-lib" : "s-" + screen);
   }, [screen]);
 
-  useEffect(() => { setFxEnabled(settings.fx, fxRef.current); refreshVolume(); }, [settings]);
-  useEffect(() => setTheme(settings.theme), [settings.theme]);
+  useEffect(() => setFxEnabled(fx, fxRef.current), [fx]);
+  useEffect(() => { const id = setInterval(() => calmFx(idleFor() > 20000), 1000); return () => clearInterval(id); }, []);
   useEffect(() => {
-    const f = FONTS[settings.font] ?? FONTS.neon;
+    const poll = () => invoke<number[]>("running_games").then((ids) => {
+      const s = useStore.getState(), now = Date.now();
+      const launchedAt = Object.fromEntries(Object.entries(s.launchedAt).filter(([id, at]) => now - at < 30000 && !ids.includes(Number(id))));
+      const running = [...new Set([...ids, ...Object.keys(launchedAt).map(Number)])].sort((a, b) => a - b);
+      useStore.setState({ launchedAt, ...(running.join() !== s.running.join() ? { running } : {}) });
+    }, () => {});
+    const id = setInterval(poll, 4000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => refreshVolume(), [volKey]);
+  useEffect(() => setTheme(theme), [theme]);
+  useEffect(() => {
+    const f = FONTS[font] ?? FONTS.neon;
     document.documentElement.style.setProperty("--f-display", f.display);
     document.documentElement.style.setProperty("--f-text", f.text);
-  }, [settings.font]);
+  }, [font]);
 
   useEffect(() => onAction((a) => {
     unlockAudio();
@@ -188,7 +174,7 @@ export default function App() {
       s.setScreen(next);
     }
     if (a === "b" && s.screen === "page") { SFX.back(); s.closePage(); }
-  }), []);
+  }), [lang]);
 
   return (
     <>
@@ -196,11 +182,12 @@ export default function App() {
       <div id="veil" />
       <div id="frame" ref={frameRef}>
         <div className="fimg" /><div className="fimg" />
-        <video playsInline loop /><video playsInline loop />
-        <div id="shot" />
+        <video playsInline /><video playsInline />
+        <div className="shot2" /><div className="shot2" />
       </div>
       <canvas id="fx" ref={fxRef} />
       <div id="grain" />
+      <Fragment key={lang}>
       <TopBar />
       <main id="app">
         <Home />
@@ -214,10 +201,12 @@ export default function App() {
       {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} gold={wheel.gold} golden={wheel.golden} onDone={landDice} />}
       <Search />
       <Confirm />
+      <Ask />
       <UpdatePrompt />
       <Welcome />
       <PadKeyboard />
       <Toast />
+      </Fragment>
       <Splash />
     </>
   );

@@ -25,21 +25,23 @@ export function Confirm() {
     setSel(0);
     if (!game) return;
     document.body.classList.add("confirm");
-    invoke<Platform[]>("game_platforms", { gameId: game.id }).then(setPlatforms, () => setPlatforms([]));
-    const t = setTimeout(() => { ready.current = true; }, 0);
-    return () => { clearTimeout(t); document.body.classList.remove("confirm"); };
+    let alive = true;
+    invoke<Platform[]>("game_platforms", { gameId: game.id }).then((p) => { if (alive) setPlatforms(p); }, () => { if (alive) { const s = useStore.getState(); s.setConfirm(null); s.showToast(t("Impossible de lancer ce jeu")); } });
+    const tm = setTimeout(() => { ready.current = true; }, 0);
+    return () => { alive = false; clearTimeout(tm); document.body.classList.remove("confirm"); };
   }, [game]);
 
   const installed = platforms?.filter((p) => p.installed && p.canLaunch) ?? [];
   const install = !installed.length;
   const targets = install ? (platforms ?? []).filter((p) => p.canInstall) : installed;
-  const name = (s: string) => t(LABELS[s] ?? s);
+  const fromStore = !!platforms?.some((p) => p.store === "Microsoft Store");
+  const shown = (s: string) => (s === "Xbox" && fromStore ? "Microsoft Store" : s);
+  const name = (s: string) => t(LABELS[shown(s)] ?? shown(s));
   const choices: Choice[] = [
     ...targets.map((p) => ({ store: p.store, label: targets.length > 1 || install ? name(p.store) : t("Lancer") })),
     { store: null, label: t(targets.length ? "Annuler" : "Fermer") },
   ];
-  const latest = useRef({ choices, sel, install });
-  latest.current = { choices, sel, install };
+  const latest = useRef({ choices, sel, install, platforms, run: (_: Choice) => {} });
 
   const run = (c: Choice) => {
     const s = useStore.getState();
@@ -47,24 +49,28 @@ export function Confirm() {
     if (!g) return;
     s.setConfirm(null);
     if (!c.store) return SFX.back();
-    SFX.ok();
+    SFX.launch();
     const { install } = latest.current;
     invoke("game_action", { gameId: g.id, store: c.store, install }).then(
-      () => { SFX.launch(); s.showToast(install ? t("{store} s'ouvre pour installer {game}, ça peut prendre quelques secondes", { store: name(c.store!), game: g.name }) : t("Lancement de {game}", { game: g.name })); },
+      () => {
+        if (!install) useStore.setState((st) => ({ launchedAt: { ...st.launchedAt, [g.id]: Date.now() }, running: [...st.running, g.id] }));
+        s.showToast(install ? t("{store} s'ouvre pour installer {game}, ça peut prendre quelques secondes", { store: name(c.store!), game: g.name }) : t("Lancement de {game}", { game: g.name })); },
       () => s.showToast(t(install ? "Impossible de lancer l'installation" : "Impossible de lancer ce jeu")),
     );
   };
+  latest.current = { choices, sel, install, platforms, run };
 
   useEffect(() => onAction((a) => {
     if (!useStore.getState().confirm || !ready.current) return;
-    const { choices, sel } = latest.current;
+    const { choices, sel, platforms } = latest.current;
+    if (a === "a" && platforms === null) return;
     if (a === "left" || a === "right" || a === "up" || a === "down") {
       const n = moveInRow(sel, choices.length, a === "left" || a === "up" ? -1 : 1);
       if (n === null) return SFX.edge();
       SFX.move();
       setSel(n);
     } else if (a === "a") {
-      run(choices[sel]!);
+      latest.current.run(choices[sel]!);
     }
   }), []);
 
@@ -89,7 +95,7 @@ export function Confirm() {
                 onMouseEnter={() => { if (currentDevice() === "mouse" && i !== sel) { SFX.move(); setSel(i); } }}
                 onClick={() => run(c)}>
                 <span className="gl"><Glyph a="a" /></span>
-                {c.store && LOGOS[c.store] && <svg className="cfLogo" viewBox="0 0 24 24"><path d={LOGOS[c.store]} /></svg>}
+                {c.store && LOGOS[shown(c.store)] && <svg className="cfLogo" viewBox="0 0 24 24"><path d={LOGOS[shown(c.store)]} /></svg>}
                 {c.label}
               </span>
             ))}

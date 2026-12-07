@@ -50,4 +50,11 @@ export interface FreeGame {
   from: string;
   until: string;
   now: boolean;
+  dlc: boolean;
+  owned: boolean;
+  base: string | null;
+  baseId: string | null;
+  baseOwned: boolean;
+  desc: string;
+  appid: string | null;
 }

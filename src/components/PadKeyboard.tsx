@@ -10,6 +10,15 @@ export const keyRows = (): string[] => getLang() === "en"
   ? ["1234567890", "QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-"]
   : ["1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN-'"];
 const rows = () => { const r = keyRows(); return [...r.slice(0, 3), r[3] + ".:", "⇧⎵⌫✓"]; };
+export const alignedKey = (root: string, from: number, to: number, col: number): number => {
+  const rs = document.querySelectorAll(`${root} .srRow`);
+  const keys = [...(rs[to]?.children ?? [])];
+  const space = keys.findIndex((k) => k.classList.contains("wide"));
+  if (to > from && to === rs.length - 1 && space >= 0) return space;
+  const mid = (el?: Element) => { const b = el?.getBoundingClientRect(); return b ? b.left + b.width / 2 : 0; };
+  const x = mid(rs[from]?.children[col]);
+  return keys.reduce((best, k, i) => (Math.abs(mid(k) - x) < Math.abs(mid(keys[best]) - x) ? i : best), 0);
+};
 const LABEL: Record<string, string> = { "⇧": "Maj", "⎵": "Espace", "⌫": "Effacer", "✓": "Valider" };
 const SCOPE = "kbd";
 
@@ -27,7 +36,7 @@ export function PadKeyboard() {
     setValue(req.value); setR(1); setC(0); setCaps(!req.value);
     const prev = getInputScope();
     setInputScope(SCOPE);
-    return () => setInputScope(prev);
+    return () => { if (getInputScope() === SCOPE) setInputScope(prev); };
   }, [req]);
 
   const update = (v: string) => { setValue(v); latest.current.req?.onChange(v); };
@@ -79,7 +88,7 @@ export function PadKeyboard() {
       if (n === null) return SFX.edge();
       SFX.move();
       setR(n);
-      setC((x) => Math.min(x, [...rows()[n]!].length - 1));
+      setC(alignedKey("#padKb", r, n, c));
     }
   }, SCOPE), []);
 
@@ -87,7 +96,7 @@ export function PadKeyboard() {
   return (
     <div id="padKb">
       <div className="label">{t(req.title)}</div>
-      <div className="srBar"><span className="pkText">{value}<i className="pkCaret" /></span></div>
+      <div className="srBar"><span className="pkText" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth; }}>{value}<i className="pkCaret" /></span></div>
       <div className="srKb">
         {rows().map((row, i) => (
           <div key={row} className="srRow">

@@ -2,13 +2,19 @@ import { useStore, type Gfx } from "./store";
 
 const ORDER: Gfx[] = ["eco", "mid", "ultra"];
 
-export function detectGfx(): Gfx {
+export function gpuName(): string | null {
   const gl = document.createElement("canvas").getContext("webgl");
   const ext = gl?.getExtension("WEBGL_debug_renderer_info");
   const gpu = gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+  gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  return gl ? gpu : null;
+}
+
+export function detectGfx(): Gfx {
+  const gpu = gpuName();
   const cores = navigator.hardwareConcurrency || 4;
   const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 4;
-  if (!gl || /swiftshader|basic render|llvmpipe|software/i.test(gpu) || cores < 4 || mem < 4) return "eco";
+  if (gpu === null || /swiftshader|basic render|llvmpipe|software/i.test(gpu) || cores < 4 || mem < 4) return "eco";
   return "mid";
 }
 

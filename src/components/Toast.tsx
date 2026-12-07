@@ -6,7 +6,7 @@ export function Toast() {
   const toast = useStore((s) => s.toast);
   const [on, setOn] = useState(false);
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || Date.now() - toast.at > 1600) return;
     setOn(true);
     const t = setTimeout(() => setOn(false), 1600);
     return () => clearTimeout(t);

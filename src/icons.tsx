@@ -1,6 +1,6 @@
 import type { CSSProperties, JSX } from "react";
 import { LABELS, LOGOS } from "./components/Stores";
-import { genreLabel, knownTime, padLevel } from "./rails";
+import { genreLabel, isAdult, knownTime, padLevel } from "./rails";
 import { t } from "./i18n";
 import type { Game } from "./types";
 
@@ -39,7 +39,7 @@ const PAD_LABEL = ["Plutôt clavier", "Jouable à la manette", "Bien à la manet
 const DURATION: Record<string, [IconName, string]> = { C: ["flag", "<10h"], M: ["flag", "10-30h"], L: ["flag", "30h+"], };
 const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
 
-export function playedLabel(seconds: number, known = true): string {
+function playedLabel(seconds: number, known = true): string {
   if (seconds <= 0) return t(known ? "Jamais lancé" : "Temps inconnu");
   return seconds < 3600 ? t("Moins d'1 h jouée") : t("{n} h jouées", { n: Math.round(seconds / 3600) });
 }
@@ -57,6 +57,7 @@ export function Facts({ game: g, where }: { game: Game; where: "home" | "lib" | 
   const pad = padLevel(g);
   const f: [string, JSX.Element, string][] = [];
   const icon = (cls: string, name: IconName, label: string) => f.push([cls, ICONS[name], label]);
+  if (isAdult(g) && where !== "lib") f.push(["nsfw", <></>, "18"]);
   if (pad !== null) icon(pad >= 3 ? "hl" : pad === 0 ? "dim" : "", "pad", t(PAD_LABEL[pad] ?? ""));
   if (g.genre) icon("", "tag", genreLabel(g.genre));
   const dur = g.duration ? DURATION[g.duration] : undefined;

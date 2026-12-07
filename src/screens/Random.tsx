@@ -1,27 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { focusGame } from "../ambience";
+import { useKept } from "../kept";
 import { GameArt } from "../components/Cover";
 import { Glyph } from "../components/Glyph";
 import { Stores } from "../components/Stores";
-import { rollDice } from "../dice";
+import { POOLS, randomList, rollDice, WANTS } from "../dice";
 import { press } from "../feedback";
 import { ICONS } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
 import { locale, t } from "../i18n";
 import { moveInRow } from "../nav";
-import { FILTERS, MOODS, NEVER } from "../rails";
 import { SFX } from "../sfx";
-import { useStore } from "../store";
+import { useStore, overlayOpen } from "../store";
 import type { Game } from "../types";
 
-const POOLS: { label: string; test: (g: Game) => boolean }[] = [
-  { label: "Tout", test: () => true },
-  { label: "Ma collection", test: FILTERS[0]!.test },
-  { label: "Installés", test: (g) => g.installed },
-  { label: "Favoris", test: (g) => g.favorite },
-  { label: "Jamais lancés", test: NEVER },
-];
-const WANTS = MOODS.filter((m) => m.test !== NEVER);
 
 export function Random() {
   const visible = useStore((s) => s.screen === "rand");
@@ -29,18 +21,16 @@ export function Random() {
   const poolIdx = useStore((s) => s.settings.randPool);
   const moodIdx = useStore((s) => s.settings.randMood);
   const history = useStore((s) => s.settings.randHistory);
-  const list = useMemo(() => {
-    const pool = POOLS[poolIdx]?.test ?? (() => true), want = WANTS[moodIdx]?.test ?? (() => true);
-    return games.filter((g) => pool(g) && want(g));
-  }, [games, poolIdx, moodIdx]);
+  const list = useMemo(() => randomList(games, poolIdx, moodIdx), [games, poolIdx, moodIdx]);
   const recent = useMemo(() => history.map((id) => games.find((g) => g.id === id)).filter((g): g is Game => !!g), [history, games]);
   const parade = useMemo(() => {
     const withArt = list.filter((g) => g.steamAppId || g.epicTall);
     const src = withArt.length >= 8 ? withArt : list;
     return Array.from({ length: Math.min(14, src.length) }, (_, i) => src[(i * 7919 + list.length) % src.length]!);
   }, [list]);
-  const [zone, setZone] = useState<"pool" | "mood" | "go" | "hist">("go");
-  const [hi, setHi] = useState(0);
+  const [zone, setZone] = useKept<"pool" | "mood" | "go" | "hist">("rand.zone", "go");
+  const [hi, setHi] = useKept("rand.hi", 0);
+  useEffect(() => { if (hi > 0 && hi >= recent.length) setHi(Math.max(0, recent.length - 1)); }, [hi, recent.length]);
 
   useEffect(() => { if (visible) focusGame(zone === "hist" ? recent[hi] ?? null : null, "none"); }, [visible, zone, hi, recent]);
 
@@ -48,7 +38,7 @@ export function Random() {
     if (!list.length) { SFX.edge(); return useStore.getState().showToast(t("Aucun jeu dans cette sélection")); }
     SFX.ok();
     press(document.getElementById("rollBtn"));
-    rollDice(list);
+    rollDice();
   };
   const setPool = (i: number) => { SFX.move(); useStore.getState().setOpt({ randPool: i }); };
   const setMood = (i: number) => { SFX.move(); useStore.getState().setOpt({ randMood: i }); };
@@ -57,7 +47,7 @@ export function Random() {
   latest.current = { zone, hi, poolIdx, moodIdx, recent, go };
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
-    if (s.screen !== "rand" || s.qmOpen || s.confirm || s.search || s.wheel) return;
+    if (s.screen !== "rand" || overlayOpen(s)) return;
     const { zone, hi, poolIdx, moodIdx, recent, go } = latest.current;
     if (a === "b") {
       if (zone === "pool") return SFX.edge();

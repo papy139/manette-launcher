@@ -23,6 +23,7 @@ export async function squarePhoto(file: File): Promise<string> {
   const c = document.createElement("canvas");
   c.width = c.height = size;
   c.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+  img.close();
   return c.toDataURL("image/jpeg", 0.88);
 }
 
