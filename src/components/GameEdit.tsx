@@ -8,6 +8,7 @@ import { shortPath } from "../rails";
 import type { Game } from "../types";
 import { getLang, t } from "../i18n";
 import { ask } from "./Ask";
+import { ownExe } from "./Stores";
 
 const SCOPE = "edit";
 type Row = "name" | "exe" | "match" | "note" | "image" | "noimage" | "remove" | "done";
@@ -35,7 +36,7 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
   const cur = game.pick ?? game.steamAppId ?? "";
   const shown = pick ?? cur;
   const own = !steam && shown === "";
-  const rows: Row[] = ["name", ...(game.exe ? ["exe" as const] : []), ...(steam ? [] : ["match" as const]), ...(own ? ["image" as const, ...(game.customArt ? ["noimage" as const] : [])] : []), "note", ...(game.stores.split(",").some((s) => s === "Manuel" || s === "Dossier") ? ["remove" as const] : []), "done"];
+  const rows: Row[] = ["name", ...(game.exe ? ["exe" as const] : []), ...(steam ? [] : ["match" as const]), ...(own ? ["image" as const, ...(game.customArt ? ["noimage" as const] : [])] : []), "note", ...(game.stores.split(",").some(ownExe) ? ["remove" as const] : []), "done"];
   const [sel, setSel] = useState(fresh ? rows.length - 1 : 0);
   const toast = (m: string) => useStore.getState().showToast(m);
   const fail = () => toast(t("Impossible d'enregistrer"));

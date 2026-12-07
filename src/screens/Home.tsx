@@ -4,6 +4,7 @@ import { focusGame } from "../ambience";
 import { Capsule } from "../components/Capsule";
 import { Glyph } from "../components/Glyph";
 import { Ident } from "../components/Ident";
+import { LABELS } from "../components/Stores";
 import { bump, press } from "../feedback";
 import { Facts } from "../icons";
 import { currentDevice, onAction, type Action } from "../input";
@@ -38,7 +39,7 @@ export const hideFree = (g: Game) => {
 };
 export const claimLabel = (f: FreeGame) => (f.now && !f.owned && f.baseOwned ? "Récupérer" : "Voir la page");
 export const freeLine = (f: FreeGame): string => {
-  const store = f.store === "Epic" ? "Epic Games" : "Steam";
+  const store = LABELS[f.store] ?? f.store;
   if (f.owned) return t("Déjà obtenu sur {store} · il est à toi", { store });
   if (!f.now) return t("Gratuit sur {store} à partir du {d}", { store, d: day(f.from) });
   if (f.dlc && !f.baseOwned) return f.base ? t("Il faut posséder {base} pour le récupérer", { base: f.base }) : t("Il faut posséder le jeu de base pour le récupérer");
@@ -172,7 +173,7 @@ export function Home() {
 
   const kicker = !item || !game ? ""
     : row?.id === "resume" ? (game.lastPlayed ? t("Reprendre · dernière partie le {d}", { d: shortDate(game.lastPlayed) }) : t("Reprendre"))
-    : game.free ? t("Gratuit sur {store} · {why}", { store: game.free.store === "Epic" ? "Epic Games" : "Steam", why: item.why })
+    : game.free ? t("Gratuit sur {store} · {why}", { store: LABELS[game.free.store] ?? game.free.store, why: item.why })
     : item.why || (row ? t(row.title) : "");
 
   return (

@@ -6,6 +6,7 @@ import { GameEdit } from "../components/GameEdit";
 import { Glyph } from "../components/Glyph";
 import { gameArt } from "../art";
 import { Ident } from "../components/Ident";
+import { ownExe } from "../components/Stores";
 import { press } from "../feedback";
 import { Facts, ICONS, sizeLabel } from "../icons";
 import { currentDevice, idleFor, onAction, type Action } from "../input";
@@ -56,7 +57,7 @@ export function Page() {
   const readRef = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
   const pageDice = useStore((s) => s.pageDice);
-  const manual = !!game?.stores.split(",").some((s) => s === "Manuel" || s === "Dossier");
+  const manual = !!game?.stores.split(",").some(ownExe);
   const exeIcon = useExeIcon(game && !gameArt(game, "library_hero") ? game.exe : null);
   const keys: Btn[] = game?.free ? ["claim", "hide"] : game?.egg ? ["fav", "hide"] : ["play", ...(pageDice ? ["dice" as const] : []), manual ? "edit" : "store", "fav", "hide"];
   const [editing, setEditing] = useState<false | "edit" | "new">(false);
