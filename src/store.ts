@@ -124,7 +124,7 @@ interface State {
   toggleSetting: (k: Toggle) => void;
   setVolume: (v: number) => void;
   showToast: (text: string, icon?: string) => void;
-  setFavorite: (id: number, v: boolean) => void;
+  patchGame: (id: number, p: Partial<Pick<Game, "favorite" | "hidden">>) => void;
 }
 
 export const useStore = create<State>((set) => ({
@@ -189,10 +189,7 @@ export const useStore = create<State>((set) => ({
   toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),
   setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),
   showToast: (text, icon) => set({ toast: { text, icon, at: Date.now() } }),
-  setFavorite: (id, v) => set((s) => {
-    const fav = (list: Game[]) => list.map((g) => (g.id === id ? { ...g, favorite: v } : g));
-    return { games: fav(s.games), allGames: fav(s.allGames), hiddenGames: fav(s.hiddenGames) };
-  }),
+  patchGame: (id, p) => set((s) => split(s.allGames.map((g) => (g.id === id ? { ...g, ...p } : g)), s.settings.hideAdult)),
 }));
 
 export const overlayOpen = (s: State): boolean => !!(s.qmOpen || s.confirm || s.search || s.wheel || s.updOpen);

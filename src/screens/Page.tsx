@@ -18,7 +18,7 @@ import { lineMove, moveInRow } from "../nav";
 import { knownTime, inLang, REVIEW, shortPath } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
-import { loadGames, useStore, overlayOpen } from "../store";
+import { useStore, overlayOpen } from "../store";
 import type { Game } from "../types";
 import { claim, claimLabel, day, freeLine, hideFree } from "./Home";
 
@@ -104,11 +104,11 @@ export function Page() {
     if (k === "fav") {
       const v = !g.favorite;
       v ? SFX.love() : SFX.unlove();
-      useStore.getState().setFavorite(g.id, v);
+      useStore.getState().patchGame(g.id, { favorite: v });
       setPop((p) => (v ? p + 1 : -Math.abs(p) - 1));
       invoke("set_favorite", { gameId: g.id, favorite: v }).then(
-        () => { showToast(v ? t("Ajouté aux favoris") : t("Retiré des favoris"), v ? "heart" : undefined); void loadGames(); },
-        () => { useStore.getState().setFavorite(g.id, !v); showToast(t("Impossible d'enregistrer")); },
+        () => showToast(v ? t("Ajouté aux favoris") : t("Retiré des favoris"), v ? "heart" : undefined),
+        () => { useStore.getState().patchGame(g.id, { favorite: !v }); showToast(t("Impossible d'enregistrer")); },
       );
     }
     if (k === "edit") { SFX.ok(); setEditing("edit"); }
@@ -119,7 +119,7 @@ export function Page() {
         () => {
           showToast(v ? t("{name} masqué · Paramètres > Avancé > Jeux masqués pour le retrouver", { name: g.name }) : t("{name} n'est plus masqué", { name: g.name }));
           if (v) useStore.getState().closePage();
-          void loadGames();
+          useStore.getState().patchGame(g.id, { hidden: v });
         },
         () => showToast(t("Impossible d'enregistrer")),
       );
