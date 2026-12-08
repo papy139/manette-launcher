@@ -35,7 +35,7 @@ export const ICONS = {
 } satisfies Record<string, JSX.Element>;
 export type IconName = keyof typeof ICONS;
 
-const PAD_LABEL = ["Plutôt clavier", "Jouable à la manette", "Bien à la manette", "Fait pour la manette"];
+const PAD_LABEL = ["Plutôt clavier-souris", "Jouable à la manette", "Jouable à la manette", "Mieux à la manette"];
 const DURATION: Record<string, [IconName, string]> = { C: ["flag", "<10h"], M: ["flag", "10-30h"], L: ["flag", "30h+"], };
 const MODES: Record<string, [IconName, string]> = { S: ["solo", "Solo"], L: ["duo", "Coop canapé"], O: ["online", "Coop"], P: ["versus", "Versus canapé"], V: ["versus", "Versus en ligne"] };
 

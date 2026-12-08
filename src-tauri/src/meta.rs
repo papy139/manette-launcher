@@ -244,9 +244,19 @@ pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> Option<HashMap<St
         if it["success"].as_u64() != Some(1) {
             continue;
         }
-        let tags: Vec<&str> = it["tagids"].as_array().into_iter().flatten().filter_map(|t| names.get(&t.as_u64()?).map(|n| n.as_str())).collect();
+        let ids: Vec<u64> = it["tagids"].as_array().into_iter().flatten().filter_map(|t| t.as_u64()).collect();
+        let tags: Vec<&str> = ids.iter().filter_map(|t| names.get(t).map(|n| n.as_str())).collect();
         let pads: Vec<u64> = it["categories"]["controller_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
-        let controller = if pads.contains(&28) { 3 } else if pads.contains(&18) { 1 } else { 0 };
+        let tagged = |list: &[u64]| list.iter().any(|t| ids.contains(t));
+        let controller = if !pads.contains(&28) && !pads.contains(&18) || tagged(&[11123, 1674]) {
+            0
+        } else if tagged(&[1676, 1723, 1670, 4364, 4328, 220585, 379975, 615955, 1754]) {
+            1
+        } else if tagged(&[699, 1644, 1100687, 4102, 1743, 1625, 5379, 5395, 3877, 4158, 1646, 29482, 4758]) {
+            3
+        } else {
+            1
+        };
         let players: Vec<u64> = it["categories"]["supported_player_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
         let has = |ids: &[u64]| ids.iter().any(|i| players.contains(i));
         let modes: String = [("S", has(&[2])), ("L", has(&[39]) || has(&[24]) && has(&[9])), ("O", has(&[38]) || has(&[9]) && !has(&[24, 39])), ("P", has(&[37]) || has(&[24]) && has(&[49])), ("V", has(&[36]) || has(&[49]) && !has(&[24, 37]))]
@@ -701,11 +711,30 @@ mod info_tests {
         assert!(parse_info("<html>", &names).is_none());
         assert!(parse_info("{}", &names).is_none());
         assert_eq!((m["730"].tags.as_str(), m["730"].controller), ("FPS,Action", 1));
-        assert_eq!(m["620"].controller, 3);
+        assert_eq!(m["620"].controller, 1);
         assert_eq!((m["730"].modes.as_str(), m["620"].modes.as_str(), m["1"].modes.as_str()), ("SOV", "SLO", ""));
         assert_eq!(m["570"].modes, "O");
         assert_eq!((m["1"].tags.as_str(), m["1"].controller), ("", 0));
         assert!(!m.contains_key("2"));
+    }
+
+    #[test]
+    fn controller_level_follows_support_and_genre() {
+        let pad = |tags: &str, cats: &str| {
+            let body = format!(r#"{{"response":{{"store_items":[{{"appid":1,"success":1,"tagids":[{tags}],"categories":{{"controller_categoryids":[{cats}]}}}}]}}}}"#);
+            parse_info(&body, &HashMap::new()).unwrap()["1"].controller
+        };
+        assert_eq!(pad("599,1644,3968,699", "55,57,18"), 3);
+        assert_eq!(pad("1743,19", "28"), 3);
+        assert_eq!(pad("1663,19", "28,57,59"), 1);
+        assert_eq!(pad("15564,113,599,701", "28,55"), 1);
+        assert_eq!(pad("15564,113", "28"), 1);
+        assert_eq!(pad("9,1676,699", "28"), 1);
+        assert_eq!(pad("220585", "18"), 1);
+        assert_eq!(pad("699", ""), 0);
+        assert_eq!(pad("11123,699", "28"), 0);
+        assert_eq!(pad("7481", "18"), 1);
+        assert_eq!(pad("", ""), 0);
     }
 
     #[test]

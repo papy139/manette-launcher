@@ -24,7 +24,7 @@ describe("buildRows", () => {
   test("Pour ce soir : sans doublon", () => {
     const row = buildRows(annotated, 20261130).find((r) => r.title === "Pour ce soir")!;
     expect(new Set(row.items.map((it) => it.game!.id)).size).toBe(row.items.length);
-    expect(row.items.map((it) => it.why)).toContain("Fait pour la manette");
+    expect(row.items.map((it) => it.why)).toContain("Mieux à la manette");
   });
 
   test("Pour ce soir marche sans aucune note perso (bibliothèque d'un nouvel utilisateur)", () => {
@@ -117,9 +117,9 @@ describe("filtres 0.6", () => {
   test("filtre manette", () => {
     const all = [game(1, { controller: 3 }), game(2, { controller: 1 }), game(3, { controller: 0 })];
     const by = (label: string) => libraryList(all, 2, 0, 0, 0, PADS.findIndex((p) => p.label === label)).map((g) => g.id);
-    expect(by("Fait pour la manette")).toEqual([1]);
+    expect(by("Mieux à la manette")).toEqual([1]);
     expect(by("Jouable à la manette")).toEqual([1, 2]);
-    expect(by("Plutôt clavier")).toEqual([3]);
+    expect(by("Plutôt clavier-souris")).toEqual([3]);
   });
 });
 

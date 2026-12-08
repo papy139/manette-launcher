@@ -165,7 +165,7 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000, 
     ...take((g) => g.installed && g.playtime === 0 && knownTime(g), 2, () => t("Installé, jamais lancé")),
     ...take((g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity, 2, (g) => idleLabel(Math.max(3, Math.round(since(g) / (30 * DAY))))),
     ...take((g) => top.includes(g.id) && since(g) > 7 * DAY, 1, () => t("Valeur sûre")),
-    ...take((g) => padReady(g) && g.duration !== "I", 1, () => t("Fait pour la manette")),
+    ...take((g) => padReady(g) && g.duration !== "I", 1, () => t("Mieux à la manette")),
     ...take((g) => has(g, "L"), 1, () => t("À deux sur le canapé")),
     ...take((g) => g.duration === "C", 1, () => t("Une soirée suffit")),
   ];
@@ -231,10 +231,9 @@ export const PLATFORMS: { label: string; test: (g: Game) => boolean }[] = [
 
 export const PADS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Tout", test: () => true },
-  { label: "Fait pour la manette", test: (g) => padLevel(g) === 3 },
-  { label: "Bien à la manette", test: (g) => (padLevel(g) ?? -1) >= 2 },
+  { label: "Mieux à la manette", test: padReady },
   { label: "Jouable à la manette", test: (g) => (padLevel(g) ?? -1) >= 1 },
-  { label: "Plutôt clavier", test: (g) => padLevel(g) === 0 },
+  { label: "Plutôt clavier-souris", test: (g) => padLevel(g) === 0 },
 ];
 
 export function libraryList(games: Game[], filter: number, sort = 0, platform = 0, mood = 0, pad = 0): Game[] {

@@ -154,6 +154,9 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
         tx.execute_batch("PRAGMA user_version = 2")?;
         tx.commit()?;
     }
+    if version < 4 {
+        conn.execute_batch("DELETE FROM steam_info; PRAGMA user_version = 4;")?;
+    }
     Ok(conn)
 }
 
