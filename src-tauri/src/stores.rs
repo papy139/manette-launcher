@@ -235,6 +235,74 @@ fn xbox() -> Vec<Found> {
     out
 }
 
+fn proto(mut b: &[u8]) -> Vec<(u64, &[u8], u64)> {
+    fn varint(b: &mut &[u8]) -> Option<u64> {
+        let mut v = 0u64;
+        for s in (0..64).step_by(7) {
+            let (&x, rest) = b.split_first()?;
+            *b = rest;
+            v |= u64::from(x & 0x7f) << s;
+            if x < 0x80 {
+                return Some(v);
+            }
+        }
+        None
+    }
+    let mut out = vec![];
+    while let Some(key) = varint(&mut b) {
+        match key & 7 {
+            0 => match varint(&mut b) {
+                Some(v) => out.push((key >> 3, &[][..], v)),
+                None => break,
+            },
+            2 => match varint(&mut b).and_then(|n| usize::try_from(n).ok()).filter(|&n| n <= b.len()) {
+                Some(n) => {
+                    out.push((key >> 3, &b[..n], 0));
+                    b = &b[n..];
+                }
+                None => break,
+            },
+            _ => break,
+        }
+    }
+    out
+}
+
+pub fn parse_ubisoft(raw: &[u8]) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for (_, msg, _) in proto(raw).into_iter().filter(|f| f.0 == 1) {
+        let fields = proto(msg);
+        let Some(id) = fields.iter().find(|f| f.0 == 1 && f.1.is_empty()).map(|f| f.2).filter(|&id| id > 0) else { continue };
+        let Some(yaml) = fields.iter().find(|f| f.0 == 3).map(|f| String::from_utf8_lossy(f.1).replace('\r', "")) else { continue };
+        let Some(root) = yaml.split("\nroot:\n").nth(1).map(|r| r.split("\nlocalizations:").next().unwrap_or(r)) else { continue };
+        let child = |k: &str| root.lines().find_map(|l| l.strip_prefix("  ")?.strip_prefix(k)).map(|v| v.trim().trim_matches(|c| c == '"' || c == '\'').to_string());
+        if child("start_game:").is_none() || child("third_party_platform:").is_some() {
+            continue;
+        }
+        let Some(mut name) = child("name:").filter(|n| !n.is_empty()) else { continue };
+        if let Some(local) = yaml.split("\nlocalizations:\n  default:\n").nth(1) {
+            let key = format!("    {name}:");
+            if let Some(v) = local.lines().take_while(|l| l.starts_with("    ")).find_map(|l| l.strip_prefix(&key)) {
+                name = v.trim().trim_matches(|c| c == '"' || c == '\'').to_string();
+            }
+        }
+        if !name.is_empty() {
+            out.push((id.to_string(), name));
+        }
+    }
+    out
+}
+
+pub fn ubisoft_owned() -> Vec<(String, String)> {
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\WOW6432Node\Ubisoft\Launcher")
+        .and_then(|k| k.get_value::<String, _>("InstallDir"))
+        .ok()
+        .and_then(|dir| std::fs::read(Path::new(&dir).join(r"cache\configuration\configurations")).ok())
+        .map(|raw| parse_ubisoft(&raw))
+        .unwrap_or_default()
+}
+
 fn appdata(rel: &str) -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|a| Path::new(&a).join(rel))
 }
@@ -482,6 +550,32 @@ mod tests {
     #[test]
     fn drives_include_system_drive() {
         assert!(local_drives().contains(&'C'));
+    }
+
+    #[test]
+    fn ubisoft_owned_games() {
+        fn entry(id: u16, yaml: &str) -> Vec<u8> {
+            let mut m = vec![0x08, (id & 0x7f) as u8 | 0x80, (id >> 7) as u8, 0x10, 0, 0x1a];
+            let n = yaml.len();
+            m.extend(if n < 128 { vec![n as u8] } else { vec![(n & 0x7f) as u8 | 0x80, (n >> 7) as u8] });
+            m.extend(yaml.as_bytes());
+            let mut out = vec![0x0a];
+            let n = m.len();
+            out.extend(if n < 128 { vec![n as u8] } else { vec![(n & 0x7f) as u8 | 0x80, (n >> 7) as u8] });
+            out.extend(m);
+            out
+        }
+        let raw = [
+            entry(5595, "version: 2.0\r\nroot:\r\n  name: Trackmania\r\n  start_game:\r\n    online:\r\n      executables: []\r\nlocalizations: {}\r\n"),
+            entry(5780, "version: 2.0\nroot:\n  name: Riders Republic Steam\n  start_game:\n    steam:\n  third_party_platform:\n    name: Steam\n"),
+            entry(6134,"version: 2.0\nroot:\n  name: Trackmania - Starter Access\n  is_ulc: yes\n"),
+            entry(635, "version: 2.0\nroot:\n  name: l1\n  start_game:\n    offline:\n      executables: []\nlocalizations:\n  default:\n    l1: \"Assassin's Creed Unity\"\n  fr-FR:\n    l1: X\n"),
+            entry(5471, "version: 2.0\nroot:\n  title: \n  start_game:\n"),
+        ]
+        .concat();
+        assert_eq!(parse_ubisoft(&raw), [("5595".to_string(), "Trackmania".to_string()), ("635".into(), "Assassin's Creed Unity".into())]);
+        assert!(parse_ubisoft(&raw[..raw.len() - 3]).len() == 2);
+        assert!(parse_ubisoft(b"\x0a\xff\xff\xff\xff\x0f").is_empty());
     }
 
     #[test]

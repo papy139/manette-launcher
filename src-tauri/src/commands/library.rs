@@ -221,6 +221,7 @@ pub(crate) struct ScanResult {
     played: Vec<scan::Played>,
     names: scan::Names,
     catalog: Vec<scan::EpicEntry>,
+    ubisoft: Vec<(String, String)>,
 }
 
 pub(crate) fn collect_scan() -> ScanResult {
@@ -239,7 +240,7 @@ pub(crate) fn collect_scan() -> ScanResult {
     let steam_ids: Vec<u32> = found.iter().filter(|f| f.store == "Steam").filter_map(|f| f.id.parse().ok()).collect();
     let (played, names) = scan::steam_played(&steam_ids);
     found.retain(|f| f.store != "Steam" || !f.id.parse().ok().and_then(|a: u32| names.get(&a)).is_some_and(|(_, t)| ["tool", "config", "music"].iter().any(|x| t.eq_ignore_ascii_case(x))));
-    ScanResult { found, failed, played, names, catalog: scan::epic_catalog(&programdata()) }
+    ScanResult { found, failed, played, names, catalog: scan::epic_catalog(&programdata()), ubisoft: stores::ubisoft_owned() }
 }
 
 pub(crate) fn library_state(conn: &rusqlite::Connection) -> [f64; 5] {
@@ -279,6 +280,10 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
     match scan::sync_owned(conn, "Epic", &epic) {
         Ok(added) => println!("Jeux Epic possédés : {} ({added} nouveaux)", epic.len()),
         Err(e) => eprintln!("Lecture de la bibliothèque Epic impossible : {e}"),
+    }
+    match scan::sync_owned(conn, "Ubisoft Connect", &s.ubisoft) {
+        Ok(added) => println!("Jeux Ubisoft possédés : {} ({added} nouveaux)", s.ubisoft.len()),
+        Err(e) => eprintln!("Lecture de la bibliothèque Ubisoft impossible : {e}"),
     }
 }
 
