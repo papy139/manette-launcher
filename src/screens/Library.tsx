@@ -10,7 +10,8 @@ import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
 import { locale, t } from "../i18n";
 import { moveInGrid, moveInRow, visibleRange } from "../nav";
-import { FILTERS, libraryList, MOODS, PLATFORMS, SORTS, PADS } from "../rails";
+import { FILTERS, libraryList, MOODS, SORTS, PADS, storeCounts } from "../rails";
+import { LABELS } from "../components/Stores";
 import { SFX } from "../sfx";
 import { useStore, overlayOpen } from "../store";
 
@@ -36,23 +37,26 @@ export function Library({ fav = false }: { fav?: boolean }) {
   const [scrollSel, setScrollSel] = useKept(`${me}.scroll`, 0);
   const [zone, setZone] = useKept<"grid" | "filter" | "sort">(`${me}.zone`, "grid");
   const sort = useStore((s) => s.settings.libSort);
-  const platform = useStore((s) => s.settings.libPlatform);
+  const desc = useStore((s) => s.settings.libDesc);
+  const stores = useStore((s) => s.settings.libStores);
   const mood = useStore((s) => s.settings.libMood);
   const pad = useStore((s) => s.settings.libPad);
   const [sortOpen, setSortOpen] = useState(false);
   const [sortRow, setSortRow] = useState(0);
+  const [chip, setChip] = useState(0);
   const shown = useRef<Game[]>([]);
-  const list = useMemo(() => (visible ? (shown.current = libraryList(games, filter, sort, platform, mood, pad)) : shown.current), [visible, games, filter, sort, platform, mood, pad]);
-  const [picked, setPicked] = useKept(`${me}.picked`, `${sort}|${platform}|${mood}|${pad}`);
+  const list = useMemo(() => (visible ? (shown.current = libraryList(games, filter, { sort, desc, stores, mood, pad })) : shown.current), [visible, games, filter, sort, desc, stores, mood, pad]);
+  const counts = useMemo(() => (sortOpen ? storeCounts(games) : []), [sortOpen, games]);
+  const choice = `${sort}|${desc}|${stores.join(",")}|${mood}|${pad}`;
+  const [picked, setPicked] = useKept(`${me}.picked`, choice);
   useEffect(() => {
-    const now = `${sort}|${platform}|${mood}|${pad}`;
-    if (now === picked) return;
-    setPicked(now);
+    if (choice === picked) return;
+    setPicked(choice);
     setSel(0);
     setScrollSel(0);
-  }, [sort, platform, mood, pad]);
+  }, [choice]);
   useEffect(() => { if (!visible) setSortOpen(false); }, [visible]);
-  const view = `${filter}|${sort}|${platform}|${mood}|${pad}`;
+  const view = `${filter}|${choice}`;
   const held = useRef({ view, list, id: null as number | null });
   useLayoutEffect(() => {
     const h = held.current;
@@ -86,30 +90,56 @@ export function Library({ fav = false }: { fav?: boolean }) {
   useEffect(() => { useStore.setState({ libAdd: onAdd }); }, [onAdd]);
 
   const setFilterTo = (i: number) => { setFilter(i); setSel(0); setScrollSel(0); };
-  const latest = useRef({ total, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow });
-  latest.current = { total, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow };
-  const SORT_ROWS = [{ key: "libSort", title: "Trier par", opts: SORTS }, { key: "libPlatform", title: "Plateforme", opts: PLATFORMS }, { key: "libMood", title: "Envie de", opts: MOODS }, { key: "libPad", title: "Manette", opts: PADS }] as const;
+  const setOpt = useStore.getState().setOpt;
+  const single = (title: string, labels: string[], cur: number, pick: (i: number) => void) => ({ title, multi: false, chips: labels.map((label, i) => ({ label: t(label), on: i === cur })), pick });
+  const SORT_ROWS = [
+    single("Trier par", SORTS.map((s) => s.label), sort, (i) => setOpt({ libSort: i, libDesc: SORTS[i]!.desc })),
+    single("Ordre", ["Croissant", "Décroissant"], Number(desc), (i) => setOpt({ libDesc: i === 1 })),
+    {
+      title: "Magasin", multi: true,
+      chips: [{ label: t("Tous"), on: !stores.length }, ...counts.map(([s, n]) => ({ label: `${t(LABELS[s] ?? s)} · ${n.toLocaleString(locale())}`, on: stores.includes(s) }))],
+      pick: (i: number) => {
+        const s = counts[i - 1]?.[0];
+        setOpt({ libStores: !s ? [] : stores.includes(s) ? stores.filter((x) => x !== s) : [...stores, s] });
+      },
+    },
+    single("Envie de", MOODS.map((o) => o.label), mood, (i) => setOpt({ libMood: i })),
+    single("Manette", PADS.map((o) => o.label), pad, (i) => setOpt({ libPad: i })),
+  ];
   const RESET = SORT_ROWS.length;
-  const reset = () => { SFX.toggle(); useStore.getState().setOpt({ libSort: 0, libPlatform: 0, libMood: 0, libPad: 0 }); useStore.getState().showToast(t("Filtres réinitialisés")); };
-  const choose = (row: number, v: number) => { SFX.toggle(); useStore.getState().setOpt({ [SORT_ROWS[row]!.key]: v }); };
+  const active = Number(stores.length > 0) + Number(mood > 0) + Number(pad > 0);
+  const reset = () => { SFX.toggle(); setOpt({ libSort: 0, libDesc: false, libStores: [], libMood: 0, libPad: 0 }); useStore.getState().showToast(t("Filtres réinitialisés")); };
+  const latest = useRef({ total, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow, chip, rows: SORT_ROWS });
+  latest.current = { total, sel, zone, filter, cols: m.cols, game, sortOpen, sortRow, chip, rows: SORT_ROWS };
+  const choose = (row: number, v: number) => { SFX.toggle(); latest.current.rows[row]!.pick(v); };
 
   useEffect(() => onAction((a: Action) => {
     const s = useStore.getState();
     if (s.screen !== me || overlayOpen(s)) return;
-    const { total, sel, zone, filter, cols, game, sortOpen, sortRow } = latest.current;
+    const { total, sel, zone, filter, cols, game, sortOpen, sortRow, chip, rows } = latest.current;
     const filtersEl = filtersRef.current;
     if (sortOpen) {
+      const row = rows[sortRow];
       if (a === "a" && sortRow === RESET) return reset();
+      if (a === "a" && row?.multi) return choose(sortRow, chip);
       if (a === "b" || a === "a") { SFX.back(); return setSortOpen(false); }
       if (a === "up" || a === "down") {
-        const n = moveInRow(sortRow, SORT_ROWS.length + 1, a === "up" ? -1 : 1);
+        const n = moveInRow(sortRow, rows.length + 1, a === "up" ? -1 : 1);
         if (n === null) return SFX.edge();
         SFX.move();
+        setChip(0);
         return setSortRow(n);
       }
-      if ((a === "left" || a === "right") && sortRow < RESET) {
-        const row = SORT_ROWS[sortRow]!, cur = s.settings[row.key];
-        return choose(sortRow, (cur + (a === "left" ? -1 : 1) + row.opts.length) % row.opts.length);
+      if ((a === "left" || a === "right") && row) {
+        const step = a === "left" ? -1 : 1;
+        if (row.multi) {
+          const n = moveInRow(chip, row.chips.length, step);
+          if (n === null) return SFX.edge();
+          SFX.move();
+          return setChip(n);
+        }
+        const cur = Math.max(0, row.chips.findIndex((c) => c.on));
+        return choose(sortRow, (cur + step + row.chips.length) % row.chips.length);
       }
       return;
     }
@@ -186,24 +216,24 @@ export function Library({ fav = false }: { fav?: boolean }) {
               {t(f.label)}
             </span>
           ))}
-          <span id="sortBtn" className={`${zone === "sort" ? "focus" : ""}${sortOpen ? " open" : ""}${sort || platform || mood || pad ? " on" : ""}`}
-            onClick={() => { SFX.ok(); setZone("sort"); setSortRow(0); setSortOpen(!sortOpen); }}>
+          <span id="sortBtn" className={`${zone === "sort" ? "focus" : ""}${sortOpen ? " open" : ""}${sort || desc || active ? " on" : ""}`}
+            onClick={() => { SFX.ok(); setZone("sort"); setSortRow(0); setChip(0); setSortOpen(!sortOpen); }}>
             {ICONS.sort}
-            {t(SORTS[sort]?.label ?? "")}{platform ? ` · ${t(PLATFORMS[platform]?.label ?? "")}` : ""}{mood ? ` · ${t(MOODS[mood]?.label ?? "")}` : ""}{pad ? ` · ${t(PADS[pad]?.label ?? "")}` : ""}
+            {t(SORTS[sort]?.label ?? "")} {desc ? "↓" : "↑"}{active ? ` · ${t(active > 1 ? "{n} filtres" : "{n} filtre", { n: active })}` : ""}
           </span>
           {sortOpen && (
             <div id="sortPop">
               {SORT_ROWS.map((row, r) => (
-                <div key={row.key} className={`sortRow${sortRow === r ? " sel" : ""}`} onMouseEnter={() => setSortRow(r)}>
+                <div key={row.title} className={`sortRow${sortRow === r ? " sel" : ""}`} onMouseEnter={() => setSortRow(r)}>
                   <b>{t(row.title)}</b>
                   <div className="chips">
-                    {row.opts.map((o, i) => (
-                      <span key={o.label} className={`chip${[sort, platform, mood, pad][r] === i ? " on" : ""}`} onClick={() => choose(r, i)}>{t(o.label)}</span>
+                    {row.chips.map((c, i) => (
+                      <span key={i} className={`chip${c.on ? " on" : ""}${row.multi && sortRow === r && chip === i ? " cur" : ""}`} onClick={() => { setSortRow(r); setChip(i); choose(r, i); }}>{c.label}</span>
                     ))}
                   </div>
                 </div>
               ))}
-              <div className={`sortRow sortReset${sortRow === RESET ? " sel" : ""}${sort || platform || mood || pad ? "" : " idle"}`} onMouseEnter={() => setSortRow(RESET)} onClick={reset}>
+              <div className={`sortRow sortReset${sortRow === RESET ? " sel" : ""}${sort || desc || active ? "" : " idle"}`} onMouseEnter={() => setSortRow(RESET)} onClick={reset}>
                 <b>{t("Réinitialiser les filtres")}</b>
               </div>
             </div>

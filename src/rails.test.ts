@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { idleLabel, inLang, buildRows, complete, daySeed, FILTERS, isAdult, libraryList, shortPath, MOODS, PADS } from "./rails";
+import { idleLabel, inLang, buildRows, complete, daySeed, FILTERS, isAdult, libraryList, shortPath, MOODS, PADS, storeCounts } from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
@@ -76,22 +76,27 @@ describe("filtres de la bibliothèque", () => {
     expect(FILTERS[2]!.label).toBe("Tout");
     expect(libraryList(all, 2).map((g) => g.name)).toEqual(["alpha", "Bravo", "Delta", "Écho"]);
   });
-  test("le tri et la plateforme s'appliquent par-dessus la catégorie", () => {
-    const mix = [game(1, { name: "A", stores: "Epic", playtime: 10, lastPlayed: 5 }), game(2, { name: "B", playtime: 99, lastPlayed: 1 }), game(3, { name: "C", stores: "Epic,Steam", installed: true })];
-    expect(libraryList(mix, 2, 1).map((g) => g.id)).toEqual([1, 2, 3]);
-    expect(libraryList(mix, 2, 2).map((g) => g.id)).toEqual([2, 1, 3]);
-    expect(libraryList(mix, 2, 3).map((g) => g.id)).toEqual([3, 1, 2]);
-    expect(libraryList(mix, 2, 0, 1).map((g) => g.id)).toEqual([2, 3]);
-    expect(libraryList(mix, 2, 0, 2).map((g) => g.id)).toEqual([1, 3]);
-    expect(libraryList(mix, 2, 0, 3)).toEqual([]);
+  test("le tri, son ordre et les magasins s'appliquent par-dessus la catégorie", () => {
+    const mix = [game(1, { name: "A", stores: "Epic", playtime: 10, lastPlayed: 5 }), game(2, { name: "B", playtime: 99, lastPlayed: 1 }), game(3, { name: "C", stores: "Epic,Ubisoft Connect", installed: true })];
+    const ids = (v: Parameters<typeof libraryList>[2]) => libraryList(mix, 2, v).map((g) => g.id);
+    expect(ids({ desc: true })).toEqual([3, 2, 1]);
+    expect(ids({ sort: 1, desc: true })).toEqual([1, 2, 3]);
+    expect(ids({ sort: 1, desc: false })).toEqual([2, 1, 3]);
+    expect(ids({ sort: 2, desc: true })).toEqual([2, 1, 3]);
+    expect(ids({ sort: 2, desc: false })).toEqual([1, 2, 3]);
+    expect(ids({ stores: ["Steam"] })).toEqual([2]);
+    expect(ids({ stores: ["Epic"] })).toEqual([1, 3]);
+    expect(ids({ stores: ["Steam", "Ubisoft Connect"] })).toEqual([2, 3]);
+    expect(ids({ stores: ["GOG"] })).toEqual([]);
+    expect(storeCounts(mix)).toEqual([["Epic", 2], ["Steam", 1], ["Ubisoft Connect", 1]]);
   });
   test("« Jamais lancé » ne compte que les jeux dont on connaît le temps (Steam)", () => {
     const mix = [game(1, { stores: "Microsoft Store", installed: true }), game(2), game(3, { playtime: 5 })];
-    expect(libraryList(mix, 2, 0, 0, MOODS.findIndex((m) => m.label === "Jamais lancé")).map((g) => g.id)).toEqual([2]);
+    expect(libraryList(mix, 2, { mood: MOODS.findIndex((m) => m.label === "Jamais lancé") }).map((g) => g.id)).toEqual([2]);
   });
   test("envies d'après les tags Steam, pour tout le monde", () => {
     const mix = [game(1, { steamTags: "Horreur,Survie" }), game(2, { steamTags: "Course,Sport", controller: 3 }), game(3, { tags: "Horror" })];
-    const by = (label: string) => libraryList(mix, 2, 0, 0, MOODS.findIndex((m) => m.label === label)).map((g) => g.id);
+    const by = (label: string) => libraryList(mix, 2, { mood: MOODS.findIndex((m) => m.label === label) }).map((g) => g.id);
     expect(by("Horreur")).toEqual([1, 3]);
     expect(by("Course")).toEqual([2]);
     expect(by("Manette")).toEqual([2]);
@@ -116,7 +121,7 @@ describe("filtres 0.6", () => {
 
   test("filtre manette", () => {
     const all = [game(1, { controller: 3 }), game(2, { controller: 1 }), game(3, { controller: 0 })];
-    const by = (label: string) => libraryList(all, 2, 0, 0, 0, PADS.findIndex((p) => p.label === label)).map((g) => g.id);
+    const by = (label: string) => libraryList(all, 2, { pad: PADS.findIndex((p) => p.label === label) }).map((g) => g.id);
     expect(by("Mieux à la manette")).toEqual([1]);
     expect(by("Jouable à la manette")).toEqual([1, 2]);
     expect(by("Plutôt clavier-souris")).toEqual([3]);

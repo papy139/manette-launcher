@@ -213,21 +213,30 @@ export const MOODS: { label: string; test: (g: Game) => boolean }[] = [
 ];
 
 const name = (a: Game, b: Game) => byName.compare(a.name, b.name);
-export const SORTS: { label: string; cmp: (a: Game, b: Game) => number }[] = [
-  { label: "A → Z", cmp: name },
-  { label: "Dernière partie", cmp: (a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0) || b.playtime - a.playtime || name(a, b) },
-  { label: "Temps de jeu", cmp: (a, b) => b.playtime - a.playtime || name(a, b) },
-  { label: "Installés d'abord", cmp: (a, b) => Number(b.installed) - Number(a.installed) || name(a, b) },
-  { label: "Mieux notés", cmp: (a, b) => rating(b) - rating(a) || name(a, b) },
-  { label: "Plus gros d'abord", cmp: (a, b) => (b.size ?? -1) - (a.size ?? -1) || name(a, b) },
+const known = (n: number | null | undefined) => (n ? n : null);
+export const SORTS: { label: string; desc: boolean; key: ((g: Game) => number | null) | null }[] = [
+  { label: "Nom", desc: false, key: null },
+  { label: "Dernière partie", desc: true, key: (g) => known(g.lastPlayed) },
+  { label: "Temps de jeu", desc: true, key: (g) => known(g.playtime) },
+  { label: "Note des joueurs", desc: true, key: (g) => (rating(g) < 0 ? null : rating(g)) },
+  { label: "Taille", desc: true, key: (g) => known(g.size ?? g.estSize) },
+  { label: "Date d'ajout", desc: true, key: (g) => known(g.recent) },
 ];
-const on = (g: Game, store: string) => g.stores.split(",").includes(store);
-export const PLATFORMS: { label: string; test: (g: Game) => boolean }[] = [
-  { label: "Toutes", test: () => true },
-  { label: "Steam", test: (g) => on(g, "Steam") || on(g, "Steam Shortcuts") },
-  { label: "Epic", test: (g) => on(g, "Epic") },
-  { label: "Autres", test: (g) => !on(g, "Steam") && !on(g, "Steam Shortcuts") && !on(g, "Epic") },
-];
+const sorter = (sort: number, desc: boolean) => {
+  const key = SORTS[sort]?.key, dir = desc ? -1 : 1;
+  if (!key) return (a: Game, b: Game) => dir * name(a, b);
+  return (a: Game, b: Game) => {
+    const x = key(a), y = key(b);
+    return x === null || y === null ? Number(x === null) - Number(y === null) || name(a, b) : dir * (x - y) || name(a, b);
+  };
+};
+
+const storesOf = (g: Game) => g.stores.split(",").filter(Boolean);
+export const storeCounts = (games: Game[]): [string, number][] => {
+  const n = new Map<string, number>();
+  for (const g of games) for (const s of new Set(storesOf(g))) n.set(s, (n.get(s) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1] || byName.compare(a[0], b[0]));
+};
 
 export const PADS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Tout", test: () => true },
@@ -236,12 +245,13 @@ export const PADS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Plutôt clavier-souris", test: (g) => padLevel(g) === 0 },
 ];
 
-export function libraryList(games: Game[], filter: number, sort = 0, platform = 0, mood = 0, pad = 0): Game[] {
+export interface LibView { sort: number; desc: boolean; stores: string[]; mood: number; pad: number }
+export function libraryList(games: Game[], filter: number, { sort = 0, desc = false, stores = [], mood = 0, pad = 0 }: Partial<LibView> = {}): Game[] {
   const test = FILTERS[filter]?.test ?? (() => true);
-  const plat = PLATFORMS[platform]?.test ?? (() => true);
+  const plat = stores.length ? (g: Game) => storesOf(g).some((s) => stores.includes(s)) : () => true;
   const want = MOODS[mood]?.test ?? (() => true);
   const hand = PADS[pad]?.test ?? (() => true);
-  return games.filter((g) => test(g) && plat(g) && want(g) && hand(g)).sort(SORTS[sort]?.cmp ?? name);
+  return games.filter((g) => test(g) && plat(g) && want(g) && hand(g)).sort(sorter(sort, desc));
 }
 
 export const normName = (s: string): string => s.normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
