@@ -62,7 +62,7 @@ pub fn owned_by_other(path: &Path) -> bool {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let (mut owner, mut sd) = (null_mut(), null_mut());
     if unsafe { GetNamedSecurityInfoW(wide.as_ptr(), 1, 1, &mut owner, null_mut(), null_mut(), null_mut(), &mut sd) } != 0 {
-        return false;
+        return true;
     }
     let other = sid_string(owner).is_some_and(|s| !trusted(&s) && account_exists(owner));
     unsafe { LocalFree(sd) };
@@ -80,7 +80,7 @@ mod tests {
         std::fs::write(&f, b"x").unwrap();
         assert!(!owned_by_other(&f));
         assert!(!owned_by_other(Path::new(r"C:\Windows\explorer.exe")));
-        assert!(!owned_by_other(Path::new(r"C:\nope\missing.exe")));
+        assert!(owned_by_other(Path::new(r"C:\nope\missing.exe")));
         assert!(!trusted("S-1-5-21-1-2-3-1001"));
         assert!(trusted("S-1-5-32-544"));
     }
