@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { idleLabel, inLang, buildRows, complete, daySeed, FILTERS, isAdult, libraryList, shortPath, MOODS, PADS, storeCounts } from "./rails";
+import { idleLabel, inLang, buildRows, complete, daySeed, FILTERS, isAdult, libraryList, shortPath, MOODS, PADS, storeCounts, countBy, KINDS, LENGTHS } from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
@@ -117,6 +117,21 @@ describe("filtres 0.6", () => {
     expect(isAdult(game(4, { descriptors: "", steamTags: "Nudité,Action" } as Partial<Game>))).toBe(true);
     expect(isAdult(game(7, { descriptors: "", steamTags: "Action", tags: "Action, Hentai" } as Partial<Game>))).toBe(false);
     expect(isAdult(game(8, { descriptors: "", steamTags: "", tags: "Hentai" } as Partial<Game>))).toBe(true);
+  });
+
+  test("genres, modes et durée se cumulent ; seuls les genres présents sont comptés", () => {
+    const mix = [
+      game(1, { steamTags: "Horreur,Survie", steamModes: "SO", modes: null }),
+      game(2, { steamTags: "Horreur,Aventure", steamModes: "S", modes: null }),
+      game(3, { steamTags: "Course,Sport", steamModes: "SP", modes: null, duration: "C" }),
+    ].map(complete);
+    const ids = (v: Parameters<typeof libraryList>[2]) => libraryList(mix, 2, v).map((g) => g.id);
+    expect(ids({ kinds: ["Horreur"] })).toEqual([1, 2]);
+    expect(ids({ kinds: ["Horreur", "Survie"] })).toEqual([1]);
+    expect(ids({ kinds: ["Horreur"], modes: ["Coop en ligne"] })).toEqual([1]);
+    expect(ids({ modes: ["Versus canapé"] })).toEqual([3]);
+    expect(ids({ length: LENGTHS.findIndex((l) => l.label === "Une soirée") })).toEqual([3]);
+    expect(countBy(mix, KINDS)).toEqual([["Aventure", 1], ["Course et conduite", 1], ["Sport", 1], ["Survie", 1], ["Horreur", 2]]);
   });
 
   test("filtre manette", () => {

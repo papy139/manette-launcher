@@ -270,13 +270,21 @@ body[data-input="mouse"] .flt:not(.on):hover { color: var(--ink-2); }
 #sortBtn.on { color: var(--ink); }
 #sortBtn.focus, #sortBtn.open { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), 0 0 1.2rem -.3rem var(--accent); }
 body[data-input="mouse"] #sortBtn:hover { background: rgba(255,255,255,.12); }
-#sortPop { position: absolute; right: 0; top: calc(100% + .6rem); z-index: 6; display: flex; flex-direction: column; gap: .4rem; padding: .9rem;
-  background: color-mix(in oklab, var(--tint) 96%, transparent); border-left: 3px solid var(--accent);
-  box-shadow: 0 1.4rem 3rem -1rem rgba(0,0,0,.7); animation: rise 160ms var(--ease-in) both; }
+#sortVeil { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(4,4,6,.72); animation: fade 160ms linear both; }
+#sortPop { display: flex; flex-direction: column; gap: .6rem; width: min(58rem, 92vw); max-height: 86vh; padding: 1.2rem 1.2rem 1rem;
+  background: color-mix(in oklab, var(--tint) 96%, #000); border-left: 4px solid var(--accent);
+  box-shadow: 0 2rem 4rem -1rem rgba(0,0,0,.7); animation: rise 160ms var(--ease-in) both; }
+#sortPop h3 { display: flex; align-items: baseline; gap: 1.2rem; padding: 0 .6rem; font: 900 1.3rem var(--f-display); text-transform: uppercase; }
+#sortPop h3 span { font: 600 .85rem var(--f-text); letter-spacing: .08em; color: var(--ink-2); }
+.sortScroll { position: relative; display: flex; flex: 1; min-height: 0; }
+#sortBody { flex: 1; display: flex; flex-direction: column; gap: .4rem; padding: .9rem 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sortScroll .rowArrow.up { top: -.6rem; }
+.sortScroll .rowArrow.down { bottom: -.6rem; }
+.sortReset { flex: none; border-top: 1px solid var(--line-2); }
 .sortRow { display: flex; align-items: center; gap: 1.2rem; padding: .45rem .6rem; }
 .sortRow.sel { background: rgba(255,255,255,.06); box-shadow: inset 3px 0 0 var(--accent); }
-.sortRow b { width: 7rem; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
-.chips { display: flex; flex-wrap: wrap; gap: .4rem; max-width: 34rem; }
+.sortRow b { flex: none; width: 7.5rem; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.chips { flex: 1; display: flex; flex-wrap: wrap; gap: .4rem; }
 .chip { padding: .35rem .7rem; font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); cursor: pointer;
   box-shadow: inset 0 0 0 1px var(--line-2); border-radius: .35rem; white-space: nowrap; }
 .chip.on { color: var(--on-accent); background: var(--accent); box-shadow: none; }

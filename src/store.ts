@@ -29,7 +29,9 @@ export interface Settings {
   libSort: number;
   libDesc: boolean;
   libStores: string[];
-  libMood: number;
+  libKinds: string[];
+  libModes: string[];
+  libLength: number;
   libPad: number;
   randPool: number;
   randMood: number;
@@ -56,14 +58,14 @@ const split = (all: Game[], hideAdult: boolean) => ({
   games: all.filter((g) => !g.hidden && !(hideAdult && isAdult(g))),
   hiddenGames: all.filter((g) => g.hidden),
 });
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "jaquettes", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libDesc: false, libStores: [], libMood: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], freeHidden: [], igdbTip: false, vibration: true, vibPower: 0.5, theme: "auto", autostart: false, showRecent: true, gfx: "auto", onboarded: false, hideAdult: false, showEpicFree: true, optsV: 2, lang: defaultLang() };
+const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "jaquettes", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libDesc: false, libStores: [], libKinds: [], libModes: [], libLength: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], freeHidden: [], igdbTip: false, vibration: true, vibPower: 0.5, theme: "auto", autostart: false, showRecent: true, gfx: "auto", onboarded: false, hideAdult: false, showEpicFree: true, optsV: 2, lang: defaultLang() };
 function loadSettings(): Settings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
     const s: Settings = { ...DEFAULTS, onboarded: saved !== null, ...JSON.parse(saved ?? "{}") };
     if (!(s.optsV >= 1)) s.showRecent = true;
-    if (!(s.optsV >= 2)) Object.assign(s, { libSort: 0, libDesc: false, libStores: [], libMood: 0, libPad: 0, optsV: 2 });
-    if (!Array.isArray(s.libStores)) s.libStores = [];
+    if (!(s.optsV >= 2)) Object.assign(s, { libSort: 0, libDesc: false, libStores: [], libKinds: [], libModes: [], libLength: 0, libPad: 0, optsV: 2 });
+    for (const k of ["libStores", "libKinds", "libModes"] as const) if (!Array.isArray(s[k])) s[k] = [];
     if ((s.splash as string) === "neon" || (s.splash as string) === "blocs") s.splash = "jaquettes";
     if (!Array.isArray(s.randHistory)) s.randHistory = [];
     if (!Array.isArray(s.freeHidden)) s.freeHidden = [];

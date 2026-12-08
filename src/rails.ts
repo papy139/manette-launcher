@@ -245,13 +245,62 @@ export const PADS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Plutôt clavier-souris", test: (g) => padLevel(g) === 0 },
 ];
 
-export interface LibView { sort: number; desc: boolean; stores: string[]; mood: number; pad: number }
-export function libraryList(games: Game[], filter: number, { sort = 0, desc = false, stores = [], mood = 0, pad = 0 }: Partial<LibView> = {}): Game[] {
-  const test = FILTERS[filter]?.test ?? (() => true);
-  const plat = stores.length ? (g: Game) => storesOf(g).some((s) => stores.includes(s)) : () => true;
-  const want = MOODS[mood]?.test ?? (() => true);
-  const hand = PADS[pad]?.test ?? (() => true);
-  return games.filter((g) => test(g) && plat(g) && want(g) && hand(g)).sort(sorter(sort, desc));
+export const KINDS: { label: string; test: (g: Game) => boolean }[] = [
+  ["Action", /\baction\b/],
+  ["Aventure", /aventure|adventure/],
+  ["RPG", /\brpg\b|jeu de role|role-playing/],
+  ["Tir", /\bfps\b|\btir\b|shooter|shoot 'em up|bullet hell/],
+  ["Combat", /\bcombat\b|fighting|beat them all|beat 'em up|hack 'n' slash|hack and slash/],
+  ["Plateforme", /plateforme|platformer|metroidvania/],
+  ["Course et conduite", /\bcourse\b|racing|conduite|driving|automobile/],
+  ["Sport", /\bsport|football|basket|golf|tennis|hockey/],
+  ["Stratégie", /strateg|\b4x\b|tactique|tactic|defense de tours|tower defense/],
+  ["Simulation", /simulation|\bsim\b/],
+  ["Gestion et construction", /gestion|management|construction|city builder|base building|automatisation|automation|colonie|colony/],
+  ["Survie", /survie|survival/],
+  ["Horreur", /horreur|horror|zombie/],
+  ["Réflexion", /casse-tete|reflexion|puzzle|enigme|logique/],
+  ["Monde ouvert", /monde ouvert|open world/],
+  ["Roguelike", /rogue/],
+  ["Bac à sable", /bac a sable|sandbox/],
+  ["Narratif", /scenario riche|story rich|roman graphique|visual novel|fiction interactive|choix multiples/],
+  ["Cartes et plateau", /cartes|card game|deckbuild|construction de decks|jeu de societe|board game/],
+  ["Détente", /detente|relax|cosy|cozy|mignon|cute|familial|family|occasionnel|casual/],
+  ["Indé", /independant|indie/],
+].map(([label, re]) => ({ label: label as string, test: tag(re as RegExp) }));
+
+export const PLAY_MODES: { label: string; test: (g: Game) => boolean }[] = [
+  { label: "Solo", test: (g) => has(g, "S") },
+  { label: "Coop en ligne", test: (g) => has(g, "O") || (!g.modes && coop(g)) },
+  { label: "Coop canapé", test: (g) => has(g, "L") },
+  { label: "Versus en ligne", test: (g) => has(g, "V") },
+  { label: "Versus canapé", test: (g) => has(g, "P") },
+];
+
+export const LENGTHS: { label: string; test: (g: Game) => boolean }[] = [
+  { label: "Tout", test: () => true },
+  { label: "Une soirée", test: (g) => g.duration === "C" || short(g) },
+  { label: "10 à 30 h", test: (g) => g.duration === "M" },
+  { label: "30 h et +", test: (g) => g.duration === "L" },
+  { label: "Jamais lancé", test: NEVER },
+];
+
+export const countBy = (games: Game[], list: { label: string; test: (g: Game) => boolean }[]): [string, number][] =>
+  list.map((k) => [k.label, games.reduce((n, g) => n + Number(k.test(g)), 0)] as [string, number]).filter(([, n]) => n > 0);
+
+export interface LibView { sort: number; desc: boolean; stores: string[]; kinds: string[]; modes: string[]; length: number; pad: number; mood: number }
+export function libraryList(games: Game[], filter: number, { sort = 0, desc = false, stores = [], kinds = [], modes = [], length = 0, pad = 0, mood = 0 }: Partial<LibView> = {}): Game[] {
+  const all = (list: { label: string; test: (g: Game) => boolean }[], on: string[]) => list.filter((k) => on.includes(k.label)).map((k) => k.test);
+  const tests = [
+    FILTERS[filter]?.test,
+    stores.length ? (g: Game) => storesOf(g).some((s) => stores.includes(s)) : undefined,
+    ...all(KINDS, kinds),
+    ...all(PLAY_MODES, modes),
+    length ? LENGTHS[length]?.test : undefined,
+    pad ? PADS[pad]?.test : undefined,
+    mood ? MOODS[mood]?.test : undefined,
+  ].filter((f): f is (g: Game) => boolean => !!f);
+  return games.filter((g) => tests.every((f) => f(g))).sort(sorter(sort, desc));
 }
 
 export const normName = (s: string): string => s.normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
