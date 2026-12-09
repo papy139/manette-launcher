@@ -36,6 +36,12 @@ function blip(b: Blip): void {
   o.stop(t + dur + 0.02);
 }
 
+let rumbleEnd = 0;
+let rumbleTimer = 0;
+const stopRumble = (): void => {
+  for (const p of navigator.getGamepads()) void p?.vibrationActuator?.reset().catch(() => {});
+};
+
 export function rumble(ms: number, weak: number, strong: number, delay = 0): void {
   const { vibration, vibPower } = useStore.getState().settings;
   if (!vibration || currentDevice() !== "pad") return;
@@ -43,9 +49,13 @@ export function rumble(ms: number, weak: number, strong: number, delay = 0): voi
   for (const p of navigator.getGamepads()) {
     void p?.vibrationActuator?.playEffect("dual-rumble", { startDelay: delay, duration: ms, weakMagnitude: k(weak), strongMagnitude: k(strong) }).catch(() => {});
   }
+  const end = performance.now() + delay + ms + 120;
+  if (end <= rumbleEnd) return;
+  rumbleEnd = end;
+  clearTimeout(rumbleTimer);
+  rumbleTimer = window.setTimeout(stopRumble, end - performance.now());
 }
 
-const stopRumble = () => { for (const p of navigator.getGamepads()) void p?.vibrationActuator?.reset().catch(() => {}); };
 addEventListener("blur", stopRumble);
 document.addEventListener("visibilitychange", stopRumble);
 
