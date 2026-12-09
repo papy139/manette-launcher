@@ -64,18 +64,97 @@ pub fn parse_epic_item(json: &str) -> Option<Found> {
     Some(Found { store: "Epic", id: it.app_name, name: it.display_name, size: (it.install_size > 0).then_some(it.install_size), dir, ..Default::default() })
 }
 
-pub fn epic_installed(manifests: &Path) -> Option<Vec<Found>> {
-    let entries = match std::fs::read_dir(manifests) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(vec![]),
-        Err(_) => return None,
-    };
+/// Le nouveau client Epic n'écrit plus de `.item` : il tient un journal append-only
+/// (`installations.jsonl`) où chaque ligne est un événement d'installation.
+#[derive(Deserialize)]
+struct EpicInstall {
+    #[serde(default, rename = "installationId")]
+    id: String,
+    #[serde(default)]
+    complete: bool,
+    #[serde(default)]
+    dir: String,
+    #[serde(default, rename = "itemId")]
+    item: String,
+    #[serde(default, rename = "artifactId")]
+    artifact: String,
+    #[serde(default)]
+    version: String,
+    #[serde(default, rename = "pendingVersion")]
+    pending: String,
+    #[serde(default, rename = "parentInstallationId")]
+    parent: String,
+}
+
+fn epic_install_size(data: &Path, id: &str) -> Option<i64> {
+    let raw = std::fs::read_to_string(data.join(r"cache\manifest-summaries").join(format!("{id}.json"))).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    v["installSize"].as_i64().filter(|&n| n > 0)
+}
+
+fn epic_installations(data: &Path, catalog: &serde_json::Map<String, serde_json::Value>) -> Vec<Found> {
+    let Ok(raw) = std::fs::read_to_string(data.join("installations.jsonl")) else { return vec![] };
+    let recs: Vec<EpicInstall> = raw.lines().filter_map(|l| serde_json::from_str(l).ok()).filter(|r: &EpicInstall| !r.id.is_empty()).collect();
+    let mut done: HashMap<&str, &EpicInstall> = HashMap::new();
+    let mut last: HashMap<&str, &EpicInstall> = HashMap::new();
+    for r in &recs {
+        if r.complete {
+            done.insert(&r.id, r);
+        }
+        last.insert(&r.id, r);
+    }
+    done.values()
+        .filter_map(|r| {
+            if !r.parent.is_empty() || r.artifact.is_empty() {
+                return None;
+            }
+            let dir = r.dir.trim();
+            if dir.is_empty() || !Path::new(dir).is_dir() {
+                return None;
+            }
+            let update = last.get(r.id.as_str()).is_some_and(|l| !l.complete && !l.pending.is_empty() && l.pending != r.version);
+            let title = catalog
+                .get(&r.item)
+                .and_then(|c| c["title"].as_str())
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| dir.rsplit(['\\', '/']).find(|s| !s.is_empty()).unwrap_or(dir).to_string());
+            Some(Found {
+                store: "Epic",
+                id: r.artifact.clone(),
+                name: title,
+                size: epic_install_size(data, &r.id),
+                update,
+                update_size: None,
+                dir: Some(dir.to_string()),
+            })
+        })
+        .collect()
+}
+
+fn epic_item_dirs(data: &Path) -> Vec<std::path::PathBuf> {
+    [r"import-scan\v1-items", "Manifests"].iter().map(|s| data.join(s)).filter(|d| d.is_dir()).collect()
+}
+
+/// `data` est la racine de données Epic (registre `AppDataPath`), pas le dossier des manifests.
+pub fn epic_installed(data: &Path) -> Option<Vec<Found>> {
     let mut found = vec![];
-    for path in entries.flatten().map(|e| e.path()) {
-        if path.extension().is_some_and(|x| x == "item") && std::fs::metadata(&path).is_ok_and(|m| m.len() < 1 << 20) {
-            found.extend(std::fs::read_to_string(&path).ok().and_then(|t| parse_epic_item(&t)));
+    for dir in epic_item_dirs(data) {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        };
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.extension().is_some_and(|x| x == "item") && std::fs::metadata(&path).is_ok_and(|m| m.len() < 1 << 20) {
+                found.extend(std::fs::read_to_string(&path).ok().and_then(|t| parse_epic_item(&t)));
+            }
         }
     }
+    let known: HashSet<String> = found.iter().map(|f| f.id.clone()).collect();
+    let catalog = new_catalog_items(&data.join(r"cache\prod"));
+    found.extend(epic_installations(data, &catalog).into_iter().filter(|f| !known.contains(&f.id)));
     Some(found)
 }
 
@@ -451,8 +530,35 @@ pub fn sync_installed(conn: &mut Connection, found: &[Found], failed: &[&str]) -
             params![f.store, f.id, f.size, f.update, f.dir, fresh, now(), f.update_size],
         )?;
     }
+    // Une boutique qui reconnaît un dossier remplace l'entrée « trouvé sur le disque » du même dossier.
+    let claimed: HashSet<String> = found
+        .iter()
+        .filter(|f| f.store != "Dossier" && f.store != "Manuel")
+        .filter_map(|f| f.dir.as_deref().map(dir_key))
+        .collect();
+    if !claimed.is_empty() {
+        let stale: Vec<(i64, i64)> = tx
+            .prepare("SELECT s.game_id, (SELECT count(*) FROM game_sources t WHERE t.game_id = s.game_id), coalesce(s.dir, '') FROM game_sources s WHERE s.store = 'Dossier'")?
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)))?
+            .filter_map(Result::ok)
+            .filter_map(|(game, n, dir)| claimed.contains(&dir_key(&dir)).then_some((game, n)))
+            .collect();
+        for (game, n) in stale {
+            tx.execute("DELETE FROM game_sources WHERE game_id = ?1 AND store = 'Dossier'", [game])?;
+            if n == 1 {
+                tx.execute(
+                    "DELETE FROM games WHERE id = ?1 AND favorite = 0 AND coalesce(note, '') = '' AND coalesce(custom_art, '') = '' AND coalesce(pick, '') = ''",
+                    [game],
+                )?;
+            }
+        }
+    }
     tx.commit()?;
     Ok(added)
+}
+
+fn dir_key(dir: &str) -> String {
+    dir.replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
 pub type Names = HashMap<u32, (String, String)>;
@@ -876,6 +982,82 @@ mod tests {
         assert_eq!(e.tall.as_deref(), Some("https://cdn1.epicgames.com/x?w=400&h=533&resize=1&quality=medium"));
         assert_eq!(e.wide, None);
         assert!(epic_entry_from_item(&serde_json::json!({"categories":[{"path":"addons"}]})).is_none());
+    }
+
+    fn tmp_dir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("manette-test-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn new_client_installations_are_read() {
+        let root = tmp_dir("epic-installations");
+        let game = root.join("jeux").join("LawnMowing");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(root.join(r"cache\manifest-summaries")).unwrap();
+        let catalog: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(r#"{"i1":{"title":" Lawn Mowing Simulator ","categories":[{"path":"games"}]}}"#).unwrap();
+        let rec = |id: &str, art: &str, complete: bool, ver: &str, pending: &str, parent: &str| {
+            serde_json::json!({
+                "installationId": id, "complete": complete, "dir": game.display().to_string(),
+                "namespace": "ns", "itemId": "i1", "artifactId": art, "version": ver,
+                "pendingVersion": pending, "parentInstallationId": parent,
+            })
+            .to_string()
+        };
+        let log = [
+            r#"{"version":1,"writtenAt":"2026-12-09T17:54:32Z","entries":0}"#.to_string(),
+            rec("A", "art1", false, "", "v1", ""),
+            rec("A", "art1", true, "v1", "", ""),
+            rec("B", "dlc", true, "v1", "", "A"),
+            rec("A", "art1", false, "v1", "v2", ""),
+        ]
+        .join("\n");
+        std::fs::write(root.join("installations.jsonl"), log).unwrap();
+        std::fs::write(root.join(r"cache\manifest-summaries\A.json"), r#"{"installSize":23934775449}"#).unwrap();
+        assert_eq!(
+            epic_installations(&root, &catalog),
+            vec![Found {
+                store: "Epic",
+                id: "art1".into(),
+                name: "Lawn Mowing Simulator".into(),
+                size: Some(23934775449),
+                update: true,
+                update_size: None,
+                dir: Some(game.display().to_string()),
+            }]
+        );
+        assert_eq!(epic_installed(&tmp_dir("epic-vide")), Some(vec![]));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn store_install_replaces_disk_entry() {
+        let mut c = mem();
+        let disk = Found { dir: Some(r"D:\Jeux Epic Games\LawnMowing".into()), ..found("Dossier", r"D:\Jeux Epic Games\LawnMowing\game.exe", "Lawn") };
+        sync_installed(&mut c, &[disk], &[]).unwrap();
+        assert_eq!(installed(&c, "Dossier", r"D:\Jeux Epic Games\LawnMowing\game.exe"), Some(true));
+        let epic = Found { dir: Some(r"D:/Jeux Epic Games/LawnMowing/".into()), ..found("Epic", "art1", "Lawn Mowing Simulator") };
+        sync_installed(&mut c, &[epic], &[]).unwrap();
+        assert_eq!(installed(&c, "Dossier", r"D:\Jeux Epic Games\LawnMowing\game.exe"), None);
+        assert_eq!(installed(&c, "Epic", "art1"), Some(true));
+        assert_eq!(c.query_row("SELECT count(*) FROM games", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+    }
+
+    #[test]
+    fn real_epic_installed() {
+        let Some(dir) = epic_data_dir() else { return };
+        let all = epic_installed(&dir).unwrap_or_default();
+        if all.is_empty() {
+            eprintln!("Epic absent : test ignoré");
+            return;
+        }
+        for f in &all {
+            eprintln!("Epic installé : {} [{}] {}", f.name, f.id, f.dir.as_deref().unwrap_or(""));
+        }
+        assert!(all.iter().all(|f| !f.id.is_empty() && !f.name.is_empty() && f.dir.is_some()));
     }
 
     #[test]

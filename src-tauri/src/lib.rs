@@ -21,18 +21,8 @@ impl Db {
     }
 }
 
-fn epic_manifests() -> std::path::PathBuf {
-    if let Some(dir) = scan::epic_data_dir() {
-        let v2 = dir.join(r"import-scan\v1-items");
-        if v2.is_dir() {
-            return v2;
-        }
-        let old = dir.join("Manifests");
-        if old.is_dir() {
-            return old;
-        }
-    }
-    programdata().join(r"Epic\EpicGamesLauncher\Data\Manifests")
+fn epic_data() -> std::path::PathBuf {
+    scan::epic_data_dir().unwrap_or_else(|| programdata().join(r"Epic\EpicGamesLauncher\Data"))
 }
 
 pub fn system_exe(name: &str) -> std::path::PathBuf {
@@ -101,7 +91,7 @@ pub fn run() {
             app.manage(Db(Mutex::new(conn)));
             let handle = app.handle().clone();
             std::thread::spawn(move || first_scan(handle, fresh));
-            track::start(app.handle().clone(), epic_manifests());
+            track::start(app.handle().clone(), epic_data());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

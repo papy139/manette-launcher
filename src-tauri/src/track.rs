@@ -25,19 +25,46 @@ struct Manifest {
     install_location: String,
 }
 
-fn epic_dirs(manifests: &Path) -> HashMap<String, String> {
-    std::fs::read_dir(manifests)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|x| x == "item"))
-        .filter_map(|e| serde_json::from_str::<Manifest>(std::fs::read_to_string(e.path()).ok()?.trim_start_matches('\u{feff}')).ok())
-        .filter_map(|m| Some((m.app_name, folder(&m.install_location)?)))
-        .collect()
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Install {
+    #[serde(default)]
+    complete: bool,
+    #[serde(default)]
+    dir: String,
+    #[serde(default)]
+    artifact_id: String,
+    #[serde(default)]
+    parent_installation_id: String,
 }
 
-pub fn targets(conn: &Connection, manifests: &Path) -> Vec<Target> {
-    let dirs = epic_dirs(manifests);
+/// Dossier d'installation par nom d'application Epic, `.item` (ancien) et journal (nouveau client).
+fn epic_dirs(data: &Path) -> HashMap<String, String> {
+    let mut out: HashMap<String, String> = HashMap::new();
+    for sub in [r"import-scan\v1-items", "Manifests"] {
+        let entries = std::fs::read_dir(data.join(sub));
+        for e in entries.into_iter().flatten().filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "item")) {
+            if let Ok(m) = serde_json::from_str::<Manifest>(std::fs::read_to_string(e.path()).unwrap_or_default().trim_start_matches('\u{feff}')) {
+                if let Some(folder) = folder(&m.install_location) {
+                    out.insert(m.app_name, folder);
+                }
+            }
+        }
+    }
+    if let Ok(raw) = std::fs::read_to_string(data.join("installations.jsonl")) {
+        for r in raw.lines().filter_map(|l| serde_json::from_str::<Install>(l).ok()) {
+            if r.complete && r.parent_installation_id.is_empty() && !r.artifact_id.is_empty() {
+                if let Some(folder) = folder(&r.dir) {
+                    out.insert(r.artifact_id, folder);
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn targets(conn: &Connection, data: &Path) -> Vec<Target> {
+    let dirs = epic_dirs(data);
     let Ok(mut stmt) = conn.prepare(
         "SELECT s.game_id, s.store, s.store_id, coalesce(s.dir, '') FROM game_sources s
          WHERE s.store NOT IN ('Steam', 'Steam Shortcuts') AND s.installed = 1
@@ -82,7 +109,7 @@ pub fn running(targets: &[Target], exes: &[String]) -> HashSet<(i64, String)> {
         .collect()
 }
 
-pub fn start(app: tauri::AppHandle, manifests: PathBuf) {
+pub fn start(app: tauri::AppHandle, data: PathBuf) {
     std::thread::spawn(move || {
         let Ok(mut sys) = System::new() else { return };
         let mut list: Vec<Target> = vec![];
@@ -91,7 +118,7 @@ pub fn start(app: tauri::AppHandle, manifests: PathBuf) {
         loop {
             let db = app.state::<crate::Db>();
             if refreshed.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
-                list = targets(&db.conn(), &manifests);
+                list = targets(&db.conn(), &data);
                 refreshed = Some(Instant::now());
             }
             if !list.is_empty() {

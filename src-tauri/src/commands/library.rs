@@ -231,7 +231,7 @@ pub(crate) struct ScanResult {
 pub(crate) fn collect_scan() -> ScanResult {
     let mut failed = vec![];
     let mut found = scan::steam_installed().unwrap_or_else(|| { failed.push("Steam"); vec![] });
-    found.extend(scan::epic_installed(&epic_manifests()).unwrap_or_else(|| { failed.push("Epic"); vec![] }));
+    found.extend(scan::epic_installed(&epic_data()).unwrap_or_else(|| { failed.push("Epic"); vec![] }));
     stores::reset_exe_cache();
     found.extend(stores::installed(&mut failed));
     let mut drives = std::collections::HashMap::new();
