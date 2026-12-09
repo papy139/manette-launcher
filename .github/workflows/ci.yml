@@ -15,8 +15,11 @@ jobs:
         with:
           workspaces: src-tauri
       - run: bun install --frozen-lockfile
+      - run: bunx prettier --check "src/**/*.{ts,tsx}" "index.html" "vite.config.ts" "tsconfig*.json"
       - run: bunx tsc --noEmit
       - run: bun test
+      - run: cargo fmt --check
+        working-directory: src-tauri
       - run: cargo test --lib
         working-directory: src-tauri
   audit:
