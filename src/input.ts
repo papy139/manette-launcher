@@ -6,7 +6,9 @@ type Listener = (a: Action) => void;
 type Entry = { fn: Listener; scope: string | null };
 const listeners = new Set<Entry>();
 let scope: string | null = null;
-export const setInputScope = (s: string | null): void => { scope = s; };
+export const setInputScope = (s: string | null): void => {
+  scope = s;
+};
 export const getInputScope = (): string | null => scope;
 const deviceListeners = new Set<(d: Device) => void>();
 
@@ -23,7 +25,18 @@ let lastInput = performance.now();
 export const idleFor = (): number => performance.now() - lastInput;
 let lastAct: Action = "a";
 export const lastAction = (): Action => lastAct;
-const emit = (a: Action) => { lastInput = performance.now(); lastAct = a; listeners.forEach((e) => { if (e.scope === scope || (a === "sound" && e.scope === null)) try { e.fn(a); } catch (err) { console.error(err); } }); };
+const emit = (a: Action) => {
+  lastInput = performance.now();
+  lastAct = a;
+  listeners.forEach((e) => {
+    if (e.scope === scope || (a === "sound" && e.scope === null))
+      try {
+        e.fn(a);
+      } catch (err) {
+        console.error(err);
+      }
+  });
+};
 
 let device: Device = "keys";
 let cursorTimer = 0;
@@ -40,13 +53,33 @@ function setDevice(d: Device): void {
 export const currentDevice = (): Device => device;
 
 const BUTTONS: Partial<Record<number, Action>> = {
-  0: "a", 1: "b", 2: "x", 3: "y", 4: "lb", 5: "rb", 8: "sound", 9: "menu",
-  12: "up", 13: "down", 14: "left", 15: "right",
+  0: "a",
+  1: "b",
+  2: "x",
+  3: "y",
+  4: "lb",
+  5: "rb",
+  8: "sound",
+  9: "menu",
+  12: "up",
+  13: "down",
+  14: "left",
+  15: "right",
 };
 const KEYS: Partial<Record<string, Action>> = {
-  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
-  Enter: "a", Escape: "b", Backspace: "b",
-  f: "y", "/": "x", m: "menu", s: "sound", q: "lb", e: "rb",
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  Enter: "a",
+  Escape: "b",
+  Backspace: "b",
+  f: "y",
+  "/": "x",
+  m: "menu",
+  s: "sound",
+  q: "lb",
+  e: "rb",
 };
 
 const STICK_DEADZONE = 0.5;
@@ -74,8 +107,11 @@ export const padConnected = (): boolean => navigator.getGamepads().some(Boolean)
 
 export function startInput(): () => void {
   const held = new Map<Action, number>();
-  let raf = 0, pads = navigator.getGamepads().filter(Boolean).length;
-  const count = () => { pads = navigator.getGamepads().filter(Boolean).length; };
+  let raf = 0,
+    pads = navigator.getGamepads().filter(Boolean).length;
+  const count = () => {
+    pads = navigator.getGamepads().filter(Boolean).length;
+  };
   addEventListener("gamepadconnected", count);
   addEventListener("gamepaddisconnected", count);
   const none = new Set<Action>();

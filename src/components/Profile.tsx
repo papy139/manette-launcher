@@ -12,14 +12,17 @@ const COLS = 5;
 export function Avatar({ appid, name, className }: { appid: string | null; name: string; className?: string }) {
   const photo = useStore((s) => s.settings.photo);
   const src = appid === "photo" ? photo : appid ? artUrl(appid, "library_capsule") : null;
-  return src
-    ? <img className={`av ${className ?? ""}`} alt="" src={src} />
-    : <i className={`av ${className ?? ""}`}>{[...name.trim()][0]?.toUpperCase() ?? "?"}</i>;
+  return src ? (
+    <img className={`av ${className ?? ""}`} alt="" src={src} />
+  ) : (
+    <i className={`av ${className ?? ""}`}>{[...name.trim()][0]?.toUpperCase() ?? "?"}</i>
+  );
 }
 
 export async function squarePhoto(file: File): Promise<string> {
   const img = await createImageBitmap(file);
-  const side = Math.min(img.width, img.height), size = 256;
+  const side = Math.min(img.width, img.height),
+    size = 256;
   const c = document.createElement("canvas");
   c.width = c.height = size;
   c.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
@@ -39,8 +42,14 @@ export function AvatarPicker() {
   const onFile = (f: File | undefined) => {
     if (!f) return;
     squarePhoto(f).then(
-      (data) => { SFX.win(); useStore.getState().setProfile({ photo: data, avatar: "photo" }); },
-      () => { SFX.edge(); useStore.getState().showToast(t("Cette image est illisible")); },
+      (data) => {
+        SFX.win();
+        useStore.getState().setProfile({ photo: data, avatar: "photo" });
+      },
+      () => {
+        SFX.edge();
+        useStore.getState().showToast(t("Cette image est illisible"));
+      },
     );
   };
   const [sel, setSel] = useState(0);
@@ -50,24 +59,37 @@ export function AvatarPicker() {
   const pick = (i: number) => {
     setSel(i);
     const c = latest.current.choices[i] ?? null;
-    if (c === "import") { SFX.ok(); file.current?.click(); return; }
+    if (c === "import") {
+      SFX.ok();
+      file.current?.click();
+      return;
+    }
     SFX.toggle();
     useStore.getState().setProfile({ avatar: c });
   };
 
-  useEffect(() => onAction((a) => {
-    const s = useStore.getState();
-    if (!s.qmOpen || s.qmSub !== "avatar") return;
-    const { sel, choices } = latest.current;
-    if (a === "a") return pick(sel);
-    if (a !== "up" && a !== "down" && a !== "left" && a !== "right") return;
-    const n = moveInGrid(sel, choices.length, COLS, a);
-    if (n === null || n === "out-up") return SFX.edge();
-    SFX.move();
-    setSel(n);
-  }), []);
+  useEffect(
+    () =>
+      onAction((a) => {
+        const s = useStore.getState();
+        if (!s.qmOpen || s.qmSub !== "avatar") return;
+        const { sel, choices } = latest.current;
+        if (a === "a") return pick(sel);
+        if (a !== "up" && a !== "down" && a !== "left" && a !== "right") return;
+        const n = moveInGrid(sel, choices.length, COLS, a);
+        if (n === null || n === "out-up") return SFX.edge();
+        SFX.move();
+        setSel(n);
+      }),
+    [],
+  );
 
-  const hover = (i: number) => () => { if (currentDevice() === "mouse" && sel !== i) { SFX.move(); setSel(i); } };
+  const hover = (i: number) => () => {
+    if (currentDevice() === "mouse" && sel !== i) {
+      SFX.move();
+      setSel(i);
+    }
+  };
   return (
     <div id="profile">
       <div className="profHead">
@@ -77,13 +99,21 @@ export function AvatarPicker() {
       <div className="label">{t("Votre photo ou vos jeux les plus joués")}</div>
       <div className="avGrid">
         {choices.map((c, i) => (
-          <span key={c ?? "none"} className={`avCell${sel === i ? " sel" : ""}${c === avatar ? " on" : ""}`}
-            onMouseEnter={hover(i)} onClick={() => pick(i)}>
+          <span key={c ?? "none"} className={`avCell${sel === i ? " sel" : ""}${c === avatar ? " on" : ""}`} onMouseEnter={hover(i)} onClick={() => pick(i)}>
             {c === "import" ? <i className="av add">{ICONS.photo}</i> : <Avatar appid={c} name={name || t("Joueur")} />}
           </span>
         ))}
       </div>
-      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          onFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 }

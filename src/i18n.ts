@@ -5,7 +5,10 @@ export type Lang = "fr" | "en";
 let current: Lang = "fr";
 
 export const defaultLang = (): Lang => (typeof navigator !== "undefined" && !navigator.language.toLowerCase().startsWith("fr") ? "en" : "fr");
-export const setLang = (l: Lang): void => { current = l; if (typeof document !== "undefined") document.documentElement.lang = l; };
+export const setLang = (l: Lang): void => {
+  current = l;
+  if (typeof document !== "undefined") document.documentElement.lang = l;
+};
 export const getLang = (): Lang => current;
 export const locale = (): string => (current === "en" ? "en-GB" : "fr-FR");
 export const shortDate = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });

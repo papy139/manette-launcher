@@ -8,8 +8,13 @@ import type { Game } from "./types";
 export type Section = "home" | "lib" | "fav" | "rand";
 type Screen = Section | "page";
 export interface Settings {
-  music: boolean; ui: boolean; fx: boolean; volume: number;
-  name: string; avatar: string | null; photo: string | null;
+  music: boolean;
+  ui: boolean;
+  fx: boolean;
+  volume: number;
+  name: string;
+  avatar: string | null;
+  photo: string | null;
   splash: SplashKind;
   sfxPack: SfxPack;
   font: FontKind;
@@ -47,10 +52,40 @@ export type SfxPack = "neon" | "doux" | "retro" | "cristal" | "bulle";
 export type FontKind = "neon" | "sport" | "systeme" | "terminal";
 export type SplashKind = "jaquettes" | "mosaique" | "retour" | "console" | "manette" | "aucun";
 type Toggle = "music" | "ui" | "fx";
-export type QmSub = null | "profile" | "avatar" | "sound" | "display" | "graphics" | "region" | "sounds" | "vibration" | "advanced" | "steam" | "igdb" | "options" | "power" | "hidden";
-export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = { avatar: "profile", sounds: "sound", vibration: "sound", graphics: "display", options: "display", steam: "advanced", igdb: "advanced", hidden: "advanced" };
+export type QmSub =
+  | null
+  | "profile"
+  | "avatar"
+  | "sound"
+  | "display"
+  | "graphics"
+  | "region"
+  | "sounds"
+  | "vibration"
+  | "advanced"
+  | "steam"
+  | "igdb"
+  | "options"
+  | "power"
+  | "hidden";
+export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = {
+  avatar: "profile",
+  sounds: "sound",
+  vibration: "sound",
+  graphics: "display",
+  options: "display",
+  steam: "advanced",
+  igdb: "advanced",
+  hidden: "advanced",
+};
 
-interface KbdRequest { title: string; value: string; max: number; onChange: (v: string) => void; onDone?: (v: string) => void }
+interface KbdRequest {
+  title: string;
+  value: string;
+  max: number;
+  onChange: (v: string) => void;
+  onDone?: (v: string) => void;
+}
 
 const SETTINGS_KEY = "launcher-settings";
 const split = (all: Game[], hideAdult: boolean) => ({
@@ -58,7 +93,46 @@ const split = (all: Game[], hideAdult: boolean) => ({
   games: all.filter((g) => !g.hidden && !(hideAdult && isAdult(g))),
   hiddenGames: all.filter((g) => g.hidden),
 });
-const DEFAULTS: Settings = { music: true, ui: true, fx: true, volume: 0.8, name: "", avatar: null, photo: null, splash: "jaquettes", sfxPack: "neon", font: "neon", clock24: true, bgm: true, volTrailer: 1, volUi: 1, volBgm: 0.5, libSort: 0, libDesc: false, libStores: [], libKinds: [], libModes: [], libLength: 0, libPad: 0, randPool: 0, randMood: 0, randHistory: [], freeHidden: [], igdbTip: false, vibration: true, vibPower: 0.5, theme: "auto", autostart: false, showRecent: true, gfx: "auto", onboarded: false, hideAdult: false, showEpicFree: true, optsV: 2, lang: defaultLang() };
+const DEFAULTS: Settings = {
+  music: true,
+  ui: true,
+  fx: true,
+  volume: 0.8,
+  name: "",
+  avatar: null,
+  photo: null,
+  splash: "jaquettes",
+  sfxPack: "neon",
+  font: "neon",
+  clock24: true,
+  bgm: true,
+  volTrailer: 1,
+  volUi: 1,
+  volBgm: 0.5,
+  libSort: 0,
+  libDesc: false,
+  libStores: [],
+  libKinds: [],
+  libModes: [],
+  libLength: 0,
+  libPad: 0,
+  randPool: 0,
+  randMood: 0,
+  randHistory: [],
+  freeHidden: [],
+  igdbTip: false,
+  vibration: true,
+  vibPower: 0.5,
+  theme: "auto",
+  autostart: false,
+  showRecent: true,
+  gfx: "auto",
+  onboarded: false,
+  hideAdult: false,
+  showEpicFree: true,
+  optsV: 2,
+  lang: defaultLang(),
+};
 function loadSettings(): Settings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
@@ -76,7 +150,13 @@ function loadSettings(): Settings {
     return { ...DEFAULTS, onboarded: true };
   }
 }
-const save = (s: Settings) => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { console.warn("Réglages non enregistrés"); } };
+const save = (s: Settings) => {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    console.warn("Réglages non enregistrés");
+  }
+};
 
 interface State {
   games: Game[];
@@ -164,10 +244,13 @@ export const useStore = create<State>((set) => ({
   toast: null,
   autoGfx: "mid",
   asleep: false,
-  setGames: (all) => set((s) => ({
-    ...split(all.map(complete), s.settings.hideAdult),
-    ...(s.screen === "page" && !s.pageFree && !all.some((g) => g.id === s.pageGameId) ? { screen: s.from, pageDice: false, reader: false, searchBack: false } : {}),
-  })),
+  setGames: (all) =>
+    set((s) => ({
+      ...split(all.map(complete), s.settings.hideAdult),
+      ...(s.screen === "page" && !s.pageFree && !all.some((g) => g.id === s.pageGameId)
+        ? { screen: s.from, pageDice: false, reader: false, searchBack: false }
+        : {}),
+    })),
   setScreen: (screen) => set({ screen, searchBack: false }),
   openPage: (id, from, dice = false) => set({ screen: "page", pageGameId: id, pageFree: null, from, pageDice: dice, searchBack: false }),
   openFree: (g) => set({ screen: "page", pageGameId: g.id, pageFree: g, from: "home", pageDice: false, searchBack: false }),
@@ -182,21 +265,53 @@ export const useStore = create<State>((set) => ({
   closeKbd: () => set({ kbd: null }),
   setWheel: (wheel) => set({ wheel }),
   setReader: (reader) => set({ reader }),
-  setProfile: (p) => set((s) => { const settings = { ...s.settings, ...p }; save(settings); return { settings }; }),
-  setOpt: (p) => set((s) => {
-    const settings = { ...s.settings, ...p };
-    save(settings);
-    if (p.lang) setLang(p.lang);
-    if (!("hideAdult" in p)) return { settings };
-    const gone = (g: Game | null | undefined) => !!g && settings.hideAdult && isAdult(g);
-    const onPage = s.screen === "page" && gone(s.allGames.find((g) => g.id === s.pageGameId));
-    return { settings, ...split(s.allGames, settings.hideAdult), ...(onPage ? { screen: s.from, pageDice: false, reader: false } : {}), ...(gone(s.confirm) ? { confirm: null } : {}) };
-  }),
-  setSplash: (splash) => set((s) => { const settings = { ...s.settings, splash }; save(settings); return { settings, splashReplay: s.splashReplay + 1 }; }),
-  toggleSetting: (k) => set((s) => { const settings = { ...s.settings, [k]: !s.settings[k] }; save(settings); return { settings }; }),
-  setVolume: (v) => set((s) => { const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 }; save(settings); return { settings }; }),
+  setProfile: (p) =>
+    set((s) => {
+      const settings = { ...s.settings, ...p };
+      save(settings);
+      return { settings };
+    }),
+  setOpt: (p) =>
+    set((s) => {
+      const settings = { ...s.settings, ...p };
+      save(settings);
+      if (p.lang) setLang(p.lang);
+      if (!("hideAdult" in p)) return { settings };
+      const gone = (g: Game | null | undefined) => !!g && settings.hideAdult && isAdult(g);
+      const onPage = s.screen === "page" && gone(s.allGames.find((g) => g.id === s.pageGameId));
+      return {
+        settings,
+        ...split(s.allGames, settings.hideAdult),
+        ...(onPage ? { screen: s.from, pageDice: false, reader: false } : {}),
+        ...(gone(s.confirm) ? { confirm: null } : {}),
+      };
+    }),
+  setSplash: (splash) =>
+    set((s) => {
+      const settings = { ...s.settings, splash };
+      save(settings);
+      return { settings, splashReplay: s.splashReplay + 1 };
+    }),
+  toggleSetting: (k) =>
+    set((s) => {
+      const settings = { ...s.settings, [k]: !s.settings[k] };
+      save(settings);
+      return { settings };
+    }),
+  setVolume: (v) =>
+    set((s) => {
+      const settings = { ...s.settings, volume: Math.round(Math.min(1, Math.max(0, v)) * 10) / 10 };
+      save(settings);
+      return { settings };
+    }),
   showToast: (text, icon) => set({ toast: { text, icon, at: Date.now() } }),
-  patchGame: (id, p) => set((s) => split(s.allGames.map((g) => (g.id === id ? { ...g, ...p } : g)), s.settings.hideAdult)),
+  patchGame: (id, p) =>
+    set((s) =>
+      split(
+        s.allGames.map((g) => (g.id === id ? { ...g, ...p } : g)),
+        s.settings.hideAdult,
+      ),
+    ),
 }));
 
 export const overlayOpen = (s: State): boolean => !!(s.qmOpen || s.confirm || s.search || s.wheel || s.updOpen);
@@ -206,9 +321,16 @@ let queued: Promise<void> | null = null;
 export const loadGames = (): Promise<void> => {
   if (queued) return queued;
   if (loading) {
-    const next = () => { queued = null; return loadGames(); };
+    const next = () => {
+      queued = null;
+      return loadGames();
+    };
     return (queued = loading.then(next, next));
   }
-  loading = invoke<Game[]>("get_games").then((games) => useStore.getState().setGames(games)).finally(() => { loading = null; });
+  loading = invoke<Game[]>("get_games")
+    .then((games) => useStore.getState().setGames(games))
+    .finally(() => {
+      loading = null;
+    });
   return loading;
 };

@@ -52,17 +52,32 @@ export function Ask() {
 
   if (!req) return null;
   return (
-    <div id="confirm" onClick={(e) => { if (e.target === e.currentTarget) done(false); }}>
+    <div
+      id="confirm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) done(false);
+      }}
+    >
       <div className="cfBox cut">
         <div className="cfMain">
           <div className="label">{req.title}</div>
           <h2>{req.text}</h2>
           <div className="cfBtns">
             {[req.yes, t("Annuler")].map((l, i) => (
-              <span key={i} className={`btn cut${i === sel ? " sel" : ""}${i ? " ghost" : ""}`}
-                onMouseEnter={() => { if (currentDevice() === "mouse" && i !== sel) { SFX.move(); setSel(i); } }}
-                onClick={() => done(i === 0)}>
-                <span className="gl"><Glyph a="a" /></span>
+              <span
+                key={i}
+                className={`btn cut${i === sel ? " sel" : ""}${i ? " ghost" : ""}`}
+                onMouseEnter={() => {
+                  if (currentDevice() === "mouse" && i !== sel) {
+                    SFX.move();
+                    setSel(i);
+                  }
+                }}
+                onClick={() => done(i === 0)}
+              >
+                <span className="gl">
+                  <Glyph a="a" />
+                </span>
                 {l}
               </span>
             ))}

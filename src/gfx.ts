@@ -24,14 +24,26 @@ export const gfxLevel = (): Gfx => {
 };
 
 export function watchFps(): () => void {
-  let raf = 0, last = 0, from = 0, frames = 0, slow = 0, bad = 0;
+  let raf = 0,
+    last = 0,
+    from = 0,
+    frames = 0,
+    slow = 0,
+    bad = 0;
   const start = performance.now() + 15000;
   const tick = (t: number) => {
     raf = requestAnimationFrame(tick);
     const dt = t - last;
     last = t;
-    if (t < start || document.hidden || dt > 250) { from = 0; return; }
-    if (!from) { from = t; frames = slow = 0; return; }
+    if (t < start || document.hidden || dt > 250) {
+      from = 0;
+      return;
+    }
+    if (!from) {
+      from = t;
+      frames = slow = 0;
+      return;
+    }
     frames++;
     if (dt > 45) slow++;
     if (t - from < 4000) return;

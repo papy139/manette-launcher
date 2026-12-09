@@ -12,7 +12,8 @@ export const POOLS: { label: string; test: (g: Game) => boolean }[] = [
 export const WANTS = MOODS.filter((m) => m.test !== NEVER);
 
 export function randomList(games: Game[], poolIdx: number, moodIdx: number): Game[] {
-  const pool = POOLS[poolIdx]?.test ?? (() => true), want = WANTS[moodIdx]?.test ?? (() => true);
+  const pool = POOLS[poolIdx]?.test ?? (() => true),
+    want = WANTS[moodIdx]?.test ?? (() => true);
   return games.filter((g) => pool(g) && want(g));
 }
 

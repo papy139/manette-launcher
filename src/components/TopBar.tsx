@@ -9,7 +9,10 @@ import { locale, t } from "../i18n";
 
 const now = (h24: boolean) => {
   const d = new Date();
-  return { date: d.toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" }), time: d.toLocaleTimeString(h24 ? locale() : "en-US", { hour: "2-digit", minute: "2-digit", hour12: !h24 }) };
+  return {
+    date: d.toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" }),
+    time: d.toLocaleTimeString(h24 ? locale() : "en-US", { hour: "2-digit", minute: "2-digit", hour12: !h24 }),
+  };
 };
 
 export function TopBar() {
@@ -31,23 +34,55 @@ export function TopBar() {
     return () => clearInterval(t);
   }, [h24]);
   const section = screen === "page" ? from : screen;
-  const go = (s: Section) => { if (screen !== s) { SFX.rail(); useStore.getState().setScreen(s); } };
+  const go = (s: Section) => {
+    if (screen !== s) {
+      SFX.rail();
+      useStore.getState().setScreen(s);
+    }
+  };
   return (
     <header id="top">
-      <div id="brand" title={t("Profil (menu rapide)")} onClick={() => { SFX.ok(); useStore.getState().setQm(true); useStore.getState().setQmSub("profile"); }}>
-        <Avatar appid={avatar} name={name || t("Joueur")} />{name || t("Joueur")}
+      <div
+        id="brand"
+        title={t("Profil (menu rapide)")}
+        onClick={() => {
+          SFX.ok();
+          useStore.getState().setQm(true);
+          useStore.getState().setQmSub("profile");
+        }}
+      >
+        <Avatar appid={avatar} name={name || t("Joueur")} />
+        {name || t("Joueur")}
       </div>
       <nav id="sections">
-        <span className="lbrb"><Glyph a="lb" /></span>
-        <b className={section === "home" ? "on" : ""} onClick={() => go("home")}>{t("Accueil")}</b>
-        <b className={section === "lib" ? "on" : ""} onClick={() => go("lib")}>{t("Bibliothèque")}</b>
-        <b className={section === "fav" ? "on" : ""} onClick={() => go("fav")}>{t("Favoris")}</b>
-        <b className={section === "rand" ? "on" : ""} onClick={() => go("rand")}>Random</b>
-        <span className="lbrb"><Glyph a="rb" /></span>
+        <span className="lbrb">
+          <Glyph a="lb" />
+        </span>
+        <b className={section === "home" ? "on" : ""} onClick={() => go("home")}>
+          {t("Accueil")}
+        </b>
+        <b className={section === "lib" ? "on" : ""} onClick={() => go("lib")}>
+          {t("Bibliothèque")}
+        </b>
+        <b className={section === "fav" ? "on" : ""} onClick={() => go("fav")}>
+          {t("Favoris")}
+        </b>
+        <b className={section === "rand" ? "on" : ""} onClick={() => go("rand")}>
+          Random
+        </b>
+        <span className="lbrb">
+          <Glyph a="rb" />
+        </span>
       </nav>
       <div id="status">
-        <span id="padState" className={pad ? "on" : ""}>{ICONS.pad}<em>{t(pad ? "Manette connectée" : "Non connectée")}</em></span>
-        <span id="clock">{clock.date}<b>{clock.time}</b></span>
+        <span id="padState" className={pad ? "on" : ""}>
+          {ICONS.pad}
+          <em>{t(pad ? "Manette connectée" : "Non connectée")}</em>
+        </span>
+        <span id="clock">
+          {clock.date}
+          <b>{clock.time}</b>
+        </span>
       </div>
     </header>
   );

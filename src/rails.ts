@@ -1,11 +1,35 @@
 import { getLang, t } from "./i18n";
 import type { Game } from "./types";
 
-export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-export const REVIEW: Record<number, string> = { 9: "Extrêmement positif", 8: "Très positif", 7: "Positif", 6: "Plutôt positif", 5: "Moyen", 4: "Plutôt négatif", 3: "Négatif", 2: "Très négatif", 1: "Extrêmement négatif" };
+export const fold = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+export const REVIEW: Record<number, string> = {
+  9: "Extrêmement positif",
+  8: "Très positif",
+  7: "Positif",
+  6: "Plutôt positif",
+  5: "Moyen",
+  4: "Plutôt négatif",
+  3: "Négatif",
+  2: "Très négatif",
+  1: "Extrêmement négatif",
+};
 
-export interface Item { game: Game | null; why: string; tag?: "ok" | "dim" }
-export interface Row { id: string; title: string; sub: string; items: Item[]; more?: boolean }
+export interface Item {
+  game: Game | null;
+  why: string;
+  tag?: "ok" | "dim";
+}
+export interface Row {
+  id: string;
+  title: string;
+  sub: string;
+  items: Item[];
+  more?: boolean;
+}
 
 export const daySeed = (d: Date): number => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 
@@ -26,7 +50,10 @@ const tagText = new Map<number, [string, string]>();
 const tag = (re: RegExp) => (g: Game) => {
   const raw = `${g.steamTags},${g.tags},${g.genre ?? ""}`;
   let t = tagText.get(g.id);
-  if (t?.[0] !== raw) { t = [raw, fold(raw)]; tagText.set(g.id, t); }
+  if (t?.[0] !== raw) {
+    t = [raw, fold(raw)];
+    tagText.set(g.id, t);
+  }
   return re.test(t[1]);
 };
 const byName = new Intl.Collator("fr", { sensitivity: "base" });
@@ -36,52 +63,172 @@ export const isNew = (g: Game, now = Date.now() / 1000): boolean => !!g.recent &
 
 function rating(g: Game): number {
   if (!g.revCount || g.revPct === null) return -1;
-  const n = g.revCount, p = g.revPct / 100, z = 1.96;
+  const n = g.revCount,
+    p = g.revPct / 100,
+    z = 1.96;
   return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / (1 + (z * z) / n);
 }
 
-export const isAdult = (g: Game): boolean => (g.descriptors ? /\b[34]\b/.test(g.descriptors) : /nudit|sexuel|nsfw|hentai|erotique/.test(fold(g.steamTags || g.tags)));
+export const isAdult = (g: Game): boolean =>
+  g.descriptors ? /\b[34]\b/.test(g.descriptors) : /nudit|sexuel|nsfw|hentai|erotique/.test(fold(g.steamTags || g.tags));
 
 const GENRES: Record<string, string> = {
-  "Monde ouvert": "Open World", "RPG": "RPG", "RPG japonais": "JRPG", "Action et RPG": "Action RPG", "RPG classique": "CRPG",
-  "RPG tactique": "Tactical RPG", "RPG de stratégie": "Strategy RPG", "RPG en groupe": "Party-Based RPG",
-  "Stratégie en temps réel": "RTS", "Stratégie au tour par tour": "Turn-Based Strategy", "Stratégie complexe": "Grand Strategy",
-  "4X": "4X", "Tactique au tour par tour": "Turn-Based Tactics", "Tactique en temps réel": "Real-Time Tactics",
-  "Course": "Racing", "Sport": "Sports", "Football": "Football", "Casse-tête": "Puzzle", "Plateforme": "Platformer",
-  "Casse-tête et plateforme": "Puzzle Platformer", "Metroidvania": "Metroidvania", "De type Souls": "Souls-like",
-  "Roguelike": "Roguelike", "Roguelite": "Roguelite", "Action et roguelike": "Action Roguelike", "FPS": "FPS",
-  "Tir à la 3ᵉ personne": "Third-Person Shooter", "Tir avec héros et héroïnes": "Hero Shooter", "Tir et extraction": "Extraction Shooter",
-  "Tir avec butin": "Looter Shooter", "Tir en arène": "Arena Shooter", "Tir à deux joysticks": "Twin Stick Shooter",
-  "Shoot 'Em Up": "Shoot 'Em Up", "Bullet Hell": "Bullet Hell", "Combat": "Fighting", "Beat Them All": "Beat 'em up",
-  "Hack 'n' Slash": "Hack and Slash", "Horreur": "Horror", "Horreur et survie": "Survival Horror", "Horreur psychologique": "Psychological Horror",
-  "Survie": "Survival", "Survie et fabrication en monde ouvert": "Survival Craft", "Roman graphique": "Visual Novel",
-  "Fiction interactive": "Interactive Fiction", "Jeu de cartes": "Card Game", "Construction de decks": "Deckbuilding",
-  "Cartes à échanger": "Trading Card Game", "Jeu de société": "Board Game", "Construction de villes": "City Builder",
-  "Construction de bases": "Base Building", "Simulation de ferme": "Farming Sim", "Simulation de colonies": "Colony Sim",
-  "Simulation de vie": "Life Sim", "Simulation automobile": "Driving Sim", "Simulation de vol spatial": "Space Sim",
-  "Simulation de rencontres": "Dating Sim", "Simulation divine": "God Game", "Simulation immersive": "Immersive Sim",
-  "Gestion": "Management", "Automatisation": "Automation", "Rythme": "Rhythm", "Pointer et cliquer": "Point & Click",
-  "Simulation de marche": "Walking Simulator", "Infiltration": "Stealth", "Battle Royale": "Battle Royale", "MOBA": "MOBA",
-  "MMORPG": "MMORPG", "Défense de tours": "Tower Defense", "En groupe": "Party Game", "Déduction en groupe": "Social Deduction",
-  "Bac à sable": "Sandbox", "Dungeon Crawler": "Dungeon Crawler", "Objets cachés": "Hidden Object", "Détective": "Detective",
-  "Match 3": "Match 3", "Incrémental passif": "Idle", "Clicker": "Clicker", "Conduite": "Driving",
+  "Monde ouvert": "Open World",
+  RPG: "RPG",
+  "RPG japonais": "JRPG",
+  "Action et RPG": "Action RPG",
+  "RPG classique": "CRPG",
+  "RPG tactique": "Tactical RPG",
+  "RPG de stratégie": "Strategy RPG",
+  "RPG en groupe": "Party-Based RPG",
+  "Stratégie en temps réel": "RTS",
+  "Stratégie au tour par tour": "Turn-Based Strategy",
+  "Stratégie complexe": "Grand Strategy",
+  "4X": "4X",
+  "Tactique au tour par tour": "Turn-Based Tactics",
+  "Tactique en temps réel": "Real-Time Tactics",
+  Course: "Racing",
+  Sport: "Sports",
+  Football: "Football",
+  "Casse-tête": "Puzzle",
+  Plateforme: "Platformer",
+  "Casse-tête et plateforme": "Puzzle Platformer",
+  Metroidvania: "Metroidvania",
+  "De type Souls": "Souls-like",
+  Roguelike: "Roguelike",
+  Roguelite: "Roguelite",
+  "Action et roguelike": "Action Roguelike",
+  FPS: "FPS",
+  "Tir à la 3ᵉ personne": "Third-Person Shooter",
+  "Tir avec héros et héroïnes": "Hero Shooter",
+  "Tir et extraction": "Extraction Shooter",
+  "Tir avec butin": "Looter Shooter",
+  "Tir en arène": "Arena Shooter",
+  "Tir à deux joysticks": "Twin Stick Shooter",
+  "Shoot 'Em Up": "Shoot 'Em Up",
+  "Bullet Hell": "Bullet Hell",
+  Combat: "Fighting",
+  "Beat Them All": "Beat 'em up",
+  "Hack 'n' Slash": "Hack and Slash",
+  Horreur: "Horror",
+  "Horreur et survie": "Survival Horror",
+  "Horreur psychologique": "Psychological Horror",
+  Survie: "Survival",
+  "Survie et fabrication en monde ouvert": "Survival Craft",
+  "Roman graphique": "Visual Novel",
+  "Fiction interactive": "Interactive Fiction",
+  "Jeu de cartes": "Card Game",
+  "Construction de decks": "Deckbuilding",
+  "Cartes à échanger": "Trading Card Game",
+  "Jeu de société": "Board Game",
+  "Construction de villes": "City Builder",
+  "Construction de bases": "Base Building",
+  "Simulation de ferme": "Farming Sim",
+  "Simulation de colonies": "Colony Sim",
+  "Simulation de vie": "Life Sim",
+  "Simulation automobile": "Driving Sim",
+  "Simulation de vol spatial": "Space Sim",
+  "Simulation de rencontres": "Dating Sim",
+  "Simulation divine": "God Game",
+  "Simulation immersive": "Immersive Sim",
+  Gestion: "Management",
+  Automatisation: "Automation",
+  Rythme: "Rhythm",
+  "Pointer et cliquer": "Point & Click",
+  "Simulation de marche": "Walking Simulator",
+  Infiltration: "Stealth",
+  "Battle Royale": "Battle Royale",
+  MOBA: "MOBA",
+  MMORPG: "MMORPG",
+  "Défense de tours": "Tower Defense",
+  "En groupe": "Party Game",
+  "Déduction en groupe": "Social Deduction",
+  "Bac à sable": "Sandbox",
+  "Dungeon Crawler": "Dungeon Crawler",
+  "Objets cachés": "Hidden Object",
+  Détective: "Detective",
+  "Match 3": "Match 3",
+  "Incrémental passif": "Idle",
+  Clicker: "Clicker",
+  Conduite: "Driving",
 };
 const BROAD: Record<string, string> = {
-  "Action et aventure": "Action-Adventure", "Action": "Action", "Aventure": "Adventure", "Tir": "Shooter", "Stratégie": "Strategy",
-  "Simulation": "Simulation", "Arcade": "Arcade", "Casual": "Casual", "Famille": "Family", "Éducatif": "Educational",
+  "Action et aventure": "Action-Adventure",
+  Action: "Action",
+  Aventure: "Adventure",
+  Tir: "Shooter",
+  Stratégie: "Strategy",
+  Simulation: "Simulation",
+  Arcade: "Arcade",
+  Casual: "Casual",
+  Famille: "Family",
+  Éducatif: "Educational",
 };
-const ENDLESS = new Set(["Compétitif", "Massivement multijoueur", "MMORPG", "MOBA", "Battle Royale", "Roguelike", "Roguelite", "Action et roguelike",
-  "Bac à sable", "Survie et fabrication en monde ouvert", "Construction de villes", "Simulation de colonies", "Automatisation", "Incrémental passif",
-  "Clicker", "Cartes à échanger", "Tir avec héros et héroïnes", "Tir et extraction", "Gestion", "Simulation de ferme", "Sport", "Course", "Combat",
-  "Football", "En groupe", "Simulation de vie", "JcJ", "Survie", "Construction de bases", "Stratégie complexe", "4X", "Arcade", "Jeu de cartes",
-  "Free-to-play", "Avions", "Simulation automobile", "Simulation de vol spatial"]);
+const ENDLESS = new Set([
+  "Compétitif",
+  "Massivement multijoueur",
+  "MMORPG",
+  "MOBA",
+  "Battle Royale",
+  "Roguelike",
+  "Roguelite",
+  "Action et roguelike",
+  "Bac à sable",
+  "Survie et fabrication en monde ouvert",
+  "Construction de villes",
+  "Simulation de colonies",
+  "Automatisation",
+  "Incrémental passif",
+  "Clicker",
+  "Cartes à échanger",
+  "Tir avec héros et héroïnes",
+  "Tir et extraction",
+  "Gestion",
+  "Simulation de ferme",
+  "Sport",
+  "Course",
+  "Combat",
+  "Football",
+  "En groupe",
+  "Simulation de vie",
+  "JcJ",
+  "Survie",
+  "Construction de bases",
+  "Stratégie complexe",
+  "4X",
+  "Arcade",
+  "Jeu de cartes",
+  "Free-to-play",
+  "Avions",
+  "Simulation automobile",
+  "Simulation de vol spatial",
+]);
 const RPG = new Set(["RPG", "RPG japonais", "Action et RPG", "RPG classique", "RPG en groupe", "RPG tactique", "RPG de stratégie"]);
 const SHORT = new Set(["Court", "Simulation de marche", "Fiction interactive"]);
-const MID = new Set(["Scénario riche", "Metroidvania", "De type Souls", "FPS", "Tir à la 3ᵉ personne",
-  "Infiltration", "Horreur et survie", "Hack 'n' Slash", "Casse-tête et plateforme"]);
+const MID = new Set([
+  "Scénario riche",
+  "Metroidvania",
+  "De type Souls",
+  "FPS",
+  "Tir à la 3ᵉ personne",
+  "Infiltration",
+  "Horreur et survie",
+  "Hack 'n' Slash",
+  "Casse-tête et plateforme",
+]);
 
-const SOFTWARE = new Set(["Utilitaires", "Logiciel", "Test de performance", "Animation et modélisation", "Production audio", "Conception et illustration",
-  "Développement de jeux", "Retouche photo", "Logiciel d'apprentissage", "Production vidéo"]);
+const SOFTWARE = new Set([
+  "Utilitaires",
+  "Logiciel",
+  "Test de performance",
+  "Animation et modélisation",
+  "Production audio",
+  "Conception et illustration",
+  "Développement de jeux",
+  "Retouche photo",
+  "Logiciel d'apprentissage",
+  "Production vidéo",
+]);
 const software = (tags: string[]) => tags.some((x) => SOFTWARE.has(x));
 
 function steamGenre(tags: string[]): string | null {
@@ -103,10 +250,31 @@ const EGG_APPID = "480";
 export function complete(g: Game): Game {
   if (g.steamAppId === EGG_APPID) {
     return {
-      ...g, name: "???", steamAppId: null, genre: "???", modes: null, duration: null, pitch: null, pad: null, controller: null,
-      revPct: null, revCount: null, revScore: null, steamTags: "", descriptors: "", steamModes: "", storeGenre: null,
-      epicTall: null, epicWide: null, epicDesc: "??? ?? ?????? ???? ?? ??? ??????. ????? ??? ??????? ?? ????, ??? ???? ?????? ?? ???. ?? ????? ??????? ??? ????? ?? ????????, ???? ??? ?????. ??????? ??? ?? ???? ?? ?????? ????? ??? ?????. ???? ?? ??????? ??? ??? ??????? ???? ?? ????? ??? ???. ???? ??????? ?? ???? ?? ????? ????? ???????, ?? ??? ?????? ????.",
-      size: null, playtime: 0, lastPlayed: null, recent: null, egg: true,
+      ...g,
+      name: "???",
+      steamAppId: null,
+      genre: "???",
+      modes: null,
+      duration: null,
+      pitch: null,
+      pad: null,
+      controller: null,
+      revPct: null,
+      revCount: null,
+      revScore: null,
+      steamTags: "",
+      descriptors: "",
+      steamModes: "",
+      storeGenre: null,
+      epicTall: null,
+      epicWide: null,
+      epicDesc:
+        "??? ?? ?????? ???? ?? ??? ??????. ????? ??? ??????? ?? ????, ??? ???? ?????? ?? ???. ?? ????? ??????? ??? ????? ?? ????????, ???? ??? ?????. ??????? ??? ?? ???? ?? ?????? ????? ??? ?????. ???? ?? ??????? ??? ??? ??????? ???? ?? ????? ??? ???. ???? ??????? ?? ???? ?? ????? ????? ???????, ?? ??? ?????? ????.",
+      size: null,
+      playtime: 0,
+      lastPlayed: null,
+      recent: null,
+      egg: true,
     };
   }
   if (g.genre && g.modes && g.duration) return g;
@@ -121,7 +289,7 @@ export function complete(g: Game): Game {
   };
 }
 
-export const genreLabel = (genre: string): string => (getLang() === "en" ? GENRES[genre] ?? BROAD[genre] ?? genre : genre);
+export const genreLabel = (genre: string): string => (getLang() === "en" ? (GENRES[genre] ?? BROAD[genre] ?? genre) : genre);
 
 export const knownTime = (g: Game): boolean => g.playtime > 0 || g.stores.split(",").includes("Steam");
 
@@ -138,11 +306,16 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000, 
     .slice(0, 12)
     .map((game) => ({ game, why: "" }));
 
-  const pool = games
-    .filter((g) => g.playtime === 0 && (g.revScore ?? 0) >= 8 && (g.revCount ?? 0) >= 500)
-    .sort((a, b) => rating(b) - rating(a));
+  const pool = games.filter((g) => g.playtime === 0 && (g.revScore ?? 0) >= 8 && (g.revCount ?? 0) >= 500).sort((a, b) => rating(b) - rating(a));
   const pick = mulberry32(seed + roll * 7919);
-  const gems = (roll ? pool.map((g) => [pick(), g] as const).sort((a, b) => a[0] - b[0]).map(([, g]) => g) : pool)
+  const gems = (
+    roll
+      ? pool
+          .map((g) => [pick(), g] as const)
+          .sort((a, b) => a[0] - b[0])
+          .map(([, g]) => g)
+      : pool
+  )
     .slice(0, 12)
     .map((game) => ({ game, why: "" }));
 
@@ -159,22 +332,56 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000, 
     }
     return picks;
   };
-  const top = games.filter((g) => g.playtime >= 5 * 3600).sort((a, b) => b.playtime - a.playtime).slice(0, 15).map((g) => g.id);
+  const top = games
+    .filter((g) => g.playtime >= 5 * 3600)
+    .sort((a, b) => b.playtime - a.playtime)
+    .slice(0, 15)
+    .map((g) => g.id);
   const tonight = [
-    ...take((g) => g.favorite && since(g) > 14 * DAY, 1, () => t("Un de tes favoris")),
-    ...take((g) => g.installed && g.playtime === 0 && knownTime(g), 2, () => t("Installé, jamais lancé")),
-    ...take((g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity, 2, (g) => idleLabel(Math.max(3, Math.round(since(g) / (30 * DAY))))),
-    ...take((g) => top.includes(g.id) && since(g) > 7 * DAY, 1, () => t("Valeur sûre")),
-    ...take((g) => padReady(g) && g.duration !== "I", 1, () => t("Mieux à la manette")),
-    ...take((g) => has(g, "L"), 1, () => t("À deux sur le canapé")),
-    ...take((g) => g.duration === "C", 1, () => t("Une soirée suffit")),
+    ...take(
+      (g) => g.favorite && since(g) > 14 * DAY,
+      1,
+      () => t("Un de tes favoris"),
+    ),
+    ...take(
+      (g) => g.installed && g.playtime === 0 && knownTime(g),
+      2,
+      () => t("Installé, jamais lancé"),
+    ),
+    ...take(
+      (g) => g.playtime >= 2 * 3600 && since(g) > 90 * DAY && since(g) < Infinity,
+      2,
+      (g) => idleLabel(Math.max(3, Math.round(since(g) / (30 * DAY)))),
+    ),
+    ...take(
+      (g) => top.includes(g.id) && since(g) > 7 * DAY,
+      1,
+      () => t("Valeur sûre"),
+    ),
+    ...take(
+      (g) => padReady(g) && g.duration !== "I",
+      1,
+      () => t("Mieux à la manette"),
+    ),
+    ...take(
+      (g) => has(g, "L"),
+      1,
+      () => t("À deux sur le canapé"),
+    ),
+    ...take(
+      (g) => g.duration === "C",
+      1,
+      () => t("Une soirée suffit"),
+    ),
   ];
 
-  const installed = resume.length ? [] : games
-    .filter((g) => g.installed)
-    .sort((a, b) => byName.compare(a.name, b.name))
-    .slice(0, 30)
-    .map((game) => ({ game, why: "" }));
+  const installed = resume.length
+    ? []
+    : games
+        .filter((g) => g.installed)
+        .sort((a, b) => byName.compare(a.name, b.name))
+        .slice(0, 30)
+        .map((game) => ({ game, why: "" }));
 
   return [
     { id: "resume", title: "Reprendre", sub: "Le dernier lancé d'abord", items: resume },
@@ -184,7 +391,6 @@ export function buildRows(games: Game[], seed: number, now = Date.now() / 1000, 
     { id: "gems", title: "Pépites", sub: "Très bien notés par les joueurs, jamais lancés", items: gems, more: pool.length > 12 },
   ].filter((r) => r.items.length);
 }
-
 
 export const FILTERS: { label: string; test: (g: Game) => boolean }[] = [
   { label: "Ma collection", test: (g) => g.playtime > 0 || g.installed || g.pad !== null },
@@ -223,10 +429,12 @@ export const SORTS: { label: string; desc: boolean; key: ((g: Game) => number | 
   { label: "Date d'ajout", desc: true, key: (g) => known(g.recent) },
 ];
 const sorter = (sort: number, desc: boolean) => {
-  const key = SORTS[sort]?.key, dir = desc ? -1 : 1;
+  const key = SORTS[sort]?.key,
+    dir = desc ? -1 : 1;
   if (!key) return (a: Game, b: Game) => dir * name(a, b);
   return (a: Game, b: Game) => {
-    const x = key(a), y = key(b);
+    const x = key(a),
+      y = key(b);
     return x === null || y === null ? Number(x === null) - Number(y === null) || name(a, b) : dir * (x - y) || name(a, b);
   };
 };
@@ -288,8 +496,21 @@ export const LENGTHS: { label: string; test: (g: Game) => boolean }[] = [
 export const countBy = (games: Game[], list: { label: string; test: (g: Game) => boolean }[]): [string, number][] =>
   list.map((k) => [k.label, games.reduce((n, g) => n + Number(k.test(g)), 0)] as [string, number]).filter(([, n]) => n > 0);
 
-export interface LibView { sort: number; desc: boolean; stores: string[]; kinds: string[]; modes: string[]; length: number; pad: number; mood: number }
-export function libraryList(games: Game[], filter: number, { sort = 0, desc = false, stores = [], kinds = [], modes = [], length = 0, pad = 0, mood = 0 }: Partial<LibView> = {}): Game[] {
+export interface LibView {
+  sort: number;
+  desc: boolean;
+  stores: string[];
+  kinds: string[];
+  modes: string[];
+  length: number;
+  pad: number;
+  mood: number;
+}
+export function libraryList(
+  games: Game[],
+  filter: number,
+  { sort = 0, desc = false, stores = [], kinds = [], modes = [], length = 0, pad = 0, mood = 0 }: Partial<LibView> = {},
+): Game[] {
   const all = (list: { label: string; test: (g: Game) => boolean }[], on: string[]) => list.filter((k) => on.includes(k.label)).map((k) => k.test);
   const tests = [
     FILTERS[filter]?.test,
@@ -303,12 +524,19 @@ export function libraryList(games: Game[], filter: number, { sort = 0, desc = fa
   return games.filter((g) => tests.every((f) => f(g))).sort(sorter(sort, desc));
 }
 
-export const normName = (s: string): string => s.normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+export const normName = (s: string): string =>
+  s
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{N}]/gu, "")
+    .toLowerCase();
 
 const match = (g: Game, n: string) => {
   if (g.norm === n) return 3;
   if (g.norm.startsWith(n)) return 2;
-  const words = g.name.split(/[^\p{L}\p{N}]+/u).map(normName).filter(Boolean);
+  const words = g.name
+    .split(/[^\p{L}\p{N}]+/u)
+    .map(normName)
+    .filter(Boolean);
   return words.some((_, i) => words.slice(i).join("").startsWith(n)) ? 1 : 0;
 };
 
@@ -318,8 +546,14 @@ export function search(games: Game[], q: string): Game[] {
   return games
     .filter((g) => g.norm.includes(n))
     .map((g) => ({ g, m: match(g, n), played: g.playtime > 0 || !!g.lastPlayed }))
-    .sort((a, b) => b.m - a.m || Number(b.g.installed) - Number(a.g.installed) || Number(b.played) - Number(a.played)
-      || (b.g.revCount ?? 0) - (a.g.revCount ?? 0) || b.g.playtime - a.g.playtime)
+    .sort(
+      (a, b) =>
+        b.m - a.m ||
+        Number(b.g.installed) - Number(a.g.installed) ||
+        Number(b.played) - Number(a.played) ||
+        (b.g.revCount ?? 0) - (a.g.revCount ?? 0) ||
+        b.g.playtime - a.g.playtime,
+    )
     .slice(0, 10)
     .map((x) => x.g);
 }
@@ -331,13 +565,20 @@ export const shortPath = (p: string) => {
 
 export function goldens(list: Game[], all: Game[], now = Date.now() / 1000): Game[] {
   const fav = new Map<string, number>();
-  for (const g of all.filter((g) => g.playtime > 0).sort((a, b) => b.playtime - a.playtime).slice(0, 15)) {
+  for (const g of all
+    .filter((g) => g.playtime > 0)
+    .sort((a, b) => b.playtime - a.playtime)
+    .slice(0, 15)) {
     for (const tag of (g.steamTags || g.tags).split(",").slice(0, 4)) {
       const k = tag.trim();
       if (k) fav.set(k, (fav.get(k) ?? 0) + 1);
     }
   }
-  const taste = (g: Game) => (g.steamTags || g.tags).split(",").slice(0, 6).reduce((n, tag) => n + (fav.get(tag.trim()) ?? 0), 0);
+  const taste = (g: Game) =>
+    (g.steamTags || g.tags)
+      .split(",")
+      .slice(0, 6)
+      .reduce((n, tag) => n + (fav.get(tag.trim()) ?? 0), 0);
   return list
     .filter((g) => g.installed && (g.playtime === 0 || (g.lastPlayed ?? 0) < now - 90 * 86400) && rating(g) >= 0.75)
     .map((g) => [rating(g) * 10 + taste(g), g] as const)
@@ -357,4 +598,8 @@ export function inLang(s: string, lang: "fr" | "en"): boolean {
 }
 
 export const idleLabel = (months: number): string =>
-  months < 12 ? t("Pas joué depuis {n} mois", { n: months }) : months < 24 ? t("Pas joué depuis 1 an") : t("Pas joué depuis {n} ans", { n: Math.floor(months / 12) });
+  months < 12
+    ? t("Pas joué depuis {n} mois", { n: months })
+    : months < 24
+      ? t("Pas joué depuis 1 an")
+      : t("Pas joué depuis {n} ans", { n: Math.floor(months / 12) });

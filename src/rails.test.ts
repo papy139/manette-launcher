@@ -1,15 +1,54 @@
 import { describe, expect, test } from "bun:test";
-import { idleLabel, inLang, buildRows, complete, daySeed, FILTERS, isAdult, libraryList, shortPath, MOODS, PADS, storeCounts, countBy, KINDS, LENGTHS } from "./rails";
+import {
+  idleLabel,
+  inLang,
+  buildRows,
+  complete,
+  daySeed,
+  FILTERS,
+  isAdult,
+  libraryList,
+  shortPath,
+  MOODS,
+  PADS,
+  storeCounts,
+  countBy,
+  KINDS,
+  LENGTHS,
+} from "./rails";
 import type { Game } from "./types";
 
 const game = (id: number, over: Partial<Game> = {}): Game => ({
-  id, name: `Jeu ${id}`, norm: `jeu${id}`, tags: "", pad: null, genre: null, modes: null,
-  duration: null, pitch: null, stores: "Steam", installed: false, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null, favorite: false, epicTall: null, epicWide: null, epicDesc: null, steamTags: "", controller: null,
+  id,
+  name: `Jeu ${id}`,
+  norm: `jeu${id}`,
+  tags: "",
+  pad: null,
+  genre: null,
+  modes: null,
+  duration: null,
+  pitch: null,
+  stores: "Steam",
+  installed: false,
+  playtime: 0,
+  steamAppId: String(id),
+  epicAppName: null,
+  lastPlayed: null,
+  favorite: false,
+  epicTall: null,
+  epicWide: null,
+  epicDesc: null,
+  steamTags: "",
+  controller: null,
   ...over,
 });
 const annotated = Array.from({ length: 40 }, (_, i) =>
-  game(i + 1, { pad: 3, modes: ["SL", "SO", "S", "SLO"][i % 4]!, duration: (["C", "M", "L", "I"] as const)[i % 4]! }));
-const ids = (games: Game[], seed: number) => buildRows(games, seed).find((r) => r.title === "Pour ce soir")!.items.map((it) => it.game?.id ?? "dé");
+  game(i + 1, { pad: 3, modes: ["SL", "SO", "S", "SLO"][i % 4]!, duration: (["C", "M", "L", "I"] as const)[i % 4]! }),
+);
+const ids = (games: Game[], seed: number) =>
+  buildRows(games, seed)
+    .find((r) => r.title === "Pour ce soir")!
+    .items.map((it) => it.game?.id ?? "dé");
 
 describe("buildRows", () => {
   test("bibliothèque vide : aucune rangée", () => {
@@ -28,7 +67,8 @@ describe("buildRows", () => {
   });
 
   test("Pour ce soir marche sans aucune note perso (bibliothèque d'un nouvel utilisateur)", () => {
-    const now = 2_000_000_000, day = 86400;
+    const now = 2_000_000_000,
+      day = 86400;
     const plain = [
       game(1, { favorite: true, playtime: 7200, lastPlayed: now - 40 * day }),
       game(2, { playtime: 9000, lastPlayed: now - 200 * day }),
@@ -37,13 +77,19 @@ describe("buildRows", () => {
       ...[5, 6, 7].map((i) => game(i, { playtime: 60, lastPlayed: now - i })),
     ];
     const row = buildRows(plain, 7, now).find((r) => r.title === "Pour ce soir")!;
-    expect(row.items.map((it) => [it.game!.id, it.why])).toEqual([[1, "Un de tes favoris"], [3, "Installé, jamais lancé"], [2, "Pas joué depuis 7 mois"]]);
+    expect(row.items.map((it) => [it.game!.id, it.why])).toEqual([
+      [1, "Un de tes favoris"],
+      [3, "Installé, jamais lancé"],
+      [2, "Pas joué depuis 7 mois"],
+    ]);
   });
 
   test("Reprendre : le dernier lancé d'abord, les dates inconnues à la fin, 12 au plus", () => {
     const played = [
-      game(1, { playtime: 100, lastPlayed: null }), game(2, { playtime: 50, lastPlayed: 1000 }),
-      game(3, { playtime: 900, lastPlayed: 3000 }), game(4, { playtime: 0, lastPlayed: 5000 }),
+      game(1, { playtime: 100, lastPlayed: null }),
+      game(2, { playtime: 50, lastPlayed: 1000 }),
+      game(3, { playtime: 900, lastPlayed: 3000 }),
+      game(4, { playtime: 0, lastPlayed: 5000 }),
       ...Array.from({ length: 15 }, (_, i) => game(10 + i, { playtime: 10 })),
     ];
     const row = buildRows(played, 1).find((r) => r.title === "Reprendre")!;
@@ -63,11 +109,15 @@ describe("buildRows", () => {
     const rows = buildRows([game(1, { installed: true, playtime: 60 }), game(2, { installed: true })], 1);
     expect(rows.some((r) => r.title === "Installés")).toBe(false);
   });
-
 });
 
 describe("filtres de la bibliothèque", () => {
-  const all = [game(1, { name: "Écho" }), game(2, { name: "alpha", playtime: 60 }), game(3, { name: "Bravo", installed: true }), game(4, { name: "Delta", pad: 2 })];
+  const all = [
+    game(1, { name: "Écho" }),
+    game(2, { name: "alpha", playtime: 60 }),
+    game(3, { name: "Bravo", installed: true }),
+    game(4, { name: "Delta", pad: 2 }),
+  ];
   test("Ma collection (défaut) exclut un jeu ni joué, ni installé, ni annoté", () => {
     expect(FILTERS[0]!.label).toBe("Ma collection");
     expect(libraryList(all, 0).map((g) => g.id)).toEqual([2, 3, 4]);
@@ -77,7 +127,11 @@ describe("filtres de la bibliothèque", () => {
     expect(libraryList(all, 2).map((g) => g.name)).toEqual(["alpha", "Bravo", "Delta", "Écho"]);
   });
   test("le tri, son ordre et les magasins s'appliquent par-dessus la catégorie", () => {
-    const mix = [game(1, { name: "A", stores: "Epic", playtime: 10, lastPlayed: 5 }), game(2, { name: "B", playtime: 99, lastPlayed: 1 }), game(3, { name: "C", stores: "Epic,Ubisoft Connect", installed: true })];
+    const mix = [
+      game(1, { name: "A", stores: "Epic", playtime: 10, lastPlayed: 5 }),
+      game(2, { name: "B", playtime: 99, lastPlayed: 1 }),
+      game(3, { name: "C", stores: "Epic,Ubisoft Connect", installed: true }),
+    ];
     const ids = (v: Parameters<typeof libraryList>[2]) => libraryList(mix, 2, v).map((g) => g.id);
     expect(ids({ desc: true })).toEqual([3, 2, 1]);
     expect(ids({ sort: 1, desc: true })).toEqual([1, 2, 3]);
@@ -88,7 +142,11 @@ describe("filtres de la bibliothèque", () => {
     expect(ids({ stores: ["Epic"] })).toEqual([1, 3]);
     expect(ids({ stores: ["Steam", "Ubisoft Connect"] })).toEqual([2, 3]);
     expect(ids({ stores: ["GOG"] })).toEqual([]);
-    expect(storeCounts(mix)).toEqual([["Epic", 2], ["Steam", 1], ["Ubisoft Connect", 1]]);
+    expect(storeCounts(mix)).toEqual([
+      ["Epic", 2],
+      ["Steam", 1],
+      ["Ubisoft Connect", 1],
+    ]);
   });
   test("« Jamais lancé » ne compte que les jeux dont on connaît le temps (Steam)", () => {
     const mix = [game(1, { stores: "Microsoft Store", installed: true }), game(2), game(3, { playtime: 5 })];
@@ -131,7 +189,13 @@ describe("filtres 0.6", () => {
     expect(ids({ kinds: ["Horreur"], modes: ["Coop en ligne"] })).toEqual([1]);
     expect(ids({ modes: ["Versus canapé"] })).toEqual([3]);
     expect(ids({ length: LENGTHS.findIndex((l) => l.label === "Une soirée") })).toEqual([3]);
-    expect(countBy(mix, KINDS)).toEqual([["Aventure", 1], ["Course et conduite", 1], ["Sport", 1], ["Survie", 1], ["Horreur", 2]]);
+    expect(countBy(mix, KINDS)).toEqual([
+      ["Aventure", 1],
+      ["Course et conduite", 1],
+      ["Sport", 1],
+      ["Survie", 1],
+      ["Horreur", 2],
+    ]);
   });
 
   test("filtre manette", () => {
@@ -179,7 +243,9 @@ describe("fiches complètes", () => {
 
 describe("emplacement", () => {
   test("chemin long raccourci au milieu", () => {
-    expect(shortPath(String.raw`D:\Jeux Crack\Potato Please\Potato-Please-SteamRIP.com\Potato Please\PotatoPlease.exe`)).toBe(["D:", "Jeux Crack", "…", "Potato Please", "PotatoPlease.exe"].join(String.fromCharCode(92)));
+    expect(shortPath(String.raw`D:\Jeux Crack\Potato Please\Potato-Please-SteamRIP.com\Potato Please\PotatoPlease.exe`)).toBe(
+      ["D:", "Jeux Crack", "…", "Potato Please", "PotatoPlease.exe"].join(String.fromCharCode(92)),
+    );
     expect(shortPath(String.raw`C:\Jeux\Hades\Hades.exe`)).toBe(String.raw`C:\Jeux\Hades\Hades.exe`);
   });
 });
@@ -190,7 +256,8 @@ describe("pépites", () => {
   test("les mieux notées d'abord, puis un autre tirage à chaque relance", () => {
     expect(gems(0).items.map((it) => it.game!.id)).toEqual(gems(0).items.map((it) => it.game!.id));
     expect(gems(0).more).toBe(true);
-    const a = gems(1).items.map((it) => it.game!.id), b = gems(2).items.map((it) => it.game!.id);
+    const a = gems(1).items.map((it) => it.game!.id),
+      b = gems(2).items.map((it) => it.game!.id);
     expect(a).toHaveLength(12);
     expect(a).not.toEqual(b);
     expect(a).not.toEqual(gems(0).items.map((it) => it.game!.id));

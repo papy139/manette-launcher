@@ -20,7 +20,10 @@ export function getMeta(appid: string | null): Promise<SteamMeta | null> {
   const key = `${appid}:${getLang()}`;
   let p = cache.get(key);
   if (!p) {
-    p = invoke<SteamMeta | null>("get_meta", { appId: appid, lang: getLang() }).catch(() => { cache.delete(key); return null; });
+    p = invoke<SteamMeta | null>("get_meta", { appId: appid, lang: getLang() }).catch(() => {
+      cache.delete(key);
+      return null;
+    });
     cache.set(key, p);
   }
   return p;
@@ -30,8 +33,11 @@ export function peekMeta(appid: string): Promise<SteamMeta | null> {
   const key = `${appid}:${getLang()}`;
   const p = cache.get(key);
   if (p) return p;
-  return invoke<SteamMeta | null>("get_meta", { appId: appid, cachedOnly: true, lang: getLang() }).then((m) => {
-    if (m && !cache.has(key)) cache.set(key, Promise.resolve(m));
-    return m;
-  }, () => null);
+  return invoke<SteamMeta | null>("get_meta", { appId: appid, cachedOnly: true, lang: getLang() }).then(
+    (m) => {
+      if (m && !cache.has(key)) cache.set(key, Promise.resolve(m));
+      return m;
+    },
+    () => null,
+  );
 }

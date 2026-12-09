@@ -20,9 +20,14 @@ export function Splash() {
   const replay = useStore((s) => s.splashReplay);
   const [phase, setPhase] = useState<"on" | "out" | "off">(kind === "aucun" ? "off" : "on");
 
-  useEffect(() => { if (replay) setPhase(kind === "aucun" ? "off" : "on"); }, [replay]);
   useEffect(() => {
-    if (phase === "on") { const t = setTimeout(() => setPhase("out"), DURATION[kind]); return () => clearTimeout(t); }
+    if (replay) setPhase(kind === "aucun" ? "off" : "on");
+  }, [replay]);
+  useEffect(() => {
+    if (phase === "on") {
+      const t = setTimeout(() => setPhase("out"), DURATION[kind]);
+      return () => clearTimeout(t);
+    }
     if (phase === "out") {
       const t = setTimeout(() => {
         setPhase("off");
@@ -52,10 +57,27 @@ function useArts(pick: (games: Game[]) => Game[], kind: "library_capsule" | "lib
   useEffect(() => {
     if (started.current || !games.length) return;
     started.current = true;
-    const urls = [...new Set(pick(games).map((g) => gameArt(g, kind)).filter((u): u is string => !!u))].slice(0, max + 6);
+    const urls = [
+      ...new Set(
+        pick(games)
+          .map((g) => gameArt(g, kind))
+          .filter((u): u is string => !!u),
+      ),
+    ].slice(0, max + 6);
     const ok: string[] = [];
     const finish = () => setArts((cur) => cur ?? urls.filter((u) => ok.includes(u)).slice(0, max));
-    void Promise.all(urls.map((u) => { const img = new Image(); img.src = u; return img.decode().then(() => { ok.push(u); }, () => {}); })).then(finish);
+    void Promise.all(
+      urls.map((u) => {
+        const img = new Image();
+        img.src = u;
+        return img.decode().then(
+          () => {
+            ok.push(u);
+          },
+          () => {},
+        );
+      }),
+    ).then(finish);
     setTimeout(finish, 900);
   }, [games]);
   return arts;
@@ -66,7 +88,12 @@ const mostPlayed = (games: Game[]) =>
 
 function Who({ text }: { text?: string }) {
   const { name, avatar } = useStore((s) => s.settings);
-  return <div className="spWho"><Avatar appid={avatar} name={name || t("Joueur")} className="big" /><b>{text ?? (name || t("Joueur"))}</b></div>;
+  return (
+    <div className="spWho">
+      <Avatar appid={avatar} name={name || t("Joueur")} className="big" />
+      <b>{text ?? (name || t("Joueur"))}</b>
+    </div>
+  );
 }
 
 function Wall() {
@@ -79,11 +106,14 @@ function Wall() {
   return (
     <div className="spWall">
       <div className={`spRows${arts?.length ? " go" : ""}`}>
-        {arts && rows.map((row, r) => (
-          <div key={r} className="spRow">
-            {row.map((u, i) => <img key={i} alt="" src={u} />)}
-          </div>
-        ))}
+        {arts &&
+          rows.map((row, r) => (
+            <div key={r} className="spRow">
+              {row.map((u, i) => (
+                <img key={i} alt="" src={u} />
+              ))}
+            </div>
+          ))}
       </div>
       <Who />
     </div>
@@ -97,7 +127,12 @@ function Mosaic() {
     <div className="spMosaic">
       <div className="spGrid">
         {cells.map((u, i) => (
-          <img key={i} alt="" src={u} style={{ "--i": (i % 8) + Math.floor(i / 8) * 3, "--x": i % 8 < 4 ? -1 : 1, "--r": `${((i * 37) % 21) - 10}deg` } as CSSProperties} />
+          <img
+            key={i}
+            alt=""
+            src={u}
+            style={{ "--i": (i % 8) + Math.floor(i / 8) * 3, "--x": i % 8 < 4 ? -1 : 1, "--r": `${((i * 37) % 21) - 10}deg` } as CSSProperties}
+          />
         ))}
       </div>
       <Who />
@@ -108,7 +143,14 @@ function Mosaic() {
 function Back() {
   const name = useStore((s) => s.settings.name) || t("Joueur");
   const games = useStore((s) => s.games);
-  const last = useMemo(() => games.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed! - a.lastPlayed!).find((g) => gameArt(g, "library_hero")), [games]);
+  const last = useMemo(
+    () =>
+      games
+        .filter((g) => g.lastPlayed)
+        .sort((a, b) => b.lastPlayed! - a.lastPlayed!)
+        .find((g) => gameArt(g, "library_hero")),
+    [games],
+  );
   const arts = useArts(() => (last ? [last] : []), "library_hero", 1);
   const hours = last ? Math.round(last.playtime / 3600) : 0;
   return (
@@ -116,7 +158,12 @@ function Back() {
       {arts?.[0] && <img alt="" src={arts[0]} />}
       <div className="spBackTxt">
         <b>{t("Bon retour, {name}", { name })}</b>
-        {last && arts?.[0] && <span>{last.name}{hours ? ` · ${t("{n} h de jeu", { n: hours })}` : ""}</span>}
+        {last && arts?.[0] && (
+          <span>
+            {last.name}
+            {hours ? ` · ${t("{n} h de jeu", { n: hours })}` : ""}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -132,13 +179,20 @@ function Console() {
 }
 
 function Pad() {
-  const BTN: [number, number, string][] = [[16.5, 13.4, "#3ddc84"], [18.2, 11.7, "#ff4d4d"], [14.8, 11.7, "#4da3ff"], [16.5, 10, "#ffc83d"]];
+  const BTN: [number, number, string][] = [
+    [16.5, 13.4, "#3ddc84"],
+    [18.2, 11.7, "#ff4d4d"],
+    [14.8, 11.7, "#4da3ff"],
+    [16.5, 10, "#ffc83d"],
+  ];
   return (
     <div className="spPad">
       <svg viewBox="0 0 24 24">
         <path pathLength={1} d="M7 7h10a4.5 4.5 0 0 1 4.4 3.6l.9 4.6a2.6 2.6 0 0 1-4.6 2.1L16 15H8l-1.7 2.3a2.6 2.6 0 0 1-4.6-2.1l.9-4.6A4.5 4.5 0 0 1 7 7Z" />
         <path pathLength={1} d="M7.5 10v3.4M5.8 11.7h3.4" />
-        {BTN.map(([x, y, c], i) => <circle key={i} cx={x} cy={y} r={0.7} style={{ "--c": c, "--i": i } as CSSProperties} />)}
+        {BTN.map(([x, y, c], i) => (
+          <circle key={i} cx={x} cy={y} r={0.7} style={{ "--c": c, "--i": i } as CSSProperties} />
+        ))}
       </svg>
     </div>
   );

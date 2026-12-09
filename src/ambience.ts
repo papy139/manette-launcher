@@ -29,10 +29,26 @@ function accentFor(key: string, url: string, steam: boolean): Promise<Accent | n
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => { let a: Accent | null = null; try { a = extractAccent(img); } catch { a = null; } ACCENTS.set(key, a); resolve(a); };
+    img.onload = () => {
+      let a: Accent | null = null;
+      try {
+        a = extractAccent(img);
+      } catch {
+        a = null;
+      }
+      ACCENTS.set(key, a);
+      resolve(a);
+    };
     let retried = false;
     img.onerror = () => {
-      if (steam && !retried) { retried = true; void retryArt(key, "library_capsule", img.src).then((u) => { if (u) img.src = u; else img.onerror?.(new Event("error")); }); return; }
+      if (steam && !retried) {
+        retried = true;
+        void retryArt(key, "library_capsule", img.src).then((u) => {
+          if (u) img.src = u;
+          else img.onerror?.(new Event("error"));
+        });
+        return;
+      }
       ACCENTS.set(key, null);
       resolve(null);
     };
@@ -60,7 +76,9 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
     fxPick = pickFx(g);
     if (!id) setFx(fxPick, fxCss);
     else {
-      fxTimer = window.setTimeout(() => { if (live()) setFx(fxPick, fxCss); }, 120);
+      fxTimer = window.setTimeout(() => {
+        if (live()) setFx(fxPick, fxCss);
+      }, 120);
       const apply = (m: SteamMeta | null) => {
         if (!live() || !m) return;
         clearTimeout(fxTimer);
@@ -88,7 +106,13 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
     };
     const now = performance.now();
     pending = settle;
-    bgTimer = window.setTimeout(() => { pending = null; settle(); }, trailer === "page" || now - lastFocus > 400 ? 0 : 350);
+    bgTimer = window.setTimeout(
+      () => {
+        pending = null;
+        settle();
+      },
+      trailer === "page" || now - lastFocus > 400 ? 0 : 350,
+    );
     lastFocus = now;
   }
   if (trailer === "page") {
@@ -96,18 +120,30 @@ export function focusGame(g: Game | null, trailer: "home" | "page" | "none"): vo
     cutFrame();
     setBg(hero, true);
     setFrame(hero, true);
-    if (pending) { clearTimeout(bgTimer); const f = pending; pending = null; f(); }
+    if (pending) {
+      clearTimeout(bgTimer);
+      const f = pending;
+      pending = null;
+      f();
+    }
   }
 
-  if (trailer === "none" || !id || g?.customArt) { stopTrailer(); return; }
+  if (trailer === "none" || !id || g?.customArt) {
+    stopTrailer();
+    return;
+  }
   if (trailer === "page") {
     if (!same) stopTrailer();
-    void getMeta(id).then((m) => { if (live() && mode === "page") playTrailer(m?.trailer ?? null); });
+    void getMeta(id).then((m) => {
+      if (live() && mode === "page") playTrailer(m?.trailer ?? null);
+    });
     return;
   }
   if (same) return;
   stopTrailer();
   metaTimer = window.setTimeout(() => {
-    void getMeta(id).then((m) => { if (live() && mode === "home") scheduleTrailer(m?.trailer ?? null, 700); });
+    void getMeta(id).then((m) => {
+      if (live() && mode === "home") scheduleTrailer(m?.trailer ?? null, 700);
+    });
   }, 500);
 }

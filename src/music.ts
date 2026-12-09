@@ -34,7 +34,8 @@ function setup(ctx: AudioContext) {
 }
 
 function voice(ctx: AudioContext, f: number, t: number, dur: number, vol: number, type: OscillatorType, attack: number, dest: AudioNode) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
+  const o = ctx.createOscillator(),
+    g = ctx.createGain();
   o.type = type;
   o.frequency.value = f;
   g.gain.setValueAtTime(0, t);

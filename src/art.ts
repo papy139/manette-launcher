@@ -16,7 +16,7 @@ let timer = 0;
 export const artUrl = (appid: string, kind: ArtKind): string => resolved.get(appid)?.[kind] ?? CDN(appid) + PLAIN[kind];
 
 export const gameArt = (g: Game, kind: ArtKind): string | null =>
-  g.customArt ?? (g.steamAppId ? artUrl(g.steamAppId, kind) : (kind === "library_capsule" ? g.epicTall : g.epicWide));
+  g.customArt ?? (g.steamAppId ? artUrl(g.steamAppId, kind) : kind === "library_capsule" ? g.epicTall : g.epicWide);
 
 function resolveArt(appid: string): Promise<Urls> {
   let p = known.get(appid);
@@ -33,7 +33,12 @@ function flush(): void {
   const batch = queue.splice(0, 100);
   if (queue.length) timer = window.setTimeout(flush, 150);
   invoke<Record<string, Urls>>("steam_assets", { appids: batch.map((b) => b.appid) }).then(
-    (all) => batch.forEach(({ appid, done }) => { const u = all[appid] ?? {}; resolved.set(appid, u); done(u); }),
+    (all) =>
+      batch.forEach(({ appid, done }) => {
+        const u = all[appid] ?? {};
+        resolved.set(appid, u);
+        done(u);
+      }),
     () => batch.forEach(({ done }) => done({})),
   );
 }
@@ -81,5 +86,17 @@ export const findArt = async () => {
   }
 };
 
-export const findXbox = () => invoke<number>("xbox_meta_batch", { lang: getLang() }).then((n) => { if (n) void loadGames(); }, (e: unknown) => console.warn("Xbox :", e));
-export const findSizes = () => invoke<number>("sizes_batch").then((n) => { if (n) void loadGames(); }, (e: unknown) => console.warn("Tailles :", e));
+export const findXbox = () =>
+  invoke<number>("xbox_meta_batch", { lang: getLang() }).then(
+    (n) => {
+      if (n) void loadGames();
+    },
+    (e: unknown) => console.warn("Xbox :", e),
+  );
+export const findSizes = () =>
+  invoke<number>("sizes_batch").then(
+    (n) => {
+      if (n) void loadGames();
+    },
+    (e: unknown) => console.warn("Tailles :", e),
+  );

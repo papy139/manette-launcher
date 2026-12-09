@@ -2,11 +2,34 @@ import { expect, test } from "bun:test";
 import { goldens } from "./rails";
 import type { Game } from "./types";
 
-const game = (id: number, over: Partial<Game> = {}): Game => ({
-  id, name: `Jeu ${id}`, norm: `jeu${id}`, tags: "", pad: null, genre: null, modes: null,
-  duration: null, pitch: null, stores: "Steam", installed: true, playtime: 0, steamAppId: String(id), epicAppName: null, lastPlayed: null, favorite: false, epicTall: null, epicWide: null, epicDesc: null, steamTags: "", controller: null,
-  revPct: 95, revCount: 5000, revScore: 9, ...over,
-} as Game);
+const game = (id: number, over: Partial<Game> = {}): Game =>
+  ({
+    id,
+    name: `Jeu ${id}`,
+    norm: `jeu${id}`,
+    tags: "",
+    pad: null,
+    genre: null,
+    modes: null,
+    duration: null,
+    pitch: null,
+    stores: "Steam",
+    installed: true,
+    playtime: 0,
+    steamAppId: String(id),
+    epicAppName: null,
+    lastPlayed: null,
+    favorite: false,
+    epicTall: null,
+    epicWide: null,
+    epicDesc: null,
+    steamTags: "",
+    controller: null,
+    revPct: 95,
+    revCount: 5000,
+    revScore: 9,
+    ...over,
+  }) as Game;
 
 test("jeux dorés : installés, bien notés, pas joués récemment, proches de tes goûts", () => {
   const now = 2_000_000_000;

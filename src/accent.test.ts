@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { clampAccent, hslLum } from "./accent";
 
-const parse = (css: string) => css.match(/hsl\((\d+) (\d+)% (\d+)%\)/)!.slice(1).map(Number) as [number, number, number];
+const parse = (css: string) =>
+  css
+    .match(/hsl\((\d+) (\d+)% (\d+)%\)/)!
+    .slice(1)
+    .map(Number) as [number, number, number];
 
 test("un bleu foncé est éclairci jusqu'à un contraste suffisant, avec du texte noir dessus", () => {
   const a = clampAccent(225, 0.72, 0.5);

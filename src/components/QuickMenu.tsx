@@ -12,8 +12,20 @@ import { SteamKey } from "./SteamKey";
 import { t } from "../i18n";
 
 const TITLES: Record<NonNullable<QmSub>, string> = {
-  profile: "Profil", avatar: "Avatar", sound: "Son et vibration", sounds: "Sons", vibration: "Vibration", display: "Affichage", graphics: "Graphique", region: "Langue et région", advanced: "Avancé", steam: "Steam API", igdb: "IGDB API",
-  options: "Options", power: "Veille et arrêt du PC", hidden: "Jeux masqués",
+  profile: "Profil",
+  avatar: "Avatar",
+  sound: "Son et vibration",
+  sounds: "Sons",
+  vibration: "Vibration",
+  display: "Affichage",
+  graphics: "Graphique",
+  region: "Langue et région",
+  advanced: "Avancé",
+  steam: "Steam API",
+  igdb: "IGDB API",
+  options: "Options",
+  power: "Veille et arrêt du PC",
+  hidden: "Jeux masqués",
 };
 
 export function QuickMenu() {
@@ -28,12 +40,24 @@ export function QuickMenu() {
   useEffect(() => {
     document.body.classList.toggle("qm", open);
     pauseFx(open);
-    if (open) { getCurrentWindow().isFullscreen().then(setFull, () => {}); invoke<boolean>("steam_key_status").then(setHasKey, () => {}); invoke<boolean>("igdb_key_status").then(setHasIgdb, () => {}); }
+    if (open) {
+      getCurrentWindow()
+        .isFullscreen()
+        .then(setFull, () => {});
+      invoke<boolean>("steam_key_status").then(setHasKey, () => {});
+      invoke<boolean>("igdb_key_status").then(setHasIgdb, () => {});
+    }
   }, [open]);
 
   return (
     <>
-      <div id="qmDim" onClick={() => { SFX.back(); useStore.getState().setQm(false); }} />
+      <div
+        id="qmDim"
+        onClick={() => {
+          SFX.back();
+          useStore.getState().setQm(false);
+        }}
+      />
       <aside id="qm">
         <h3>{t(sub ? TITLES[sub] : "Paramètres")}</h3>
         {open && sub === null && <Panel key="main" id={null} rows={mainRows(full, setFull, update)} />}
@@ -51,7 +75,9 @@ export function QuickMenu() {
         {sub === "avatar" && <AvatarPicker />}
         {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
         {sub === "igdb" && <IgdbKey hasKey={hasIgdb} onKeyChange={setHasIgdb} />}
-        <p id="qmHint"><Glyph a="b" /> {t(sub ? "pour revenir" : "pour fermer")} · <Glyph a="sound" /> {t("coupe le son à tout moment")}</p>
+        <p id="qmHint">
+          <Glyph a="b" /> {t(sub ? "pour revenir" : "pour fermer")} · <Glyph a="sound" /> {t("coupe le son à tout moment")}
+        </p>
       </aside>
     </>
   );

@@ -55,7 +55,9 @@ export default function App() {
   const rgb = useStore((s) => s.settings.theme === "rgb");
   const lang = useStore((s) => s.settings.lang);
   const gfx = useStore((s) => (s.settings.gfx === "auto" ? s.autoGfx : s.settings.gfx));
-  useEffect(() => { useStore.setState({ autoGfx: detectGfx() }); }, []);
+  useEffect(() => {
+    useStore.setState({ autoGfx: detectGfx() });
+  }, []);
   const watching = useStore((s) => s.settings.gfx === "auto" && s.autoGfx !== "eco");
   useEffect(() => (watching ? watchFps() : undefined), [watching]);
   const asleep = useStore((s) => s.asleep);
@@ -65,7 +67,11 @@ export default function App() {
     addEventListener("focus", upd);
     document.addEventListener("visibilitychange", upd);
     upd();
-    return () => { removeEventListener("blur", upd); removeEventListener("focus", upd); document.removeEventListener("visibilitychange", upd); };
+    return () => {
+      removeEventListener("blur", upd);
+      removeEventListener("focus", upd);
+      document.removeEventListener("visibilitychange", upd);
+    };
   }, []);
   useEffect(() => {
     document.body.classList.toggle("asleep", asleep);
@@ -91,37 +97,67 @@ export default function App() {
     initMedia(frameRef.current!);
     const stopFx = startFx(fxRef.current!);
     startMusic();
-    const offGames = listen("games-changed", () => { void loadGames(); void findSizes(); });
+    const offGames = listen("games-changed", () => {
+      void loadGames();
+      void findSizes();
+    });
     const stopInput = startInput();
     const offDevice = onDevice(setDevice);
     if (!useStore.getState().settings.name) {
-      invoke<string | null>("steam_persona").then((n) => { if (n) useStore.getState().setProfile({ name: n.slice(0, 20) }); }, () => {});
+      invoke<string | null>("steam_persona").then(
+        (n) => {
+          if (n) useStore.getState().setProfile({ name: n.slice(0, 20) });
+        },
+        () => {},
+      );
     }
     loadGames().then(
-      () => invoke<number | null>("steam_sync")
-        .then((n) => { if (n !== null) void loadGames(); }, (e: unknown) => console.warn("Steam :", e))
-        .then(() => { void findSizes(); void findXbox(); })
-        .then(findInfo)
-        .then(findArt),
+      () =>
+        invoke<number | null>("steam_sync")
+          .then(
+            (n) => {
+              if (n !== null) void loadGames();
+            },
+            (e: unknown) => console.warn("Steam :", e),
+          )
+          .then(() => {
+            void findSizes();
+            void findXbox();
+          })
+          .then(findInfo)
+          .then(findArt),
       () => showToast(t("Impossible de lire la bibliothèque")),
     );
     window.setTimeout(() => {
-      invoke<{ version: string; notes: unknown } | null>("check_update").then((u) => {
-        if (!u) return;
-        useStore.setState({ update: u.version, updNotes: u.notes });
-        const offer = () => {
-          const s = useStore.getState();
-          if (overlayOpen(s) || !s.settings.onboarded || s.screen === "page") return false;
-          useStore.setState({ updOpen: true });
-          return true;
-        };
-        if (!offer()) { const off = useStore.subscribe(() => { if (offer()) off(); }); }
-      }, () => {});
+      invoke<{ version: string; notes: unknown } | null>("check_update").then(
+        (u) => {
+          if (!u) return;
+          useStore.setState({ update: u.version, updNotes: u.notes });
+          const offer = () => {
+            const s = useStore.getState();
+            if (overlayOpen(s) || !s.settings.onboarded || s.screen === "page") return false;
+            useStore.setState({ updOpen: true });
+            return true;
+          };
+          if (!offer()) {
+            const off = useStore.subscribe(() => {
+              if (offer()) off();
+            });
+          }
+        },
+        () => {},
+      );
     }, 4000);
     addEventListener("focus", rescan);
     addEventListener("keydown", unlockAudio, true);
     addEventListener("pointerdown", unlockAudio, true);
-    return () => { removeEventListener("focus", rescan); stopFx(); stopInput(); offDevice(); void offGames.then((off) => off()); };
+    return () => {
+      removeEventListener("focus", rescan);
+      stopFx();
+      stopInput();
+      offDevice();
+      void offGames.then((off) => off());
+    };
   }, []);
 
   useEffect(() => {
@@ -130,14 +166,22 @@ export default function App() {
   }, [screen]);
 
   useEffect(() => setFxEnabled(fx, fxRef.current), [fx]);
-  useEffect(() => { const id = setInterval(() => calmFx(idleFor() > 20000), 1000); return () => clearInterval(id); }, []);
   useEffect(() => {
-    const poll = () => invoke<number[]>("running_games").then((ids) => {
-      const s = useStore.getState(), now = Date.now();
-      const launchedAt = Object.fromEntries(Object.entries(s.launchedAt).filter(([id, at]) => now - at < 30000 && !ids.includes(Number(id))));
-      const running = [...new Set([...ids, ...Object.keys(launchedAt).map(Number)])].sort((a, b) => a - b);
-      useStore.setState({ launchedAt, ...(running.join() !== s.running.join() ? { running } : {}) });
-    }, () => {});
+    const id = setInterval(() => calmFx(idleFor() > 20000), 1000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    const poll = () =>
+      invoke<number[]>("running_games").then(
+        (ids) => {
+          const s = useStore.getState(),
+            now = Date.now();
+          const launchedAt = Object.fromEntries(Object.entries(s.launchedAt).filter(([id, at]) => now - at < 30000 && !ids.includes(Number(id))));
+          const running = [...new Set([...ids, ...Object.keys(launchedAt).map(Number)])].sort((a, b) => a - b);
+          useStore.setState({ launchedAt, ...(running.join() !== s.running.join() ? { running } : {}) });
+        },
+        () => {},
+      );
     const id = setInterval(poll, 4000);
     return () => clearInterval(id);
   }, []);
@@ -149,63 +193,106 @@ export default function App() {
     document.documentElement.style.setProperty("--f-text", f.text);
   }, [font]);
 
-  useEffect(() => onAction((a) => {
-    unlockAudio();
-    const s = useStore.getState();
-    if (a === "sound") {
-      SFX.toggle();
-      s.toggleSetting("music");
-      const on = useStore.getState().settings.music;
-      return s.showToast(t(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé"), on ? "vol" : "mute");
-    }
-    if (s.wheel) return;
-    if (s.reader) { if (a === "b") { SFX.back(); s.setReader(false); } return; }
-    if (s.search) { if (a === "b") { SFX.back(); s.setSearch(false); } return; }
-    if (s.updOpen) return;
-    if (s.confirm) { if (a === "b") { SFX.back(); s.setConfirm(null); } return; }
-    if (a === "menu") { s.qmOpen ? SFX.back() : SFX.ok(); return s.setQm(!s.qmOpen); }
-    if (s.qmOpen) { if (a === "b") { SFX.back(); s.qmSub ? s.setQmSub(QM_PARENT[s.qmSub] ?? null) : s.setQm(false); } return; }
-    if (a === "x") { SFX.ok(); return s.setSearch(true); }
-    if ((a === "lb" || a === "rb") && s.screen !== "page") {
-      const order = ["home", "lib", "fav", "rand"] as const;
-      const next = order[order.indexOf(s.screen as (typeof order)[number]) + (a === "lb" ? -1 : 1)];
-      if (!next) return SFX.edge();
-      SFX.rail();
-      s.setScreen(next);
-    }
-    if (a === "b" && s.screen === "page") { SFX.back(); s.closePage(); }
-  }), [lang]);
+  useEffect(
+    () =>
+      onAction((a) => {
+        unlockAudio();
+        const s = useStore.getState();
+        if (a === "sound") {
+          SFX.toggle();
+          s.toggleSetting("music");
+          const on = useStore.getState().settings.music;
+          return s.showToast(t(on ? "Son des bandes-annonces activé" : "Son des bandes-annonces coupé"), on ? "vol" : "mute");
+        }
+        if (s.wheel) return;
+        if (s.reader) {
+          if (a === "b") {
+            SFX.back();
+            s.setReader(false);
+          }
+          return;
+        }
+        if (s.search) {
+          if (a === "b") {
+            SFX.back();
+            s.setSearch(false);
+          }
+          return;
+        }
+        if (s.updOpen) return;
+        if (s.confirm) {
+          if (a === "b") {
+            SFX.back();
+            s.setConfirm(null);
+          }
+          return;
+        }
+        if (a === "menu") {
+          s.qmOpen ? SFX.back() : SFX.ok();
+          return s.setQm(!s.qmOpen);
+        }
+        if (s.qmOpen) {
+          if (a === "b") {
+            SFX.back();
+            s.qmSub ? s.setQmSub(QM_PARENT[s.qmSub] ?? null) : s.setQm(false);
+          }
+          return;
+        }
+        if (a === "x") {
+          SFX.ok();
+          return s.setSearch(true);
+        }
+        if ((a === "lb" || a === "rb") && s.screen !== "page") {
+          const order = ["home", "lib", "fav", "rand"] as const;
+          const next = order[order.indexOf(s.screen as (typeof order)[number]) + (a === "lb" ? -1 : 1)];
+          if (!next) return SFX.edge();
+          SFX.rail();
+          s.setScreen(next);
+        }
+        if (a === "b" && s.screen === "page") {
+          SFX.back();
+          s.closePage();
+        }
+      }),
+    [lang],
+  );
 
   return (
     <>
-      <div id="bg" ref={bgRef}><div /><div /></div>
+      <div id="bg" ref={bgRef}>
+        <div />
+        <div />
+      </div>
       <div id="veil" />
       <div id="frame" ref={frameRef}>
-        <div className="fimg" /><div className="fimg" />
-        <video playsInline /><video playsInline />
-        <div className="shot2" /><div className="shot2" />
+        <div className="fimg" />
+        <div className="fimg" />
+        <video playsInline />
+        <video playsInline />
+        <div className="shot2" />
+        <div className="shot2" />
       </div>
       <canvas id="fx" ref={fxRef} />
       <div id="grain" />
       <Fragment key={lang}>
-      <TopBar />
-      <main id="app">
-        <Home />
-        <Library />
-        <Library fav />
-        <Random />
-        <Page />
-      </main>
-      <QuickMenu />
-      <Legend />
-      {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} gold={wheel.gold} golden={wheel.golden} onDone={landDice} />}
-      <Search />
-      <Confirm />
-      <Ask />
-      <UpdatePrompt />
-      <Welcome />
-      <PadKeyboard />
-      <Toast />
+        <TopBar />
+        <main id="app">
+          <Home />
+          <Library />
+          <Library fav />
+          <Random />
+          <Page />
+        </main>
+        <QuickMenu />
+        <Legend />
+        {wheel && <Roulette strip={wheel.strip} win={wheel.win} total={wheel.total} gold={wheel.gold} golden={wheel.golden} onDone={landDice} />}
+        <Search />
+        <Confirm />
+        <Ask />
+        <UpdatePrompt />
+        <Welcome />
+        <PadKeyboard />
+        <Toast />
       </Fragment>
       <Splash />
     </>

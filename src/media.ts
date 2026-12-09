@@ -8,14 +8,25 @@ const cssUrl = (u: string): string => `url("${u.replace(/["\\\n]/g, encodeURICom
 export const CDN = (appid: string) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/`;
 
 export function fader(layers: HTMLElement[]): (url: string | null, cut?: boolean) => void {
-  let cur = 0, wanted = "", shown = "";
+  let cur = 0,
+    wanted = "",
+    shown = "";
   return (url, cut = false) => {
     if (cut) {
       if (url !== shown) shown = "";
-      layers.forEach((l, i) => { if (!shown || i !== cur) { l.classList.add("cut"); l.classList.remove("on"); } });
+      layers.forEach((l, i) => {
+        if (!shown || i !== cur) {
+          l.classList.add("cut");
+          l.classList.remove("on");
+        }
+      });
     }
     if (url === wanted) return;
-    if (!url) { wanted = shown = ""; layers.forEach((l) => l.classList.remove("on")); return; }
+    if (!url) {
+      wanted = shown = "";
+      layers.forEach((l) => l.classList.remove("on"));
+      return;
+    }
     wanted = url;
     const img = new Image();
     img.onload = () => {
@@ -28,7 +39,12 @@ export function fader(layers: HTMLElement[]): (url: string | null, cut?: boolean
       cur = 1 - cur;
       shown = url;
     };
-    img.onerror = () => { if (wanted === url) { wanted = shown = ""; layers.forEach((l) => l.classList.remove("on")); } };
+    img.onerror = () => {
+      if (wanted === url) {
+        wanted = shown = "";
+        layers.forEach((l) => l.classList.remove("on"));
+      }
+    };
     img.src = url;
     if (img.complete && img.naturalWidth) img.onload(new Event("load"));
   };
@@ -36,7 +52,12 @@ export function fader(layers: HTMLElement[]): (url: string | null, cut?: boolean
 
 type Kind = "home" | "page" | "shot";
 const VOL: Record<Kind, number> = { home: 0.35, page: 0.85, shot: 0.2 };
-interface Player { v: HTMLVideoElement; hls: Hls | null; url: string | null; raf: number }
+interface Player {
+  v: HTMLVideoElement;
+  hls: Hls | null;
+  url: string | null;
+  raf: number;
+}
 
 let players: Player[] = [];
 let shotLayers: HTMLElement[] = [];
@@ -45,7 +66,10 @@ let shotOn = false;
 let looping = true;
 let fading = false;
 const endFns = new Set<() => void>();
-export const onTrailerEnd = (fn: () => void): (() => void) => { endFns.add(fn); return () => endFns.delete(fn); };
+export const onTrailerEnd = (fn: () => void): (() => void) => {
+  endFns.add(fn);
+  return () => endFns.delete(fn);
+};
 let active: Player | null = null;
 let kind: Kind = "home";
 let timer = 0;
@@ -72,7 +96,8 @@ const target = () => {
 
 function ramp(p: Player, to: number, ms: number, done?: () => void) {
   cancelAnimationFrame(p.raf);
-  const from = p.v.volume, t0 = performance.now();
+  const from = p.v.volume,
+    t0 = performance.now();
   const step = (t: number) => {
     const k = Math.min(1, Math.max(0, (t - t0) / ms));
     p.v.volume = Math.min(1, Math.max(0, from + (to - from) * k));
@@ -85,8 +110,11 @@ function release(p: Player) {
   if (p === active) return;
   cancelAnimationFrame(p.raf);
   p.hls?.destroy();
-  p.hls = null; p.url = null;
-  p.v.pause(); p.v.removeAttribute("src"); p.v.load();
+  p.hls = null;
+  p.url = null;
+  p.v.pause();
+  p.v.removeAttribute("src");
+  p.v.load();
 }
 
 export function sleepMedia(on: boolean): void {
@@ -98,7 +126,10 @@ export function stopTrailer(): void {
   clearTimeout(timer);
   const old = active;
   active = null;
-  if (old) { old.v.classList.remove("on"); ramp(old, 0, 1200, () => release(old)); }
+  if (old) {
+    old.v.classList.remove("on");
+    ramp(old, 0, 1200, () => release(old));
+  }
 }
 
 export function scheduleTrailer(url: string | null, delayMs: number): void {
@@ -113,17 +144,21 @@ export function playTrailer(url: string | null): void {
   if (!url || !Hls.isSupported()) return;
   const p = players.reduce((a, b) => (a.url === null ? a : b.url === null ? b : a.v.volume <= b.v.volume ? a : b));
   release(p);
-  active = p; p.url = url;
+  active = p;
+  p.url = url;
   fading = false;
   p.v.classList.remove("slow");
-  p.v.volume = 0; p.v.muted = true;
+  p.v.volume = 0;
+  p.v.muted = true;
   const q = gfxLevel();
-  const hls = p.hls = new Hls({ startPosition: 6, capLevelToPlayerSize: q === "mid", maxBufferLength: 12 });
+  const hls = (p.hls = new Hls({ startPosition: 6, capLevelToPlayerSize: q === "mid", maxBufferLength: 12 }));
   hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
     if (q === "ultra") hls.currentLevel = d.levels.length - 1;
     else hls.autoLevelCapping = Math.max(0, d.levels.filter((l) => l.height <= (q === "eco" ? 480 : 720)).length - 1);
   });
-  hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal && active === p) stopTrailer(); });
+  hls.on(Hls.Events.ERROR, (_, d) => {
+    if (d.fatal && active === p) stopTrailer();
+  });
   hls.loadSource(url);
   p.hls.attachMedia(p.v);
   p.v.onplaying = () => {
@@ -135,7 +170,9 @@ export function playTrailer(url: string | null): void {
     ramp(p, target(), 800);
   };
   p.v.loop = looping;
-  p.v.onended = () => { if (active === p) endFns.forEach((f) => f()); };
+  p.v.onended = () => {
+    if (active === p) endFns.forEach((f) => f());
+  };
   p.v.ontimeupdate = () => {
     const left = p.v.duration - p.v.currentTime;
     if (active !== p || looping || fading || !(left < 2.5)) return;
@@ -146,12 +183,19 @@ export function playTrailer(url: string | null): void {
 }
 
 export function cutFrame(): void {
-  players.forEach((p) => { if (p !== active) { p.v.classList.add("cut"); p.v.classList.remove("on"); } });
+  players.forEach((p) => {
+    if (p !== active) {
+      p.v.classList.add("cut");
+      p.v.classList.remove("on");
+    }
+  });
 }
 
 export function setTrailerLoop(on: boolean): void {
   looping = on;
-  players.forEach((p) => { p.v.loop = on; });
+  players.forEach((p) => {
+    p.v.loop = on;
+  });
 }
 
 export function replayTrailer(): void {
@@ -171,7 +215,8 @@ export function refreshVolume(): void {
 }
 
 export function setFrameShot(url: string | null, slow = false): void {
-  const a = shotLayers[top], b = shotLayers[1 - top];
+  const a = shotLayers[top],
+    b = shotLayers[1 - top];
   if (!a || !b) return;
   shotOn = !!url;
   [a, b, active?.v].forEach((e) => e?.classList.toggle("slow", slow));
