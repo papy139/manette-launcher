@@ -641,15 +641,21 @@ pub fn appinfo_sizes(data: &[u8], wanted: &HashSet<u32>, lang: &str) -> HashMap<
 }
 
 pub fn dir_size(path: &Path) -> u64 {
-    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
-    entries
-        .filter_map(Result::ok)
-        .map(|e| match e.file_type() {
-            Ok(t) if t.is_dir() => dir_size(&e.path()),
-            Ok(t) if t.is_file() => e.metadata().map_or(0, |m| m.len()),
-            _ => 0,
-        })
-        .sum()
+    fn walk(path: &Path, depth: u32) -> u64 {
+        if depth > 64 {
+            return 0;
+        }
+        let Ok(entries) = std::fs::read_dir(path) else { return 0 };
+        entries
+            .filter_map(Result::ok)
+            .map(|e| match e.file_type() {
+                Ok(t) if t.is_dir() => walk(&e.path(), depth + 1),
+                Ok(t) if t.is_file() => e.metadata().map_or(0, |m| m.len()),
+                _ => 0,
+            })
+            .sum()
+    }
+    walk(path, 0)
 }
 
 fn common_name_type(c: &mut Cur, strings: Option<&[String]>) -> Option<(String, String)> {

@@ -49,11 +49,11 @@ export const findInfo = async () => {
   if (infoStarted) return;
   infoStarted = true;
   try {
-    for (let n = 1, k = 0; n > 0; k++) {
+    for (let n = 1, k = 0; n > 0 && k < 500; k++) {
       n = await invoke<number>("steam_info_batch");
       if (n && k % 10 === 9) await loadGames();
     }
-    for (let n = 1; n > 0;) n = await invoke<number>("est_size_batch");
+    for (let n = 1, k = 0; n > 0 && k < 500; k++) n = await invoke<number>("est_size_batch");
     await loadGames();
   } catch (e) {
     console.warn("Infos Steam :", e);
@@ -67,7 +67,7 @@ export const findArt = async () => {
   artStarted = true;
   try {
     let any = false;
-    for (let left = 1; left > 0; ) {
+    for (let left = 1, k = 0; left > 0 && k < 500; k++) {
       const [found, rest] = await invoke<[number, number]>("art_batch");
       if (found) await loadGames();
       any ||= found > 0;

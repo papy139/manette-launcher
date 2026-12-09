@@ -213,7 +213,7 @@ export function Page() {
         {credit && <div id="pCredit">{credit}</div>}
         <>
           {game.note && <div className="label">{t("Ma note")}</div>}
-          {game.note && <p id="pWhy">{game.note}</p>}
+          {game.note && <p className="pWhy">{game.note}</p>}
           {why && <div className="label">{t("Pourquoi y jouer")}</div>}
           {why && <p id="pWhy">{why}</p>}
           {desc && <p id="pDesc" className={long ? "long" : ""} ref={descRef}>{desc}</p>}

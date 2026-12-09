@@ -191,6 +191,9 @@ pub(crate) async fn pick_image(app: tauri::AppHandle) -> Result<tauri::ipc::Resp
         return Ok(tauri::ipc::Response::new(Vec::new()));
     };
     let path = file.into_path().map_err(|e| e.to_string())?;
+    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > 32 << 20 {
+        return Err("image trop lourde (32 Mo max)".into());
+    }
     std::fs::read(path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
 
