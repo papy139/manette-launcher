@@ -2,12 +2,17 @@ use crate::*;
 
 #[tauri::command(async)]
 pub(crate) fn running_games(db: State<Db>) -> Vec<i64> {
-    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    use winreg::{RegKey, enums::HKEY_CURRENT_USER};
     let mut ids = track::RUNNING.lock().map(|r| r.clone()).unwrap_or_default();
-    let steam = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam").and_then(|k| k.get_value::<u32, _>("RunningAppID")).unwrap_or(0);
+    let steam = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Valve\Steam")
+        .and_then(|k| k.get_value::<u32, _>("RunningAppID"))
+        .unwrap_or(0);
     if steam != 0 {
         let conn = db.conn();
-        ids.extend(conn.query_row("SELECT game_id FROM game_sources WHERE store = 'Steam' AND store_id = ?1", [steam.to_string()], |r| r.get::<_, i64>(0)));
+        ids.extend(conn.query_row("SELECT game_id FROM game_sources WHERE store = 'Steam' AND store_id = ?1", [steam.to_string()], |r| {
+            r.get::<_, i64>(0)
+        }));
     }
     ids
 }
@@ -29,7 +34,11 @@ pub(crate) fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, st
         None => match launch::action(&store, &id, install)? {
             launch::Action::Uri(uri) => uri,
             launch::Action::Xbox(id) => {
-                return std::process::Command::new(crate::system_exe("explorer.exe")).arg(format!("shell:AppsFolder\\{id}")).spawn().map(|_| ()).map_err(|e| e.to_string());
+                return std::process::Command::new(crate::system_exe("explorer.exe"))
+                    .arg(format!("shell:AppsFolder\\{id}"))
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|e| e.to_string());
             }
             launch::Action::Exe(exe, args) => {
                 let mut cmd = std::process::Command::new(&exe);
@@ -38,7 +47,9 @@ pub(crate) fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, st
                     cmd.current_dir(dir);
                 }
                 return match cmd.spawn() {
-                    Err(e) if e.raw_os_error() == Some(740) => app.opener().open_path(exe.display().to_string(), None::<&str>).map_err(|e| e.to_string()),
+                    Err(e) if e.raw_os_error() == Some(740) => {
+                        app.opener().open_path(exe.display().to_string(), None::<&str>).map_err(|e| e.to_string())
+                    }
                     r => r.map(|_| ()).map_err(|e| e.to_string()),
                 };
             }
@@ -53,13 +64,23 @@ pub(crate) fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, st
 
 fn steam_exe() -> Option<std::path::PathBuf> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    use winreg::{enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}, RegKey};
+    use winreg::{
+        RegKey,
+        enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
+    };
     let mut found: Vec<std::path::PathBuf> = vec![];
     if let Ok(mut sys) = System::new() {
         sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
-        found.extend(sys.processes().values().filter(|p| p.name().eq_ignore_ascii_case("steam.exe")).filter_map(|p| p.exe()?.parent().map(|d| d.to_path_buf())));
+        found.extend(
+            sys.processes()
+                .values()
+                .filter(|p| p.name().eq_ignore_ascii_case("steam.exe"))
+                .filter_map(|p| p.exe()?.parent().map(|d| d.to_path_buf())),
+        );
     }
-    let reg = |root, key: &str, val: &str| RegKey::predef(root).open_subkey(key).and_then(|k| k.get_value::<String, _>(val)).ok().map(std::path::PathBuf::from);
+    let reg = |root, key: &str, val: &str| {
+        RegKey::predef(root).open_subkey(key).and_then(|k| k.get_value::<String, _>(val)).ok().map(std::path::PathBuf::from)
+    };
     found.extend(reg(HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"));
     found.extend(reg(HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"));
     found.extend(reg(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"));
@@ -68,7 +89,9 @@ fn steam_exe() -> Option<std::path::PathBuf> {
 }
 
 fn open_uri(app: &tauri::AppHandle, uri: &str) -> Result<(), String> {
-    if uri.starts_with("steam:") && let Some(exe) = steam_exe() {
+    if uri.starts_with("steam:")
+        && let Some(exe) = steam_exe()
+    {
         return std::process::Command::new(exe).args(["--", uri]).spawn().map(|_| ()).map_err(|e| e.to_string());
     }
     app.opener().open_url(uri, None::<&str>).map_err(|e| e.to_string())
@@ -82,7 +105,9 @@ pub(crate) fn perf_usage(ms: u64) -> Result<(f32, u64), String> {
     let me = Pid::from_u32(std::process::id());
     let mut sample = || {
         sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
-        let ours = |p: &sysinfo::Process| std::iter::successors(Some(p), |p| p.parent().and_then(|q| sys.process(q))).take(8).any(|p| p.pid() == me);
+        let ours = |p: &sysinfo::Process| {
+            std::iter::successors(Some(p), |p| p.parent().and_then(|q| sys.process(q))).take(8).any(|p| p.pid() == me)
+        };
         sys.processes().values().filter(|p| ours(p)).map(|p| (p.pid(), p.accumulated_cpu_time(), p.virtual_memory())).collect::<Vec<_>>()
     };
     let before = sample();
@@ -155,12 +180,17 @@ pub(crate) fn open_epic_when_ready(app: tauri::AppHandle, uri: String, web: Opti
 pub(crate) fn open_store(app: tauri::AppHandle, db: State<Db>, game_id: i64, store: Option<String>) -> Result<bool, String> {
     let (sources, name, art) = {
         let conn = db.conn();
-        let sources: Vec<_> = db::game_sources(&conn, game_id).map_err(|e| e.to_string())?.into_iter().filter(|s| store.as_ref().is_none_or(|w| &s.0 == w)).collect();
+        let sources: Vec<_> = db::game_sources(&conn, game_id)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|s| store.as_ref().is_none_or(|w| &s.0 == w))
+            .collect();
         if sources.is_empty() {
             return Err("magasin inconnu pour ce jeu".into());
         }
-        let (name, art): (String, Option<String>) =
-            conn.query_row("SELECT name, art_appid FROM games WHERE id = ?1", [game_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+        let (name, art): (String, Option<String>) = conn
+            .query_row("SELECT name, art_appid FROM games WHERE id = ?1", [game_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| e.to_string())?;
         (sources, name, art)
     };
     let gog = sources.iter().find(|s| s.0 == "GOG").and_then(|s| stores::gog_product(&s.1));
@@ -192,7 +222,9 @@ pub(crate) async fn free_games() -> Result<Vec<meta::FreeGame>, String> {
                 if !g.dlc {
                     g.appid = meta::search_appid(&g.title).flatten();
                 }
-            } else if g.dlc && let Some((id, name)) = meta::steam_base(&g.slug) {
+            } else if g.dlc
+                && let Some((id, name)) = meta::steam_base(&g.slug)
+            {
                 (g.base_id, g.base) = (Some(id), Some(name));
             }
         }
@@ -211,8 +243,16 @@ pub(crate) fn open_free(app: tauri::AppHandle, store: String, id: String) -> Res
 pub(crate) fn power(action: String) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let mut cmd = match action.as_str() {
-        "off" => { let mut c = std::process::Command::new(crate::system_exe("shutdown.exe")); c.args(["/s", "/t", "0"]); c }
-        "restart" => { let mut c = std::process::Command::new(crate::system_exe("shutdown.exe")); c.args(["/r", "/t", "0"]); c }
+        "off" => {
+            let mut c = std::process::Command::new(crate::system_exe("shutdown.exe"));
+            c.args(["/s", "/t", "0"]);
+            c
+        }
+        "restart" => {
+            let mut c = std::process::Command::new(crate::system_exe("shutdown.exe"));
+            c.args(["/r", "/t", "0"]);
+            c
+        }
         "sleep" => {
             let mut c = std::process::Command::new(crate::system_exe(r"WindowsPowerShell\v1.0\powershell.exe"));
             c.args(["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"]);
@@ -227,17 +267,25 @@ pub(crate) fn power(action: String) -> Result<(), String> {
 pub(crate) fn copy_text(text: String) -> Result<(), String> {
     use std::io::Write;
     use std::os::windows::process::CommandExt;
-    let mut child = std::process::Command::new(crate::system_exe("clip.exe")).creation_flags(0x08000000).stdin(std::process::Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-    child.stdin.take().ok_or("clip")?.write_all(&[0xFF, 0xFE].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect::<Vec<u8>>()).map_err(|e| e.to_string())?;
+    let mut child = std::process::Command::new(crate::system_exe("clip.exe"))
+        .creation_flags(0x08000000)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    child
+        .stdin
+        .take()
+        .ok_or("clip")?
+        .write_all(&[0xFF, 0xFE].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect::<Vec<u8>>())
+        .map_err(|e| e.to_string())?;
     child.wait().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
 pub(crate) fn set_autostart(on: bool) -> Result<(), String> {
-    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-    let (run, _) = RegKey::predef(HKEY_CURRENT_USER)
-        .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
-        .map_err(|e| e.to_string())?;
+    use winreg::{RegKey, enums::HKEY_CURRENT_USER};
+    let (run, _) =
+        RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run").map_err(|e| e.to_string())?;
     if on {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         run.set_value("Manette Launcher", &format!("\"{}\"", exe.display())).map_err(|e| e.to_string())
@@ -255,7 +303,13 @@ mod tests {
     fn perf_usage_measures_own_process() {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let s = stop.clone();
-        let busy = std::thread::spawn(move || { let mut x = 0u64; while !s.load(std::sync::atomic::Ordering::Relaxed) { x = x.wrapping_add(1); } x });
+        let busy = std::thread::spawn(move || {
+            let mut x = 0u64;
+            while !s.load(std::sync::atomic::Ordering::Relaxed) {
+                x = x.wrapping_add(1);
+            }
+            x
+        });
         let (cpu, ram) = super::perf_usage(1000).unwrap();
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
         busy.join().unwrap();

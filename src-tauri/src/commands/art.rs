@@ -16,7 +16,9 @@ pub(crate) async fn xbox_meta_batch(db: State<'_, Db>, lang: Option<String>) -> 
     let mut found = 0;
     for id in todo {
         let family = id.split('!').next().unwrap_or("").to_string();
-        let Some(art) = tauri::async_runtime::spawn_blocking(move || meta::xbox_catalog(&family, english)).await.map_err(|e| e.to_string())? else {
+        let Some(art) =
+            tauri::async_runtime::spawn_blocking(move || meta::xbox_catalog(&family, english)).await.map_err(|e| e.to_string())?
+        else {
             return Err("Microsoft Store injoignable".into());
         };
         let a = art.unwrap_or_default();
@@ -39,7 +41,8 @@ pub(crate) async fn rename_game(db: State<'_, Db>, game_id: i64, name: String) -
         }
     }
     let keys = igdb_keys(&db);
-    let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&name, keys)).await.map_err(|e| e.to_string())? else {
+    let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&name, keys)).await.map_err(|e| e.to_string())?
+    else {
         return Ok((game_id, false));
     };
     let found = appid.is_some() || other.is_some();
@@ -72,13 +75,21 @@ pub(crate) fn find_meta(name: &str, igdb: Option<(String, String)>) -> Option<Me
     }
 }
 
-pub(crate) fn save_found(conn: &rusqlite::Connection, game_id: i64, appid: Option<String>, other: Option<(String, meta::XboxArt)>) -> Result<(), String> {
+pub(crate) fn save_found(
+    conn: &rusqlite::Connection,
+    game_id: i64,
+    appid: Option<String>,
+    other: Option<(String, meta::XboxArt)>,
+) -> Result<(), String> {
     if let Some((key, art)) = &other {
         save_meta(conn, key, art)?;
     }
-    conn.execute("UPDATE games SET art_appid = ?1, pick = ?2 WHERE id = ?3", rusqlite::params![appid.unwrap_or_default(), other.map(|o| o.0), game_id])
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    conn.execute(
+        "UPDATE games SET art_appid = ?1, pick = ?2 WHERE id = ?3",
+        rusqlite::params![appid.unwrap_or_default(), other.map(|o| o.0), game_id],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
 }
 
 pub(crate) fn igdb_keys(db: &Db) -> Option<(String, String)> {
@@ -94,9 +105,7 @@ pub(crate) async fn igdb_key_set(db: State<'_, Db>, id: String, secret: String) 
         return Err("Twitch a refusé cet ID client ou ce secret".into());
     }
     let conn = db.conn();
-    steamapi::set_secret(&conn, "igdb_id", &id)
-        .and_then(|_| steamapi::set_secret(&conn, "igdb_secret", &secret))
-        .map_err(|e| e.to_string())
+    steamapi::set_secret(&conn, "igdb_id", &id).and_then(|_| steamapi::set_secret(&conn, "igdb_secret", &secret)).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]

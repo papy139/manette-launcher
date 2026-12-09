@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -44,7 +44,8 @@ fn epic_dirs(data: &Path) -> HashMap<String, String> {
     for sub in [r"import-scan\v1-items", "Manifests"] {
         let entries = std::fs::read_dir(data.join(sub));
         for e in entries.into_iter().flatten().filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "item")) {
-            if let Ok(m) = serde_json::from_str::<Manifest>(std::fs::read_to_string(e.path()).unwrap_or_default().trim_start_matches('\u{feff}'))
+            if let Ok(m) =
+                serde_json::from_str::<Manifest>(std::fs::read_to_string(e.path()).unwrap_or_default().trim_start_matches('\u{feff}'))
                 && let Some(folder) = folder(&m.install_location)
             {
                 out.insert(m.app_name, folder);
@@ -53,7 +54,11 @@ fn epic_dirs(data: &Path) -> HashMap<String, String> {
     }
     if let Ok(raw) = std::fs::read_to_string(data.join("installations.jsonl")) {
         for r in raw.lines().filter_map(|l| serde_json::from_str::<Install>(l).ok()) {
-            if r.complete && r.parent_installation_id.is_empty() && !r.artifact_id.is_empty() && let Some(folder) = folder(&r.dir) {
+            if r.complete
+                && r.parent_installation_id.is_empty()
+                && !r.artifact_id.is_empty()
+                && let Some(folder) = folder(&r.dir)
+            {
                 out.insert(r.artifact_id, folder);
             }
         }
@@ -67,18 +72,29 @@ pub fn targets(conn: &Connection, data: &Path) -> Vec<Target> {
         "SELECT s.game_id, s.store, s.store_id, coalesce(s.dir, '') FROM game_sources s
          WHERE s.store NOT IN ('Steam', 'Steam Shortcuts') AND s.installed = 1
          AND NOT EXISTS (SELECT 1 FROM game_sources t WHERE t.game_id = s.game_id AND t.store = 'Steam')",
-    ) else { return vec![] };
+    ) else {
+        return vec![];
+    };
     let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)));
     rows.into_iter()
         .flatten()
         .filter_map(Result::ok)
         .filter_map(|(game, store, id, dir)| {
-            let exe_dir = Path::new(&id).parent().filter(|_| id.to_lowercase().ends_with(".exe")).map(|p| p.display().to_string()).unwrap_or_default();
+            let exe_dir = Path::new(&id)
+                .parent()
+                .filter(|_| id.to_lowercase().ends_with(".exe"))
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
             let needle = match store.as_str() {
                 "Microsoft Store" => format!("\\windowsapps\\{}_", id.split('_').next()?.to_lowercase()),
-                "Xbox" if !dir.to_lowercase().contains("\\xboxgames\\") => format!("\\windowsapps\\{}_", id.split('_').next()?.to_lowercase()),
+                "Xbox" if !dir.to_lowercase().contains("\\xboxgames\\") => {
+                    format!("\\windowsapps\\{}_", id.split('_').next()?.to_lowercase())
+                }
                 "Epic" if dir.is_empty() => dirs.get(&id)?.clone(),
-                _ => [&dir, &exe_dir].into_iter().find_map(|d| folder(&real(d))).or_else(|| (!exe_dir.is_empty()).then(|| real(&id).to_lowercase()))?,
+                _ => [&dir, &exe_dir]
+                    .into_iter()
+                    .find_map(|d| folder(&real(d)))
+                    .or_else(|| (!exe_dir.is_empty()).then(|| real(&id).to_lowercase()))?,
             };
             Some(Target { game, store, needle })
         })
@@ -86,19 +102,42 @@ pub fn targets(conn: &Connection, data: &Path) -> Vec<Target> {
 }
 
 fn real(dir: &str) -> String {
-    std::fs::canonicalize(dir).ok().and_then(|p| p.to_str().map(|s| s.strip_prefix(r"\\?\").unwrap_or(s).to_string())).filter(|s| s.as_bytes().get(1) == Some(&b':')).unwrap_or_else(|| dir.to_string())
+    std::fs::canonicalize(dir)
+        .ok()
+        .and_then(|p| p.to_str().map(|s| s.strip_prefix(r"\\?\").unwrap_or(s).to_string()))
+        .filter(|s| s.as_bytes().get(1) == Some(&b':'))
+        .unwrap_or_else(|| dir.to_string())
 }
 
 pub fn folder(dir: &str) -> Option<String> {
     let d = dir.trim().trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase();
     let parts: Vec<&str> = d.split('\\').filter(|p| !p.is_empty()).collect();
-    const BROAD: [&str; 15] = ["program files", "program files (x86)", "programdata", "windows", "users", "windowsapps", "games", "jeux", "steamapps", "desktop", "bureau", "downloads", "téléchargements", "documents", "onedrive"];
+    const BROAD: [&str; 15] = [
+        "program files",
+        "program files (x86)",
+        "programdata",
+        "windows",
+        "users",
+        "windowsapps",
+        "games",
+        "jeux",
+        "steamapps",
+        "desktop",
+        "bureau",
+        "downloads",
+        "téléchargements",
+        "documents",
+        "onedrive",
+    ];
     let last = *parts.last()?;
-    (parts.len() >= 2 && parts[0].ends_with(':') && !BROAD.contains(&last) && !(parts.len() == 3 && parts[1] == "users")).then(|| format!("{d}\\"))
+    (parts.len() >= 2 && parts[0].ends_with(':') && !BROAD.contains(&last) && !(parts.len() == 3 && parts[1] == "users"))
+        .then(|| format!("{d}\\"))
 }
 
 pub fn running(targets: &[Target], exes: &[String]) -> HashSet<(i64, String)> {
-    let hit = |t: &Target, e: &String| if t.needle.ends_with('\\') && !t.needle.starts_with('\\') { e.starts_with(&t.needle) } else { e.contains(&t.needle) };
+    let hit = |t: &Target, e: &String| {
+        if t.needle.ends_with('\\') && !t.needle.starts_with('\\') { e.starts_with(&t.needle) } else { e.contains(&t.needle) }
+    };
     let mut seen = HashSet::new();
     exes.iter()
         .filter_map(|e| targets.iter().rev().filter(|t| hit(t, e)).max_by_key(|t| t.needle.len()))
@@ -120,8 +159,13 @@ pub fn start(app: tauri::AppHandle, data: PathBuf) {
                 refreshed = Some(Instant::now());
             }
             if !list.is_empty() {
-                sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
-                let exes: Vec<String> = sys.processes().values().filter_map(|p| p.exe()).map(|e| e.to_string_lossy().to_lowercase()).collect();
+                sys.refresh_processes_specifics(
+                    ProcessesToUpdate::All,
+                    true,
+                    ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+                );
+                let exes: Vec<String> =
+                    sys.processes().values().filter_map(|p| p.exe()).map(|e| e.to_string_lossy().to_lowercase()).collect();
                 let now_running = running(&list, &exes);
                 if !now_running.is_empty() {
                     let now = crate::scan::now();
@@ -139,10 +183,14 @@ pub fn start(app: tauri::AppHandle, data: PathBuf) {
                     let _ = app.emit("games-changed", ());
                 }
                 active = now_running;
-                if let Ok(mut r) = RUNNING.lock() { *r = active.iter().map(|(g, _)| *g).collect(); }
+                if let Ok(mut r) = RUNNING.lock() {
+                    *r = active.iter().map(|(g, _)| *g).collect();
+                }
             } else {
                 active.clear();
-                if let Ok(mut r) = RUNNING.lock() { r.clear(); }
+                if let Ok(mut r) = RUNNING.lock() {
+                    r.clear();
+                }
             }
             std::thread::sleep(Duration::from_secs(TICK));
         }
@@ -157,7 +205,16 @@ mod tests {
     fn folders_too_broad_are_refused() {
         assert_eq!(folder(r"D:\Jeux Crack\Moon Sweepers\"), Some(r"d:\jeux crack\moon sweepers\".into()));
         assert_eq!(folder("C:/Riot Games/VALORANT/live"), Some(r"c:\riot games\valorant\live\".into()));
-        for bad in [r"C:\Users\Bob\Desktop", r"C:\Users\Bob\Downloads", r"C:\",r"C:\Program Files", r"D:\Games", r"C:\Users\Bob", r"\\server\share", ""] {
+        for bad in [
+            r"C:\Users\Bob\Desktop",
+            r"C:\Users\Bob\Downloads",
+            r"C:\",
+            r"C:\Program Files",
+            r"D:\Games",
+            r"C:\Users\Bob",
+            r"\\server\share",
+            "",
+        ] {
             assert_eq!(folder(bad), None, "{bad}");
         }
     }
@@ -189,7 +246,7 @@ mod tests {
                 (2, r"d:\jeux\moon\".to_string()),
                 (3, r"d:\jeux\potato\".to_string()),
                 (5, r"c:\program files\x.exe".to_string()),
-                (8,r"\windowsapps\microsoft.foo_".to_string()),
+                (8, r"\windowsapps\microsoft.foo_".to_string()),
                 (9, r"d:\gog\hades\".to_string()),
             ]
         );
@@ -208,7 +265,11 @@ mod tests {
         ];
         assert_eq!(running(&t, &exes), HashSet::from([(1, "Epic".to_string()), (2, "Microsoft Store".to_string())]));
         assert!(running(&t, &["d:\\jeux epic games\\fortnite2\\x.exe".to_string()]).is_empty());
-        let nested = vec![t[0].clone(), Target { game: 3, store: "Manuel".into(), needle: "d:\\jeux epic games\\fortnite\\tools\\".into() }];
-        assert_eq!(running(&nested, &["d:\\jeux epic games\\fortnite\\tools\\editor.exe".to_string()]), HashSet::from([(3, "Manuel".to_string())]));
+        let nested =
+            vec![t[0].clone(), Target { game: 3, store: "Manuel".into(), needle: "d:\\jeux epic games\\fortnite\\tools\\".into() }];
+        assert_eq!(
+            running(&nested, &["d:\\jeux epic games\\fortnite\\tools\\editor.exe".to_string()]),
+            HashSet::from([(3, "Manuel".to_string())])
+        );
     }
 }

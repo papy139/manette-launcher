@@ -1,5 +1,4 @@
-
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -25,7 +24,10 @@ pub struct SteamMeta {
 
 pub fn storage_of(req: &str) -> Option<u64> {
     let text = clean_html(req).to_lowercase();
-    let at = ["storage", "stockage", "hard drive", "hard disk", "espace disque", "disque dur", "espace libre"].iter().filter_map(|k| text.find(k).map(|i| i + k.len())).min()?;
+    let at = ["storage", "stockage", "hard drive", "hard disk", "espace disque", "disque dur", "espace libre"]
+        .iter()
+        .filter_map(|k| text.find(k).map(|i| i + k.len()))
+        .min()?;
     let rest: String = text[at..].chars().take(60).collect();
     let start = rest.find(|c: char| c.is_ascii_digit())?;
     let num: String = rest[start..].chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',').collect();
@@ -89,10 +91,13 @@ pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
     }
     let d = entry.get("data")?;
     let text = |k: &str| d.get(k).and_then(|x| x.as_str()).map(clean_html).unwrap_or_default();
-    let steam_cdn = |u: &&str| u.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).is_some_and(|h| h.ends_with(".steamstatic.com")) && !u.contains(['"', '\\', '(', ')']);
-    let shots = d["screenshots"].as_array().map_or(vec![], |a| {
-        a.iter().filter_map(|s| s["path_full"].as_str()).filter(steam_cdn).take(6).map(String::from).collect()
-    });
+    let steam_cdn = |u: &&str| {
+        u.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).is_some_and(|h| h.ends_with(".steamstatic.com"))
+            && !u.contains(['"', '\\', '(', ')'])
+    };
+    let shots = d["screenshots"]
+        .as_array()
+        .map_or(vec![], |a| a.iter().filter_map(|s| s["path_full"].as_str()).filter(steam_cdn).take(6).map(String::from).collect());
     let movies = d["movies"].as_array().map(|m| m.as_slice()).unwrap_or(&[]);
     let hls = |m: &serde_json::Value| m["hls_h264"].as_str().filter(steam_cdn).map(String::from);
     let trailer = movies
@@ -110,26 +115,20 @@ pub fn parse_appdetails(appid: &str, body: &str) -> Option<SteamMeta> {
     };
     Some(SteamMeta {
         desc: text("short_description"),
-        dev: d["developers"].as_array().map_or(String::new(), |a| {
-            a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")
-        }),
+        dev: d["developers"].as_array().map_or(String::new(), |a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")),
         date: d["release_date"]["date"].as_str().unwrap_or_default().to_string(),
         metacritic: d["metacritic"]["score"].as_u64().map(|s| s as u32),
         shots,
         trailer,
         controller,
-        genres: d["genres"].as_array().map_or(vec![], |a| {
-            a.iter().filter_map(|x| x["description"].as_str()).map(String::from).collect()
-        }),
+        genres: d["genres"].as_array().map_or(vec![], |a| a.iter().filter_map(|x| x["description"].as_str()).map(String::from).collect()),
         storage: d["pc_requirements"]["minimum"].as_str().and_then(storage_of),
     })
 }
 
 pub fn cache_get(conn: &Connection, appid: &str, now: i64) -> Option<SteamMeta> {
     let (json, at): (String, i64) = conn
-        .query_row("SELECT json, fetched_at FROM steam_meta WHERE appid = ?1", [appid], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
+        .query_row("SELECT json, fetched_at FROM steam_meta WHERE appid = ?1", [appid], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .ok()??;
     if now - at > CACHE_SECS {
@@ -140,10 +139,7 @@ pub fn cache_get(conn: &Connection, appid: &str, now: i64) -> Option<SteamMeta> 
 
 pub fn cache_put(conn: &Connection, appid: &str, meta: &SteamMeta, now: i64) {
     let Ok(json) = serde_json::to_string(meta) else { return };
-    let _ = conn.execute(
-        "INSERT OR REPLACE INTO steam_meta (appid, json, fetched_at) VALUES (?1, ?2, ?3)",
-        params![appid, json, now],
-    );
+    let _ = conn.execute("INSERT OR REPLACE INTO steam_meta (appid, json, fetched_at) VALUES (?1, ?2, ?3)", params![appid, json, now]);
 }
 
 static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
@@ -152,16 +148,21 @@ fn get(url: &str) -> Option<String> {
     {
         let mut last = LAST_REQUEST.lock().ok()?;
         if let Some(t) = *last
-            && let Some(wait) = Duration::from_millis(1500).checked_sub(t.elapsed()) {
-                std::thread::sleep(wait);
-            }
+            && let Some(wait) = Duration::from_millis(1500).checked_sub(t.elapsed())
+        {
+            std::thread::sleep(wait);
+        }
         *last = Some(Instant::now());
     }
     fetch_plain(url)
 }
 
 pub fn fetch(appid: &str, lang: &str) -> Result<Option<SteamMeta>, String> {
-    let body = get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}&cc={}", if lang == "french" { "fr" } else { "us" })).ok_or("Steam injoignable")?;
+    let body = get(&format!(
+        "https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}&cc={}",
+        if lang == "french" { "fr" } else { "us" }
+    ))
+    .ok_or("Steam injoignable")?;
     Ok(parse_appdetails(appid, &body))
 }
 
@@ -174,7 +175,10 @@ pub fn parse_assets(json: &str) -> HashMap<String, HashMap<String, String>> {
             .iter()
             .filter_map(|k| {
                 let file = it["assets"][*k].as_str()?;
-                Some((k.to_string(), format!("https://shared.akamai.steamstatic.com/store_item_assets/{}", fmt.replace("${FILENAME}", file))))
+                Some((
+                    k.to_string(),
+                    format!("https://shared.akamai.steamstatic.com/store_item_assets/{}", fmt.replace("${FILENAME}", file)),
+                ))
             })
             .collect();
         out.insert(appid.to_string(), urls);
@@ -193,15 +197,15 @@ pub fn parse_translation(body: &str) -> Option<String> {
 }
 
 pub fn translate(text: &str, to: &str) -> Option<String> {
-    parse_translation(&fetch_plain(&format!("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to}&dt=t&q={}", enc(text)))?)
+    parse_translation(&fetch_plain(&format!(
+        "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to}&dt=t&q={}",
+        enc(text)
+    ))?)
 }
 
 fn get_items(appids: &[String], request: &str) -> Option<String> {
     let ids: Vec<String> = appids.iter().map(|a| format!(r#"{{"appid":{a}}}"#)).collect();
-    let input = format!(
-        r#"{{"ids":[{}],"context":{{"language":"french","country_code":"FR"}},"data_request":{request}}}"#,
-        ids.join(",")
-    );
+    let input = format!(r#"{{"ids":[{}],"context":{{"language":"french","country_code":"FR"}},"data_request":{request}}}"#, ids.join(","));
     fetch_plain(&format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&input)))
 }
 
@@ -225,7 +229,8 @@ fn tag_names() -> Option<std::sync::Arc<HashMap<u64, String>>> {
     if let Some(m) = TAG_NAMES.lock().ok()?.as_ref() {
         return Some(m.clone());
     }
-    let v: serde_json::Value = serde_json::from_str(&fetch_plain("https://api.steampowered.com/IStoreService/GetTagList/v1/?language=french")?).ok()?;
+    let v: serde_json::Value =
+        serde_json::from_str(&fetch_plain("https://api.steampowered.com/IStoreService/GetTagList/v1/?language=french")?).ok()?;
     let m: std::sync::Arc<HashMap<u64, String>> = v["response"]["tags"]
         .as_array()?
         .iter()
@@ -246,7 +251,8 @@ pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> Option<HashMap<St
         }
         let ids: Vec<u64> = it["tagids"].as_array().into_iter().flatten().filter_map(|t| t.as_u64()).collect();
         let tags: Vec<&str> = ids.iter().filter_map(|t| names.get(t).map(|n| n.as_str())).collect();
-        let pads: Vec<u64> = it["categories"]["controller_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
+        let pads: Vec<u64> =
+            it["categories"]["controller_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
         let tagged = |list: &[u64]| list.iter().any(|t| ids.contains(t));
         let controller = if !pads.contains(&28) && !pads.contains(&18) || tagged(&[11123, 1674]) {
             0
@@ -257,23 +263,40 @@ pub fn parse_info(json: &str, names: &HashMap<u64, String>) -> Option<HashMap<St
         } else {
             1
         };
-        let players: Vec<u64> = it["categories"]["supported_player_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
+        let players: Vec<u64> =
+            it["categories"]["supported_player_categoryids"].as_array().into_iter().flatten().filter_map(|c| c.as_u64()).collect();
         let has = |ids: &[u64]| ids.iter().any(|i| players.contains(i));
-        let modes: String = [("S", has(&[2])), ("L", has(&[39]) || has(&[24]) && has(&[9])), ("O", has(&[38]) || has(&[9]) && !has(&[24, 39])), ("P", has(&[37]) || has(&[24]) && has(&[49])), ("V", has(&[36]) || has(&[49]) && !has(&[24, 37]))]
-            .iter()
-            .filter(|(_, on)| *on)
-            .map(|(m, _)| *m)
-            .collect();
+        let modes: String = [
+            ("S", has(&[2])),
+            ("L", has(&[39]) || has(&[24]) && has(&[9])),
+            ("O", has(&[38]) || has(&[9]) && !has(&[24, 39])),
+            ("P", has(&[37]) || has(&[24]) && has(&[49])),
+            ("V", has(&[36]) || has(&[49]) && !has(&[24, 37])),
+        ]
+        .iter()
+        .filter(|(_, on)| *on)
+        .map(|(m, _)| *m)
+        .collect();
         let rev = &it["reviews"]["summary_filtered"];
-        out.insert(appid.to_string(), SteamInfo {
-            tags: tags.join(","),
-            modes,
-            controller,
-            descriptors: it["content_descriptorids"].as_array().into_iter().flatten().filter_map(|d| d.as_u64()).map(|d| d.to_string()).collect::<Vec<_>>().join(","),
-            rev_pct: rev["percent_positive"].as_i64(),
-            rev_count: rev["review_count"].as_i64(),
-            rev_score: rev["review_score"].as_i64(),
-        });
+        out.insert(
+            appid.to_string(),
+            SteamInfo {
+                tags: tags.join(","),
+                modes,
+                controller,
+                descriptors: it["content_descriptorids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|d| d.as_u64())
+                    .map(|d| d.to_string())
+                    .collect::<Vec<_>>()
+                    .join(","),
+                rev_pct: rev["percent_positive"].as_i64(),
+                rev_count: rev["review_count"].as_i64(),
+                rev_score: rev["review_score"].as_i64(),
+            },
+        );
     }
     Some(out)
 }
@@ -335,7 +358,9 @@ pub fn parse_epic_free(json: &str) -> Option<Vec<FreeGame>> {
             .filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
             .unwrap_or("")
             .to_string();
-        let img = |t: &str| e["keyImages"].as_array().and_then(|a| a.iter().find(|i| i["type"] == t)).and_then(|i| i["url"].as_str()).map(String::from);
+        let img = |t: &str| {
+            e["keyImages"].as_array().and_then(|a| a.iter().find(|i| i["type"] == t)).and_then(|i| i["url"].as_str()).map(String::from)
+        };
         let Some(title) = e["title"].as_str() else { continue };
         out.push(FreeGame {
             store: "Epic",
@@ -384,13 +409,15 @@ pub fn parse_steam_free(json: &str, dlc: bool) -> Option<Vec<FreeGame>> {
 }
 
 pub fn steam_base(appid: &str) -> Option<(String, String)> {
-    let v: serde_json::Value = serde_json::from_str(&get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic"))?).ok()?;
+    let v: serde_json::Value =
+        serde_json::from_str(&get(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic"))?).ok()?;
     let g = &v[appid]["data"]["fullgame"];
     Some((g["appid"].as_str()?.to_string(), g["name"].as_str()?.to_string()))
 }
 
 pub fn steam_free() -> Option<Vec<FreeGame>> {
-    let url = |cat: u32| format!("https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1={cat}&json=1&cc=FR&l=french");
+    let url =
+        |cat: u32| format!("https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1={cat}&json=1&cc=FR&l=french");
     let mut all = parse_steam_free(&fetch_plain(&url(998))?, false)?;
     all.extend(fetch_plain(&url(21)).and_then(|j| parse_steam_free(&j, true)).unwrap_or_default());
     Some(all)
@@ -407,10 +434,22 @@ pub struct XboxArt {
 }
 
 const XBOX_GENRES: [(&str, &str); 17] = [
-    ("Action & adventure", "Action et aventure"), ("Shooter", "Tir"), ("Role playing", "RPG"), ("Strategy", "Stratégie"),
-    ("Simulation", "Simulation"), ("Sports", "Sport"), ("Racing & flying", "Course"), ("Puzzle & trivia", "Casse-tête"),
-    ("Platformer", "Plateforme"), ("Fighting", "Combat"), ("Family & kids", "Famille"), ("Card & board", "Jeu de cartes"),
-    ("Music", "Rythme"), ("Multi-Player Online Battle Arena", "MOBA"), ("Classics", "Arcade"), ("Educational", "Éducatif"),
+    ("Action & adventure", "Action et aventure"),
+    ("Shooter", "Tir"),
+    ("Role playing", "RPG"),
+    ("Strategy", "Stratégie"),
+    ("Simulation", "Simulation"),
+    ("Sports", "Sport"),
+    ("Racing & flying", "Course"),
+    ("Puzzle & trivia", "Casse-tête"),
+    ("Platformer", "Plateforme"),
+    ("Fighting", "Combat"),
+    ("Family & kids", "Famille"),
+    ("Card & board", "Jeu de cartes"),
+    ("Music", "Rythme"),
+    ("Multi-Player Online Battle Arena", "MOBA"),
+    ("Classics", "Arcade"),
+    ("Educational", "Éducatif"),
     ("Word", "Jeu de société"),
 ];
 
@@ -437,9 +476,11 @@ pub fn parse_xbox_catalog(json: &str) -> Option<XboxArt> {
         return None;
     }
     let img = |purpose: &str| {
-        l["Images"].as_array().and_then(|a| a.iter().find(|i| i["ImagePurpose"] == purpose)).and_then(|i| i["Uri"].as_str()).map(|u| {
-            if u.starts_with("//") { format!("https:{u}") } else { u.to_string() }
-        })
+        l["Images"]
+            .as_array()
+            .and_then(|a| a.iter().find(|i| i["ImagePurpose"] == purpose))
+            .and_then(|i| i["Uri"].as_str())
+            .map(|u| if u.starts_with("//") { format!("https:{u}") } else { u.to_string() })
     };
     let text = |k: &str| l[k].as_str().map(str::trim).filter(|s| !s.is_empty());
     let about = text("ShortDescription").or_else(|| text("ProductDescription")).map(|s| s.chars().take(700).collect());
@@ -465,7 +506,9 @@ pub fn xbox_catalog(family: &str, english: bool) -> Option<Option<XboxArt>> {
 }
 
 pub fn epic_free() -> Option<Vec<FreeGame>> {
-    parse_epic_free(&fetch_plain("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=fr&country=FR&allowCountries=FR")?)
+    parse_epic_free(&fetch_plain(
+        "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=fr&country=FR&allowCountries=FR",
+    )?)
 }
 
 #[derive(Deserialize)]
@@ -479,10 +522,28 @@ struct SearchItem {
 }
 
 const EDITIONS: [&str; 22] = [
-    "gameoftheyearedition", "gameoftheyear", "gotyedition", "goty", "definitiveedition", "completeedition",
-    "digitaldeluxeedition", "deluxeedition", "ultimateedition", "standardedition", "enhancededition", "specialedition",
-    "goldedition", "premiumedition", "anniversaryedition", "directorscut", "enhanced", "complete", "legacy", "edition",
-    "pcedition", "windowsedition",
+    "gameoftheyearedition",
+    "gameoftheyear",
+    "gotyedition",
+    "goty",
+    "definitiveedition",
+    "completeedition",
+    "digitaldeluxeedition",
+    "deluxeedition",
+    "ultimateedition",
+    "standardedition",
+    "enhancededition",
+    "specialedition",
+    "goldedition",
+    "premiumedition",
+    "anniversaryedition",
+    "directorscut",
+    "enhanced",
+    "complete",
+    "legacy",
+    "edition",
+    "pcedition",
+    "windowsedition",
 ];
 
 pub fn core_name(name: &str) -> String {
@@ -495,7 +556,8 @@ pub fn core_name(name: &str) -> String {
 
 fn search_term(name: &str) -> String {
     let core = core_name(name);
-    let mut words: Vec<String> = name.split_whitespace().map(|w| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>()).filter(|w| !w.is_empty()).collect();
+    let mut words: Vec<String> =
+        name.split_whitespace().map(|w| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>()).filter(|w| !w.is_empty()).collect();
     let all = words.join(" ");
     while !words.is_empty() && crate::db::normalize(&words.concat()) != core {
         words.pop();
@@ -510,7 +572,10 @@ pub fn parse_search(json: &str, name: &str) -> Option<Option<String>> {
 }
 
 pub(crate) fn enc(s: &str) -> String {
-    s.trim().bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+    s.trim()
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
 }
 
 fn search_json(term: &str) -> Option<String> {
@@ -523,7 +588,10 @@ fn market(english: bool) -> (&'static str, &'static str) {
 
 pub fn parse_ms_search(json: &str) -> Vec<(String, String)> {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
-    v["Results"].as_array().into_iter().flatten()
+    v["Results"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .flat_map(|r| r["Products"].as_array().into_iter().flatten())
         .filter(|p| p["Type"] == "Game")
         .filter_map(|p| Some((format!("ms:{}", p["ProductId"].as_str()?), p["Title"].as_str()?.to_string())))
@@ -548,13 +616,23 @@ pub fn parse_wiki(json: &str, english: bool) -> Vec<WikiPage> {
     let (game, series) = if english { ("video game", "series") } else { ("jeu vidéo", "série") };
     let mut pages: Vec<&serde_json::Value> = v["query"]["pages"].as_object().into_iter().flat_map(|o| o.values()).collect();
     pages.sort_by_key(|p| p["index"].as_i64().unwrap_or(0));
-    pages.into_iter()
-        .filter(|p| p["description"].as_str().is_some_and(|d| { let d = d.to_lowercase(); d.contains(game) && !d.contains(series) }))
-        .filter_map(|p| Some(WikiPage {
-            title: p["title"].as_str()?.to_string(),
-            extract: p["extract"].as_str().map(|s| s.trim().chars().take(700).collect::<String>()).filter(|s| !s.is_empty()),
-            image: p["original"]["source"].as_str().map(|s| (s.to_string(), p["original"]["width"].as_u64().unwrap_or(0), p["original"]["height"].as_u64().unwrap_or(0))),
-        }))
+    pages
+        .into_iter()
+        .filter(|p| {
+            p["description"].as_str().is_some_and(|d| {
+                let d = d.to_lowercase();
+                d.contains(game) && !d.contains(series)
+            })
+        })
+        .filter_map(|p| {
+            Some(WikiPage {
+                title: p["title"].as_str()?.to_string(),
+                extract: p["extract"].as_str().map(|s| s.trim().chars().take(700).collect::<String>()).filter(|s| !s.is_empty()),
+                image: p["original"]["source"]
+                    .as_str()
+                    .map(|s| (s.to_string(), p["original"]["width"].as_u64().unwrap_or(0), p["original"]["height"].as_u64().unwrap_or(0))),
+            })
+        })
         .collect()
 }
 
@@ -563,7 +641,11 @@ fn wiki(query: &str, english: bool) -> Vec<WikiPage> {
         "https://{}.wikipedia.org/w/api.php?action=query&format=json&prop=description%7Cextracts%7Cpageimages&exintro=1&explaintext=1&exlimit=max&piprop=original&{query}",
         if english { "en" } else { "fr" }
     );
-    agent().get(&url).header("User-Agent", concat!("ManetteLauncher/", env!("CARGO_PKG_VERSION"))).call().ok()
+    agent()
+        .get(&url)
+        .header("User-Agent", concat!("ManetteLauncher/", env!("CARGO_PKG_VERSION")))
+        .call()
+        .ok()
         .and_then(|mut r| r.body_mut().read_to_string().ok())
         .map_or_else(Vec::new, |b| parse_wiki(&b, english))
 }
@@ -579,14 +661,28 @@ pub fn wiki_search(name: &str, english: bool) -> Vec<(String, String)> {
 static IGDB_TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
 const IGDB_GENRES: [(&str, &str); 17] = [
-    ("Shooter", "Tir"), ("Platform", "Plateforme"), ("Role-playing (RPG)", "RPG"), ("Strategy", "Stratégie"),
-    ("Real Time Strategy (RTS)", "Stratégie"), ("Turn-based strategy (TBS)", "Stratégie"), ("Tactical", "Stratégie"),
-    ("Simulator", "Simulation"), ("Sport", "Sport"), ("Racing", "Course"), ("Puzzle", "Casse-tête"), ("Fighting", "Combat"),
-    ("Hack and slash/Beat 'em up", "Combat"), ("Music", "Rythme"), ("MOBA", "MOBA"), ("Card & Board Game", "Jeu de cartes"),
+    ("Shooter", "Tir"),
+    ("Platform", "Plateforme"),
+    ("Role-playing (RPG)", "RPG"),
+    ("Strategy", "Stratégie"),
+    ("Real Time Strategy (RTS)", "Stratégie"),
+    ("Turn-based strategy (TBS)", "Stratégie"),
+    ("Tactical", "Stratégie"),
+    ("Simulator", "Simulation"),
+    ("Sport", "Sport"),
+    ("Racing", "Course"),
+    ("Puzzle", "Casse-tête"),
+    ("Fighting", "Combat"),
+    ("Hack and slash/Beat 'em up", "Combat"),
+    ("Music", "Rythme"),
+    ("MOBA", "MOBA"),
+    ("Card & Board Game", "Jeu de cartes"),
     ("Adventure", "Action et aventure"),
 ];
 
-static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).https_only(true).max_redirects(3).build().into());
+static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| {
+    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).https_only(true).max_redirects(3).build().into()
+});
 
 pub(crate) fn agent() -> ureq::Agent {
     AGENT.clone()
@@ -616,7 +712,12 @@ fn igdb(id: &str, secret: &str, query: &str) -> Option<serde_json::Value> {
             }
             t.clone()?
         };
-        match agent().post("https://api.igdb.com/v4/games").header("Client-ID", id).header("Authorization", &format!("Bearer {token}")).send(query) {
+        match agent()
+            .post("https://api.igdb.com/v4/games")
+            .header("Client-ID", id)
+            .header("Authorization", &format!("Bearer {token}"))
+            .send(query)
+        {
             Ok(mut r) => return serde_json::from_str(&r.body_mut().read_to_string().ok()?).ok(),
             Err(ureq::Error::StatusCode(401)) => *IGDB_TOKEN.lock().ok()? = None,
             Err(_) => return None,
@@ -627,7 +728,10 @@ fn igdb(id: &str, secret: &str, query: &str) -> Option<serde_json::Value> {
 
 pub fn igdb_search(id: &str, secret: &str, name: &str) -> Vec<(String, String)> {
     let q = format!("search \"{}\"; fields name; where version_parent = null; limit 3;", name.replace(['"', '\\'], ""));
-    igdb(id, secret, &q).and_then(|v| v.as_array().cloned()).unwrap_or_default().iter()
+    igdb(id, secret, &q)
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
         .filter_map(|g| Some((format!("igdb:{}", g["id"].as_u64()?), g["name"].as_str()?.to_string())))
         .collect()
 }
@@ -643,14 +747,19 @@ pub fn parse_igdb_game(v: &serde_json::Value) -> Option<XboxArt> {
         tall: img("cover_big_2x", g["cover"]["image_id"].as_str()),
         wide: img("1080p", first("artworks").or(first("screenshots"))),
         about: g["summary"].as_str().map(|s| s.trim().chars().take(700).collect()),
-        genre: g["genres"].as_array().into_iter().flatten().find_map(|x| IGDB_GENRES.iter().find(|(k, _)| x["name"] == *k).map(|(_, v)| *v)),
+        genre: g["genres"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|x| IGDB_GENRES.iter().find(|(k, _)| x["name"] == *k).map(|(_, v)| *v)),
         rev_pct: g["total_rating"].as_f64().map(|r| r.round() as i64),
         rev_count: g["total_rating_count"].as_i64(),
     })
 }
 
 pub fn igdb_steam(v: &serde_json::Value) -> Option<String> {
-    ["websites", "external_games"].iter()
+    ["websites", "external_games"]
+        .iter()
         .flat_map(|k| v[0][*k].as_array().into_iter().flatten())
         .filter_map(|w| w["url"].as_str()?.split("store.steampowered.com/app/").nth(1))
         .map(|r| r.chars().take_while(char::is_ascii_digit).collect::<String>())
@@ -659,7 +768,13 @@ pub fn igdb_steam(v: &serde_json::Value) -> Option<String> {
 
 pub fn igdb_meta(id: &str, secret: &str, game: &str) -> Option<(XboxArt, Option<String>)> {
     let game: u64 = game.parse().ok()?;
-    let v = igdb(id, secret, &format!("fields summary,cover.image_id,artworks.image_id,screenshots.image_id,genres.name,total_rating,total_rating_count,websites.url,external_games.url; where id = {game};"))?;
+    let v = igdb(
+        id,
+        secret,
+        &format!(
+            "fields summary,cover.image_id,artworks.image_id,screenshots.image_id,genres.name,total_rating,total_rating_count,websites.url,external_games.url; where id = {game};"
+        ),
+    )?;
     Some((parse_igdb_game(&v)?, igdb_steam(&v)))
 }
 
@@ -673,7 +788,10 @@ pub fn igdb_exact(id: &str, secret: &str, name: &str) -> Option<(String, XboxArt
 pub fn store_meta(id: &str, english: bool) -> Option<XboxArt> {
     if let Some(ms) = id.strip_prefix("ms:") {
         let (m, l) = market(english);
-        return parse_xbox_catalog(&fetch_plain(&format!("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market={m}&languages={l}&fieldsTemplate=details", enc(ms)))?);
+        return parse_xbox_catalog(&fetch_plain(&format!(
+            "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market={m}&languages={l}&fieldsTemplate=details",
+            enc(ms)
+        ))?);
     }
     let p = wiki(&format!("titles={}", enc(id.strip_prefix("wiki:")?)), english).into_iter().next()?;
     let (tall, wide) = match p.image {
@@ -721,7 +839,9 @@ mod info_tests {
     #[test]
     fn controller_level_follows_support_and_genre() {
         let pad = |tags: &str, cats: &str| {
-            let body = format!(r#"{{"response":{{"store_items":[{{"appid":1,"success":1,"tagids":[{tags}],"categories":{{"controller_categoryids":[{cats}]}}}}]}}}}"#);
+            let body = format!(
+                r#"{{"response":{{"store_items":[{{"appid":1,"success":1,"tagids":[{tags}],"categories":{{"controller_categoryids":[{cats}]}}}}]}}}}"#
+            );
             parse_info(&body, &HashMap::new()).unwrap()["1"].controller
         };
         assert_eq!(pad("599,1644,3968,699", "55,57,18"), 3);
@@ -739,8 +859,11 @@ mod info_tests {
 
     #[test]
     fn igdb_game() {
-        let v: serde_json::Value = serde_json::from_str(r#"[{"id":1,"summary":" Un jeu ","cover":{"image_id":"co1"},"screenshots":[{"image_id":"sc1"}],
-            "genres":[{"name":"Indie"},{"name":"Platform"}],"total_rating":84.6,"total_rating_count":120}]"#).unwrap();
+        let v: serde_json::Value = serde_json::from_str(
+            r#"[{"id":1,"summary":" Un jeu ","cover":{"image_id":"co1"},"screenshots":[{"image_id":"sc1"}],
+            "genres":[{"name":"Indie"},{"name":"Platform"}],"total_rating":84.6,"total_rating_count":120}]"#,
+        )
+        .unwrap();
         let a = parse_igdb_game(&v).unwrap();
         assert_eq!(a.tall.as_deref(), Some("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1.jpg"));
         assert_eq!(a.wide.as_deref(), Some("https://images.igdb.com/igdb/image/upload/t_1080p/sc1.jpg"));
@@ -759,7 +882,10 @@ mod info_tests {
             "5":{"index":1,"title":"Rayman (série de jeux vidéo)","description":"série de jeux vidéo"},"7":{"index":3,"title":"Rayman (personnage)","description":"personnage"}}}}"#;
         let p = parse_wiki(wk, false);
         assert_eq!(p.len(), 1);
-        assert_eq!((p[0].title.as_str(), p[0].extract.as_deref(), p[0].image.as_ref().map(|i| i.2)), ("Rayman 2", Some("Un jeu."), Some(357)));
+        assert_eq!(
+            (p[0].title.as_str(), p[0].extract.as_deref(), p[0].image.as_ref().map(|i| i.2)),
+            ("Rayman 2", Some("Un jeu."), Some(357))
+        );
     }
 
     #[test]
@@ -769,9 +895,15 @@ mod info_tests {
             "Properties":{"Category":"Action & adventure"},
             "MarketProperties":[{"UsageData":[{"AggregateTimeSpan":"7Days","AverageRating":2.0,"RatingCount":5},{"AggregateTimeSpan":"AllTime","AverageRating":4.0,"RatingCount":616179}]}]}]}"#;
         let a = parse_xbox_catalog(json).unwrap();
-        assert_eq!((a.tall.as_deref(), a.wide.as_deref(), a.about.as_deref()), (Some("https://a/box"), Some("https://a/hero"), Some("Jeux")));
+        assert_eq!(
+            (a.tall.as_deref(), a.wide.as_deref(), a.about.as_deref()),
+            (Some("https://a/box"), Some("https://a/hero"), Some("Jeux"))
+        );
         assert_eq!((a.genre, a.rev_pct, a.rev_count), (Some("Action et aventure"), Some(75), Some(616179)));
-        assert_eq!((review_score(75, 616179), review_score(96, 600), review_score(90, 5), review_score(10, 800)), (Some(6), Some(9), None, Some(1)));
+        assert_eq!(
+            (review_score(75, 616179), review_score(96, 600), review_score(90, 5), review_score(10, 800)),
+            (Some(6), Some(9), None, Some(1))
+        );
         assert_eq!(parse_xbox_catalog(r#"{"Products":[]}"#), None);
     }
 
@@ -812,7 +944,10 @@ mod tests {
     #[test]
     fn storage_from_requirements() {
         assert_eq!(storage_of("<strong>Storage:</strong> 50 GB available space"), Some(50 << 30));
-        assert_eq!(storage_of("<strong>Espace disque :</strong> 1,5 GB d'espace disque disponible"), Some((1.5 * (1u64 << 30) as f64) as u64));
+        assert_eq!(
+            storage_of("<strong>Espace disque :</strong> 1,5 GB d'espace disque disponible"),
+            Some((1.5 * (1u64 << 30) as f64) as u64)
+        );
         assert_eq!(storage_of("Stockage : 500 MB d'espace disque disponible"), Some(500 << 20));
         assert_eq!(storage_of("Memory: 8 GB RAM"), None);
     }
@@ -831,7 +966,10 @@ mod tests {
               {{"name":"Launch Trailer","hls_h264":"https://video.akamai.steamstatic.com/trailer.m3u8"}}],
             "categories":[{categories}]
             }}}}}}"#,
-            s = (1..=8).map(|i| format!(r#"{{"path_full":"https://shared.akamai.steamstatic.com/{i}.jpg"}}"#)).collect::<Vec<_>>().join(",")
+            s = (1..=8)
+                .map(|i| format!(r#"{{"path_full":"https://shared.akamai.steamstatic.com/{i}.jpg"}}"#))
+                .collect::<Vec<_>>()
+                .join(",")
         )
     }
 
@@ -858,7 +996,8 @@ mod tests {
 
     #[test]
     fn trailer_falls_back_to_first_movie() {
-        let body = r#"{"1":{"success":true,"data":{"movies":[{"name":"Gameplay","hls_h264":"https://video.akamai.steamstatic.com/a.m3u8"}]}}}"#;
+        let body =
+            r#"{"1":{"success":true,"data":{"movies":[{"name":"Gameplay","hls_h264":"https://video.akamai.steamstatic.com/a.m3u8"}]}}}"#;
         let m = parse_appdetails("1", body).unwrap();
         assert_eq!(m.trailer.as_deref(), Some("https://video.akamai.steamstatic.com/a.m3u8"));
         let evil = r#"{"1":{"success":true,"data":{"movies":[{"name":"Trailer","hls_h264":"https://evil.com/a.m3u8"}],"screenshots":[{"path_full":"http://shared.akamai.steamstatic.com/1.jpg"},{"path_full":"https://x.steamstatic.com.evil.com/2.jpg"},{"path_full":"https://evil.com#.steamstatic.com/4.jpg"},{"path_full":"https://evil.com?.steamstatic.com/5.jpg"},{"path_full":"https://shared.akamai.steamstatic.com/3.jpg\") url(\"x"}]}}}"#;
@@ -880,7 +1019,10 @@ mod tests {
             {"id":480,"success":15}]}}"#;
         let a = parse_assets(json);
         assert_eq!(a.len(), 1);
-        assert_eq!(a["2694490"]["library_capsule"], "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2694490/c7c5/library_capsule.jpg?t=1");
+        assert_eq!(
+            a["2694490"]["library_capsule"],
+            "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2694490/c7c5/library_capsule.jpg?t=1"
+        );
         assert!(!a["2694490"].contains_key("library_hero"));
         assert!(parse_assets("pas du json").is_empty());
     }

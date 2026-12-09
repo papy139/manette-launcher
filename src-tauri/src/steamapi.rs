@@ -1,5 +1,5 @@
 use crate::scan::Played;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
 const KEY: &str = "steam_api_key";
@@ -16,8 +16,24 @@ struct Blob {
 
 #[link(name = "crypt32")]
 unsafe extern "system" {
-    fn CryptProtectData(input: *const Blob, desc: *const u16, entropy: *const Blob, reserved: *const u8, prompt: *const u8, flags: u32, out: *mut Blob) -> i32;
-    fn CryptUnprotectData(input: *const Blob, desc: *mut *mut u16, entropy: *const Blob, reserved: *const u8, prompt: *const u8, flags: u32, out: *mut Blob) -> i32;
+    fn CryptProtectData(
+        input: *const Blob,
+        desc: *const u16,
+        entropy: *const Blob,
+        reserved: *const u8,
+        prompt: *const u8,
+        flags: u32,
+        out: *mut Blob,
+    ) -> i32;
+    fn CryptUnprotectData(
+        input: *const Blob,
+        desc: *mut *mut u16,
+        entropy: *const Blob,
+        reserved: *const u8,
+        prompt: *const u8,
+        flags: u32,
+        out: *mut Blob,
+    ) -> i32;
 }
 
 #[link(name = "kernel32")]
@@ -96,7 +112,11 @@ pub fn persona_from(loginusers: &str) -> Option<String> {
     let id = steam_id_from(loginusers)?;
     let toks: Vec<&str> = loginusers.split('"').skip(1).step_by(2).collect();
     let at = toks.iter().position(|t| *t == id)?;
-    toks[at + 1..].windows(2).take_while(|w| !(w[0].len() == 17 && w[0].starts_with("7656"))).find(|w| w[0].eq_ignore_ascii_case("PersonaName")).map(|w| w[1].to_string())
+    toks[at + 1..]
+        .windows(2)
+        .take_while(|w| !(w[0].len() == 17 && w[0].starts_with("7656")))
+        .find(|w| w[0].eq_ignore_ascii_case("PersonaName"))
+        .map(|w| w[1].to_string())
 }
 
 fn loginusers() -> Option<String> {
@@ -135,7 +155,8 @@ struct OwnedGame {
 pub fn parse_owned(json: &str) -> Option<crate::scan::Owned> {
     let r: Resp = serde_json::from_str(json).ok()?;
     let names = r.response.games.iter().filter(|g| !g.name.is_empty()).map(|g| (g.appid, (g.name.clone(), "game".to_string()))).collect();
-    let played = r.response.games.into_iter().map(|g| Played { appid: g.appid, minutes: g.playtime_forever, last: g.rtime_last_played }).collect();
+    let played =
+        r.response.games.into_iter().map(|g| Played { appid: g.appid, minutes: g.playtime_forever, last: g.rtime_last_played }).collect();
     Some((played, names))
 }
 
@@ -151,7 +172,9 @@ pub fn fetch_owned(key: &str, steamid: &str) -> Result<crate::scan::Owned, Strin
     };
     let (played, names) = parse_owned(&body).ok_or("Réponse de Steam illisible")?;
     if played.is_empty() {
-        return Err("Steam renvoie une liste vide : mettez « Détails des jeux » en public dans la confidentialité de votre profil Steam".into());
+        return Err(
+            "Steam renvoie une liste vide : mettez « Détails des jeux » en public dans la confidentialité de votre profil Steam".into()
+        );
     }
     Ok((played, names))
 }
@@ -192,7 +215,10 @@ mod tests {
         let two = r#""users" { "76561190000000001" { "PersonaName" "Alice" "MostRecent" "0" } "76561190000000002" { "PersonaName" "Bob" "MostRecent" "1" } }"#;
         assert_eq!(persona_from(two).as_deref(), Some("Bob"));
         assert_eq!(persona_from(r#""users" { "76561190000000001" { "PersonaName" "Alice" } }"#).as_deref(), Some("Alice"));
-        assert_eq!(persona_from(r#""users" { "76561190000000001" { "MostRecent" "1" } "76561190000000002" { "PersonaName" "Bob" } }"#), None);
+        assert_eq!(
+            persona_from(r#""users" { "76561190000000001" { "MostRecent" "1" } "76561190000000002" { "PersonaName" "Bob" } }"#),
+            None
+        );
     }
 
     #[test]

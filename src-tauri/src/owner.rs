@@ -4,9 +4,26 @@ use std::ptr::null_mut;
 
 #[link(name = "advapi32")]
 unsafe extern "system" {
-    fn GetNamedSecurityInfoW(name: *const u16, kind: i32, info: u32, owner: *mut *mut u8, group: *mut *mut u8, dacl: *mut *mut u8, sacl: *mut *mut u8, sd: *mut *mut u8) -> u32;
+    fn GetNamedSecurityInfoW(
+        name: *const u16,
+        kind: i32,
+        info: u32,
+        owner: *mut *mut u8,
+        group: *mut *mut u8,
+        dacl: *mut *mut u8,
+        sacl: *mut *mut u8,
+        sd: *mut *mut u8,
+    ) -> u32;
     fn ConvertSidToStringSidW(sid: *mut u8, out: *mut *mut u16) -> i32;
-    fn LookupAccountSidW(system: *const u16, sid: *mut u8, name: *mut u16, name_len: *mut u32, domain: *mut u16, domain_len: *mut u32, usage: *mut i32) -> i32;
+    fn LookupAccountSidW(
+        system: *const u16,
+        sid: *mut u8,
+        name: *mut u16,
+        name_len: *mut u32,
+        domain: *mut u16,
+        domain_len: *mut u32,
+        usage: *mut i32,
+    ) -> i32;
     fn OpenProcessToken(process: isize, access: u32, token: *mut isize) -> i32;
     fn GetTokenInformation(token: isize, class: i32, info: *mut u8, len: u32, ret: *mut u32) -> i32;
 }
@@ -55,7 +72,9 @@ fn trusted(sid: &str) -> bool {
 fn account_exists(sid: *mut u8) -> bool {
     let (mut name, mut domain) = ([0u16; 256], [0u16; 256]);
     let (mut name_len, mut domain_len, mut usage) = (256u32, 256u32, 0i32);
-    unsafe { LookupAccountSidW(std::ptr::null(), sid, name.as_mut_ptr(), &mut name_len, domain.as_mut_ptr(), &mut domain_len, &mut usage) != 0 }
+    unsafe {
+        LookupAccountSidW(std::ptr::null(), sid, name.as_mut_ptr(), &mut name_len, domain.as_mut_ptr(), &mut domain_len, &mut usage) != 0
+    }
 }
 
 pub fn owned_by_other(path: &Path) -> bool {

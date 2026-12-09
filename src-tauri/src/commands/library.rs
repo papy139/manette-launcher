@@ -60,16 +60,26 @@ pub(crate) async fn sizes_batch(db: State<'_, Db>) -> Result<usize, String> {
             .map(|data| scan::appinfo_sizes(&data, &wanted, &steam_language()));
         let steam = if sizes.is_some() { steam } else { vec![] };
         let sizes = sizes.unwrap_or_default();
-        let steam_sizes: Vec<(String, i64)> = steam.into_iter().map(|a| {
-            let size = a.parse().ok().and_then(|n: u32| sizes.get(&n).copied()).unwrap_or(0);
-            (a, size)
-        }).collect();
-        let dir_sizes: Vec<(String, String, i64)> = dirs.into_iter().filter_map(|(store, id, dir)| {
-            let dir = if dir.is_empty() { std::path::Path::new(&id).parent().map(|p| p.display().to_string()).unwrap_or_default() } else { dir };
-            let dir = track::folder(&dir).unwrap_or_default();
-            let size = if dir.is_empty() { 0 } else { scan::dir_size(std::path::Path::new(&dir)) as i64 };
-            (size > 0 || dir.is_empty()).then_some((store, id, size))
-        }).collect();
+        let steam_sizes: Vec<(String, i64)> = steam
+            .into_iter()
+            .map(|a| {
+                let size = a.parse().ok().and_then(|n: u32| sizes.get(&n).copied()).unwrap_or(0);
+                (a, size)
+            })
+            .collect();
+        let dir_sizes: Vec<(String, String, i64)> = dirs
+            .into_iter()
+            .filter_map(|(store, id, dir)| {
+                let dir = if dir.is_empty() {
+                    std::path::Path::new(&id).parent().map(|p| p.display().to_string()).unwrap_or_default()
+                } else {
+                    dir
+                };
+                let dir = track::folder(&dir).unwrap_or_default();
+                let size = if dir.is_empty() { 0 } else { scan::dir_size(std::path::Path::new(&dir)) as i64 };
+                (size > 0 || dir.is_empty()).then_some((store, id, size))
+            })
+            .collect();
         (steam_sizes, dir_sizes)
     })
     .await
@@ -78,7 +88,10 @@ pub(crate) async fn sizes_batch(db: State<'_, Db>) -> Result<usize, String> {
     let n = steam_sizes.len() + dir_sizes.len();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     for (id, size) in steam_sizes {
-        let _ = tx.execute("UPDATE game_sources SET size = ?2 WHERE store = 'Steam' AND store_id = ?1 AND installed = 0", rusqlite::params![id, size]);
+        let _ = tx.execute(
+            "UPDATE game_sources SET size = ?2 WHERE store = 'Steam' AND store_id = ?1 AND installed = 0",
+            rusqlite::params![id, size],
+        );
     }
     for (store, id, size) in dir_sizes {
         let _ = tx.execute("UPDATE game_sources SET size = ?3 WHERE store = ?1 AND store_id = ?2", rusqlite::params![store, id, size]);
@@ -101,7 +114,14 @@ pub(crate) async fn est_size_batch(db: State<'_, Db>) -> Result<usize, String> {
     }
     let ids = todo.clone();
     let sizes: Vec<(String, i64)> = tauri::async_runtime::spawn_blocking(move || {
-        ids.into_iter().map_while(|a| meta::fetch(&a, "english").ok().map(|m| { let s = m.and_then(|m| m.storage).unwrap_or(0) as i64; (a, s) })).collect()
+        ids.into_iter()
+            .map_while(|a| {
+                meta::fetch(&a, "english").ok().map(|m| {
+                    let s = m.and_then(|m| m.storage).unwrap_or(0) as i64;
+                    (a, s)
+                })
+            })
+            .collect()
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -118,7 +138,8 @@ pub(crate) async fn est_size_batch(db: State<'_, Db>) -> Result<usize, String> {
 #[tauri::command]
 pub(crate) async fn add_game_exe(app: tauri::AppHandle, db: State<'_, Db>) -> Result<Option<i64>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let Some(file) = app.dialog().file().set_title("Choisir le programme du jeu (.exe)").add_filter("Jeu", &["exe"]).blocking_pick_file() else {
+    let Some(file) = app.dialog().file().set_title("Choisir le programme du jeu (.exe)").add_filter("Jeu", &["exe"]).blocking_pick_file()
+    else {
         return Ok(None);
     };
     let path = file.into_path().map_err(|e| e.to_string())?;
@@ -126,13 +147,16 @@ pub(crate) async fn add_game_exe(app: tauri::AppHandle, db: State<'_, Db>) -> Re
     let mut conn = db.conn();
     let path = path.to_string_lossy();
     scan::add_manual(&mut conn, &path, &name).map_err(|e| e.to_string())?;
-    conn.query_row("SELECT game_id FROM game_sources WHERE store = 'Manuel' AND store_id = ?1", [&*path], |r| r.get(0)).map(Some).map_err(|e| e.to_string())
+    conn.query_row("SELECT game_id FROM game_sources WHERE store = 'Manuel' AND store_id = ?1", [&*path], |r| r.get(0))
+        .map(Some)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub(crate) async fn set_game_exe(app: tauri::AppHandle, db: State<'_, Db>, game_id: i64) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
-    let Some(file) = app.dialog().file().set_title("Choisir le programme du jeu (.exe)").add_filter("Jeu", &["exe"]).blocking_pick_file() else {
+    let Some(file) = app.dialog().file().set_title("Choisir le programme du jeu (.exe)").add_filter("Jeu", &["exe"]).blocking_pick_file()
+    else {
         return Ok(false);
     };
     let path = file.into_path().map_err(|e| e.to_string())?;
@@ -187,7 +211,13 @@ pub(crate) async fn exe_icon(app: tauri::AppHandle, path: String) -> Result<Stri
 #[tauri::command]
 pub(crate) async fn pick_image(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
     use tauri_plugin_dialog::DialogExt;
-    let Some(file) = app.dialog().file().set_title("Choisir une image").add_filter("Image", &["png", "jpg", "jpeg", "webp", "bmp", "gif"]).blocking_pick_file() else {
+    let Some(file) = app
+        .dialog()
+        .file()
+        .set_title("Choisir une image")
+        .add_filter("Image", &["png", "jpg", "jpeg", "webp", "bmp", "gif"])
+        .blocking_pick_file()
+    else {
         return Ok(tauri::ipc::Response::new(Vec::new()));
     };
     let path = file.into_path().map_err(|e| e.to_string())?;
@@ -204,10 +234,12 @@ pub(crate) fn set_game_extra(db: State<Db>, game_id: i64, art: Option<String>, n
         if !(art.is_empty() || art.starts_with("data:image/")) {
             return Err("image refusée".into());
         }
-        conn.execute("UPDATE games SET custom_art = NULLIF(?1, '') WHERE id = ?2", rusqlite::params![art, game_id]).map_err(|e| e.to_string())?;
+        conn.execute("UPDATE games SET custom_art = NULLIF(?1, '') WHERE id = ?2", rusqlite::params![art, game_id])
+            .map_err(|e| e.to_string())?;
     }
     if let Some(note) = note {
-        conn.execute("UPDATE games SET note = NULLIF(trim(?1), '') WHERE id = ?2", rusqlite::params![note, game_id]).map_err(|e| e.to_string())?;
+        conn.execute("UPDATE games SET note = NULLIF(trim(?1), '') WHERE id = ?2", rusqlite::params![note, game_id])
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -230,21 +262,45 @@ pub(crate) struct ScanResult {
 
 pub(crate) fn collect_scan() -> ScanResult {
     let mut failed = vec![];
-    let mut found = scan::steam_installed().unwrap_or_else(|| { failed.push("Steam"); vec![] });
-    found.extend(scan::epic_installed(&epic_data()).unwrap_or_else(|| { failed.push("Epic"); vec![] }));
+    let mut found = scan::steam_installed().unwrap_or_else(|| {
+        failed.push("Steam");
+        vec![]
+    });
+    found.extend(scan::epic_installed(&epic_data()).unwrap_or_else(|| {
+        failed.push("Epic");
+        vec![]
+    }));
     stores::reset_exe_cache();
     found.extend(stores::installed(&mut failed));
     let mut drives = std::collections::HashMap::new();
     found.retain(|f| {
         let p = f.dir.as_deref().unwrap_or(&f.id);
-        p.as_bytes().get(1) != Some(&b':') || *drives.entry(p[..1].to_ascii_uppercase()).or_insert_with(|| std::path::Path::new(&format!("{}:\\", &p[..1])).exists())
+        p.as_bytes().get(1) != Some(&b':')
+            || *drives.entry(p[..1].to_ascii_uppercase()).or_insert_with(|| std::path::Path::new(&format!("{}:\\", &p[..1])).exists())
     });
-    let skip: std::collections::HashSet<String> = found.iter().filter_map(|f| f.dir.as_ref()).map(|d| d.replace('/', "\\").trim_end_matches('\\').to_lowercase()).collect();
+    let skip: std::collections::HashSet<String> =
+        found.iter().filter_map(|f| f.dir.as_ref()).map(|d| d.replace('/', "\\").trim_end_matches('\\').to_lowercase()).collect();
     found.extend(stores::disk_games(&skip));
     let steam_ids: Vec<u32> = found.iter().filter(|f| f.store == "Steam").filter_map(|f| f.id.parse().ok()).collect();
     let (played, names) = scan::steam_played(&steam_ids);
-    found.retain(|f| f.store != "Steam" || !f.id.parse().ok().and_then(|a: u32| names.get(&a)).is_some_and(|(_, t)| ["tool", "config", "music"].iter().any(|x| t.eq_ignore_ascii_case(x))));
-    ScanResult { found, failed, played, names, catalog: scan::epic_catalog(), owned: scan::epic_owned_apps(), ubisoft: stores::ubisoft_owned() }
+    found.retain(|f| {
+        f.store != "Steam"
+            || !f
+                .id
+                .parse()
+                .ok()
+                .and_then(|a: u32| names.get(&a))
+                .is_some_and(|(_, t)| ["tool", "config", "music"].iter().any(|x| t.eq_ignore_ascii_case(x)))
+    });
+    ScanResult {
+        found,
+        failed,
+        played,
+        names,
+        catalog: scan::epic_catalog(),
+        owned: scan::epic_owned_apps(),
+        ubisoft: stores::ubisoft_owned(),
+    }
 }
 
 pub(crate) fn library_state(conn: &rusqlite::Connection) -> [f64; 5] {
@@ -261,7 +317,9 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
         .prepare("SELECT store_id FROM game_sources WHERE store = 'Manuel' UNION SELECT substr(k, 13) FROM settings WHERE substr(k, 1, 12) = 'removed_dir:'")
         .and_then(|mut st| st.query_map([], |r| r.get::<_, String>(0).map(|s| s.to_lowercase()))?.collect())
         .unwrap_or_default();
-    s.found.retain(|f| f.store != "Dossier" || !f.dir.as_ref().is_some_and(|d| manual.iter().any(|m| m.starts_with(&format!("{}\\", d.to_lowercase())))));
+    s.found.retain(|f| {
+        f.store != "Dossier" || !f.dir.as_ref().is_some_and(|d| manual.iter().any(|m| m.starts_with(&format!("{}\\", d.to_lowercase()))))
+    });
     match scan::sync_installed(conn, &s.found, &s.failed) {
         Ok(added) => println!("Jeux installés détectés : {} ({added} nouveaux)", s.found.len()),
         Err(e) => eprintln!("Détection des jeux installés impossible : {e}"),
@@ -271,7 +329,10 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
         .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
         .unwrap_or_default();
     for (row, path) in paths {
-        let _ = conn.execute("UPDATE game_sources SET installed = ?1 WHERE rowid = ?2", rusqlite::params![std::path::Path::new(&path).is_file(), row]);
+        let _ = conn.execute(
+            "UPDATE game_sources SET installed = ?1 WHERE rowid = ?2",
+            rusqlite::params![std::path::Path::new(&path).is_file(), row],
+        );
     }
     match scan::sync_played(conn, &s.played, &s.names) {
         Ok(added) => println!("Jeux Steam déjà lancés : {} ({added} nouveaux)", s.played.len()),

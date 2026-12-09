@@ -8,10 +8,10 @@ mod steamapi;
 mod stores;
 mod track;
 
+use commands::*;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
-use commands::*;
 
 pub(crate) struct Db(pub(crate) Mutex<rusqlite::Connection>);
 
@@ -39,7 +39,9 @@ fn init_db(app: &tauri::App) -> Result<(rusqlite::Connection, bool), Box<dyn std
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("library.db");
     let conn = match db::open(&path) {
-        Err(rusqlite::Error::SqliteFailure(e, _)) if matches!(e.code, rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase) => {
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if matches!(e.code, rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase) =>
+        {
             eprintln!("Base abîmée, mise de côté : {e}");
             let stamp = scan::now();
             for ext in ["", "-wal", "-shm"] {
@@ -80,7 +82,9 @@ pub fn run() {
     builder
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("guard")
-                .on_navigation(|_, url| matches!(url.host_str(), Some("tauri.localhost")) || (cfg!(debug_assertions) && url.host_str() == Some("localhost")))
+                .on_navigation(|_, url| {
+                    matches!(url.host_str(), Some("tauri.localhost")) || (cfg!(debug_assertions) && url.host_str() == Some("localhost"))
+                })
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())

@@ -1,13 +1,29 @@
 use crate::db::normalize as norm;
-use crate::scan::{clean_name, Found};
+use crate::scan::{Found, clean_name};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use winreg::RegKey;
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
-pub const DETECTED: [&str; 15] = ["Steam", "Epic", "Ubisoft Connect", "GOG", "EA app", "Battle.net", "Rockstar", "Amazon Games", "Riot", "Xbox", "itch.io", "Heroic", "Humble", "Legacy Games", "Dossier"];
+pub const DETECTED: [&str; 15] = [
+    "Steam",
+    "Epic",
+    "Ubisoft Connect",
+    "GOG",
+    "EA app",
+    "Battle.net",
+    "Rockstar",
+    "Amazon Games",
+    "Riot",
+    "Xbox",
+    "itch.io",
+    "Heroic",
+    "Humble",
+    "Legacy Games",
+    "Dossier",
+];
 
 #[derive(Default)]
 pub struct Entry {
@@ -19,7 +35,18 @@ pub struct Entry {
     pub location: String,
 }
 
-const LAUNCHERS: [&str; 10] = ["ea app", "origin", "ea desktop", "battle.net", "rockstar games launcher", "rockstar games sdk", "rockstar games social club", "riot client", "ubisoft connect", "legacy games launcher"];
+const LAUNCHERS: [&str; 10] = [
+    "ea app",
+    "origin",
+    "ea desktop",
+    "battle.net",
+    "rockstar games launcher",
+    "rockstar games sdk",
+    "rockstar games social club",
+    "riot client",
+    "ubisoft connect",
+    "legacy games launcher",
+];
 
 pub fn exe_of(icon: &str) -> Option<String> {
     let s = icon.trim();
@@ -46,9 +73,12 @@ pub fn classify(e: &Entry) -> Option<Found> {
         return None;
     }
     let found = |store: &'static str, id: String| {
-        let dir = Some(e.location.trim().trim_matches('"').to_string())
-            .filter(|d| !d.is_empty())
-            .or_else(|| Path::new(id.split('|').next().unwrap_or("")).parent().map(|p| p.display().to_string()).filter(|_| store != "Riot" && id.contains('\\')));
+        let dir = Some(e.location.trim().trim_matches('"').to_string()).filter(|d| !d.is_empty()).or_else(|| {
+            Path::new(id.split('|').next().unwrap_or(""))
+                .parent()
+                .map(|p| p.display().to_string())
+                .filter(|_| store != "Riot" && id.contains('\\'))
+        });
         Some(Found { store, id, name: name.to_string(), dir, ..Default::default() })
     };
     if let Some(id) = e.key.strip_prefix("Uplay Install ") {
@@ -69,7 +99,10 @@ pub fn classify(e: &Entry) -> Option<Found> {
     };
     let location = e.location.trim().trim_matches('"');
     let want = norm(&clean_name(name));
-    let exe = exe_of(&e.icon).map(|x| expand_env(&x)).filter(|x| named(Path::new(x), &want) || !bad_exe(Path::new(x))).or_else(|| Some(location).filter(|l| !l.is_empty()).and_then(|l| best_exe(Path::new(l))))?;
+    let exe = exe_of(&e.icon)
+        .map(|x| expand_env(&x))
+        .filter(|x| named(Path::new(x), &want) || !bad_exe(Path::new(x)))
+        .or_else(|| Some(location).filter(|l| !l.is_empty()).and_then(|l| best_exe(Path::new(l))))?;
     found(store, exe)
 }
 
@@ -80,7 +113,34 @@ fn expand_env(s: &str) -> String {
     }
 }
 
-const BAD: &[&str] = &["unins", "quicksfv", "md5", "setup", "install", "redist", "dxsetup", "crash", "report", "helper", "updater", "prereq", "dotnet", "directx", "easyanticheat", "beservice", "beclient", "config", "cleanup", "vc_", "dxweb", "touchup", "notification", "oalinst", "subprocess", "bssndrpt"];
+const BAD: &[&str] = &[
+    "unins",
+    "quicksfv",
+    "md5",
+    "setup",
+    "install",
+    "redist",
+    "dxsetup",
+    "crash",
+    "report",
+    "helper",
+    "updater",
+    "prereq",
+    "dotnet",
+    "directx",
+    "easyanticheat",
+    "beservice",
+    "beclient",
+    "config",
+    "cleanup",
+    "vc_",
+    "dxweb",
+    "touchup",
+    "notification",
+    "oalinst",
+    "subprocess",
+    "bssndrpt",
+];
 
 fn bad_exe(p: &Path) -> bool {
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -104,7 +164,14 @@ fn uninstall_entries() -> Vec<Entry> {
         for key in root.enum_keys().filter_map(Result::ok) {
             let Ok(k) = root.open_subkey(&key) else { continue };
             let get = |v: &str| k.get_value::<String, _>(v).unwrap_or_default();
-            out.push(Entry { name: get("DisplayName"), publisher: get("Publisher"), icon: get("DisplayIcon"), uninstall: get("UninstallString"), location: get("InstallLocation"), key });
+            out.push(Entry {
+                name: get("DisplayName"),
+                publisher: get("Publisher"),
+                icon: get("DisplayIcon"),
+                uninstall: get("UninstallString"),
+                location: get("InstallLocation"),
+                key,
+            });
         }
     }
     out
@@ -113,13 +180,19 @@ fn uninstall_entries() -> Vec<Entry> {
 pub fn gog_product(exe: &str) -> Option<String> {
     let root = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\WOW6432Node\GOG.com\Games").ok()?;
     root.enum_keys().filter_map(Result::ok).find(|id| {
-        root.open_subkey(id).ok().and_then(|k| k.get_value::<String, _>("exe").ok()).and_then(|e| exe_of(&e)).is_some_and(|e| e.eq_ignore_ascii_case(exe))
+        root.open_subkey(id)
+            .ok()
+            .and_then(|k| k.get_value::<String, _>("exe").ok())
+            .and_then(|e| exe_of(&e))
+            .is_some_and(|e| e.eq_ignore_ascii_case(exe))
     })
 }
 
 pub fn scheme_ok(uri: &str) -> bool {
     let scheme = uri.split(':').next().unwrap_or_default();
-    scheme == "http" || scheme == "https" || RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT).open_subkey(scheme).is_ok_and(|k| k.get_raw_value("URL Protocol").is_ok())
+    scheme == "http"
+        || scheme == "https"
+        || RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT).open_subkey(scheme).is_ok_and(|k| k.get_raw_value("URL Protocol").is_ok())
 }
 
 fn gog() -> Vec<Found> {
@@ -133,7 +206,13 @@ fn gog() -> Vec<Found> {
                 return None;
             }
             let path = get("path");
-            Some(Found { store: "GOG", id: exe_of(&get("exe"))?, name: get("gameName"), dir: (!path.is_empty()).then_some(path), ..Default::default() })
+            Some(Found {
+                store: "GOG",
+                id: exe_of(&get("exe"))?,
+                name: get("gameName"),
+                dir: (!path.is_empty()).then_some(path),
+                ..Default::default()
+            })
         })
         .filter(|f| !f.name.trim().is_empty())
         .collect()
@@ -147,7 +226,9 @@ fn amazon() -> Option<Vec<Found>> {
     }
     let conn = rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
     let mut stmt = conn.prepare("SELECT Id, ProductTitle, InstallDirectory FROM DbSet WHERE Installed = 1").ok()?;
-    let rows = stmt.query_map([], |r| Ok(Found { store: "Amazon Games", id: r.get(0)?, name: r.get(1)?, dir: r.get(2).ok(), ..Default::default() })).ok()?;
+    let rows = stmt
+        .query_map([], |r| Ok(Found { store: "Amazon Games", id: r.get(0)?, name: r.get(1)?, dir: r.get(2).ok(), ..Default::default() }))
+        .ok()?;
     rows.collect::<rusqlite::Result<_>>().ok()
 }
 
@@ -216,7 +297,9 @@ fn xbox_content_dirs() -> HashMap<String, String> {
 }
 
 fn xbox() -> Vec<Found> {
-    let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Root") else { return vec![] };
+    let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Root") else {
+        return vec![];
+    };
     let content = xbox_content_dirs();
     let mut out = vec![];
     for group in root.enum_keys().filter_map(Result::ok) {
@@ -275,7 +358,11 @@ pub fn parse_ubisoft(raw: &[u8]) -> Vec<(String, String)> {
         let Some(id) = fields.iter().find(|f| f.0 == 1 && f.1.is_empty()).map(|f| f.2).filter(|&id| id > 0) else { continue };
         let Some(yaml) = fields.iter().find(|f| f.0 == 3).map(|f| String::from_utf8_lossy(f.1).replace('\r', "")) else { continue };
         let Some(root) = yaml.split("\nroot:\n").nth(1).map(|r| r.split("\nlocalizations:").next().unwrap_or(r)) else { continue };
-        let child = |k: &str| root.lines().find_map(|l| l.strip_prefix("  ")?.strip_prefix(k)).map(|v| v.trim().trim_matches(|c| c == '"' || c == '\'').to_string());
+        let child = |k: &str| {
+            root.lines()
+                .find_map(|l| l.strip_prefix("  ")?.strip_prefix(k))
+                .map(|v| v.trim().trim_matches(|c| c == '"' || c == '\'').to_string())
+        };
         if child("start_game:").is_none() || child("third_party_platform:").is_some() {
             continue;
         }
@@ -376,21 +463,29 @@ fn itch_from(db: &Path) -> Option<Vec<Found>> {
         return Some(vec![]);
     }
     let conn = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-    let mut stmt = conn.prepare(
-        "SELECT coalesce(g.title, ''), l.path, c.install_folder_name, coalesce(c.verdict, '') FROM caves c
+    let mut stmt = conn
+        .prepare(
+            "SELECT coalesce(g.title, ''), l.path, c.install_folder_name, coalesce(c.verdict, '') FROM caves c
          JOIN install_locations l ON l.id = c.install_location_id LEFT JOIN games g ON g.id = c.game_id",
-    ).ok()?;
-    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?))).ok()?;
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))
+        .ok()?;
     let rows: Vec<_> = rows.collect::<rusqlite::Result<_>>().ok()?;
-    Some(rows.into_iter()
-        .filter_map(|(title, root, folder, verdict)| {
-            let dir = Path::new(&root).join(&folder);
-            let v: Value = serde_json::from_str(&verdict).unwrap_or(Value::Null);
-            let picked = v["candidates"].as_array().and_then(|c| c.iter().find(|x| x["flavor"] == "windows").and_then(|x| x["path"].as_str()).map(|p| dir.join(p)));
-            let exe = picked.filter(|p| p.is_file()).map(|p| p.display().to_string()).or_else(|| best_exe(&dir))?;
-            Some(found("itch.io", exe, &title, &dir))
-        })
-        .collect())
+    Some(
+        rows.into_iter()
+            .filter_map(|(title, root, folder, verdict)| {
+                let dir = Path::new(&root).join(&folder);
+                let v: Value = serde_json::from_str(&verdict).unwrap_or(Value::Null);
+                let picked = v["candidates"]
+                    .as_array()
+                    .and_then(|c| c.iter().find(|x| x["flavor"] == "windows").and_then(|x| x["path"].as_str()).map(|p| dir.join(p)));
+                let exe = picked.filter(|p| p.is_file()).map(|p| p.display().to_string()).or_else(|| best_exe(&dir))?;
+                Some(found("itch.io", exe, &title, &dir))
+            })
+            .collect(),
+    )
 }
 
 fn read_json(path: &Path) -> Option<Value> {
@@ -423,7 +518,11 @@ fn heroic_from(base: &Path) -> Option<Vec<Found>> {
             continue;
         }
         let info = read_json(&dir.join(format!("goggame-{app}.info"))).unwrap_or_default();
-        let task = info["playTasks"].as_array().and_then(|t| t.iter().find(|x| x["isPrimary"] == true)).and_then(|x| x["path"].as_str()).map(|p| dir.join(p));
+        let task = info["playTasks"]
+            .as_array()
+            .and_then(|t| t.iter().find(|x| x["isPrimary"] == true))
+            .and_then(|x| x["path"].as_str())
+            .map(|p| dir.join(p));
         let name = info["name"].as_str().unwrap_or_default();
         match task.filter(|p| p.is_file()).or_else(|| best_exe(dir).map(PathBuf::from)) {
             Some(exe) => out.push(found("GOG", exe.display().to_string(), name, dir)),
@@ -456,7 +555,12 @@ fn humble_from(v: &Value) -> Vec<Found> {
                     if !ok || !dir.is_dir() {
                         continue;
                     }
-                    let exe = o.get("executablePath").and_then(Value::as_str).map(|e| dir.join(e)).filter(|e| e.is_file()).map(|e| e.display().to_string());
+                    let exe = o
+                        .get("executablePath")
+                        .and_then(Value::as_str)
+                        .map(|e| dir.join(e))
+                        .filter(|e| e.is_file())
+                        .map(|e| e.display().to_string());
                     if let Some(exe) = exe.or_else(|| best_exe(dir)) {
                         out.push(found("Humble", exe, name, dir));
                     }
@@ -484,39 +588,106 @@ pub fn disk_games(skip: &HashSet<String>) -> Vec<Found> {
 
 fn games_root(name: &str) -> bool {
     let n = name.to_lowercase();
-    ["jeux", "games", "game", "mes jeux", "spiele", "juegos", "jogos", "giochi", "gry", "игры"].contains(&n.as_str()) || ["jeux ", "games ", "jeux-", "games-", "jeux_", "games_"].iter().any(|p| n.starts_with(p))
+    ["jeux", "games", "game", "mes jeux", "spiele", "juegos", "jogos", "giochi", "gry", "игры"].contains(&n.as_str())
+        || ["jeux ", "games ", "jeux-", "games-", "jeux_", "games_"].iter().any(|p| n.starts_with(p))
 }
 
 fn games_in(root: &Path, skip: &HashSet<String>, depth: u8) -> Vec<Found> {
-    const NOT_GAMES: [&str; 26] = ["steam", "steamlibrary", "steamapps", "epic games", "epicgames", "gog galaxy", "ubisoft", "ubisoft game launcher", "ea games", "ea", "origin games", "battle.net", "riot games", "rockstar games", "xboxgames", "heroic", "itch", "humble", "humble app", "legacy games", "amazon games", "emulators", "roms", "mods", "saves", "launchers"];
+    const NOT_GAMES: [&str; 26] = [
+        "steam",
+        "steamlibrary",
+        "steamapps",
+        "epic games",
+        "epicgames",
+        "gog galaxy",
+        "ubisoft",
+        "ubisoft game launcher",
+        "ea games",
+        "ea",
+        "origin games",
+        "battle.net",
+        "riot games",
+        "rockstar games",
+        "xboxgames",
+        "heroic",
+        "itch",
+        "humble",
+        "humble app",
+        "legacy games",
+        "amazon games",
+        "emulators",
+        "roms",
+        "mods",
+        "saves",
+        "launchers",
+    ];
     let Ok(rd) = std::fs::read_dir(root) else { return vec![] };
     rd.flatten()
         .map(|e| e.path())
         .filter(|d| d.is_dir())
         .filter(|d| {
             let name = d.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-            !name.starts_with('.') && !NOT_GAMES.contains(&name.as_str()) && !d.join("steamapps").is_dir() && !skip.contains(&d.display().to_string().to_lowercase())
+            !name.starts_with('.')
+                && !NOT_GAMES.contains(&name.as_str())
+                && !d.join("steamapps").is_dir()
+                && !skip.contains(&d.display().to_string().to_lowercase())
         })
         .flat_map(|d| {
             let inner = format!("{}\\", d.display().to_string().to_lowercase());
-            if is_container(&d) { if depth < 4 { games_in(&d, skip, depth + 1) } else { vec![] } }
-            else if skip.iter().any(|s| s.starts_with(&inner)) { vec![] }
-            else { best_exe(&d).map(|e| found("Dossier", e, "", &d)).into_iter().collect() }
+            if is_container(&d) {
+                if depth < 4 { games_in(&d, skip, depth + 1) } else { vec![] }
+            } else if skip.iter().any(|s| s.starts_with(&inner)) {
+                vec![]
+            } else {
+                best_exe(&d).map(|e| found("Dossier", e, "", &d)).into_iter().collect()
+            }
         })
         .collect()
 }
 
 fn exes_in(d: &Path) -> impl Iterator<Item = PathBuf> {
-    std::fs::read_dir(d).into_iter().flatten().flatten().take(400).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && !bad_exe(p))
+    std::fs::read_dir(d)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(400)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && !bad_exe(p))
 }
 
 fn is_container(d: &Path) -> bool {
-    const PARTS: [&str; 16] = ["bin", "binaries", "engine", "x64", "x86", "win64", "win32", "tools", "redist", "_commonredist", "support", "data", "plugins", "mods", "launcher", "directx"];
+    const PARTS: [&str; 16] = [
+        "bin",
+        "binaries",
+        "engine",
+        "x64",
+        "x86",
+        "win64",
+        "win32",
+        "tools",
+        "redist",
+        "_commonredist",
+        "support",
+        "data",
+        "plugins",
+        "mods",
+        "launcher",
+        "directx",
+    ];
     let holds_game = |c: &Path| {
         let name = c.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        !PARTS.contains(&name.as_str()) && (exes_in(c).next().is_some() || std::fs::read_dir(c).into_iter().flatten().flatten().take(50).any(|e| e.path().is_dir() && exes_in(&e.path()).next().is_some()))
+        !PARTS.contains(&name.as_str())
+            && (exes_in(c).next().is_some()
+                || std::fs::read_dir(c)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .take(50)
+                    .any(|e| e.path().is_dir() && exes_in(&e.path()).next().is_some()))
     };
-    exes_in(d).next().is_none() && std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).filter(|c| c.is_dir() && holds_game(c)).take(2).count() == 2
+    exes_in(d).next().is_none()
+        && std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).filter(|c| c.is_dir() && holds_game(c)).take(2).count()
+            == 2
 }
 
 pub fn installed(failed: &mut Vec<&'static str>) -> Vec<Found> {
@@ -544,7 +715,14 @@ mod tests {
     use super::*;
 
     fn e(key: &str, name: &str, publisher: &str, icon: &str, uninstall: &str) -> Entry {
-        Entry { key: key.into(), name: name.into(), publisher: publisher.into(), icon: icon.into(), uninstall: uninstall.into(), location: String::new() }
+        Entry {
+            key: key.into(),
+            name: name.into(),
+            publisher: publisher.into(),
+            icon: icon.into(),
+            uninstall: uninstall.into(),
+            location: String::new(),
+        }
     }
 
     #[test]
@@ -603,18 +781,42 @@ mod tests {
     fn stores_from_uninstall_entries() {
         let ubi = classify(&e("Uplay Install 635", "Assassin's Creed Unity", "Ubisoft", "", "")).unwrap();
         assert_eq!((ubi.store, ubi.id.as_str()), ("Ubisoft Connect", "635"));
-        let riot = classify(&e("Riot Game valorant.live", "VALORANT", "Riot Games, Inc", "",
-            r#""C:\Riot Games\Riot Client\RiotClientServices.exe" --uninstall-product=valorant --uninstall-patchline=live"#)).unwrap();
+        let riot = classify(&e(
+            "Riot Game valorant.live",
+            "VALORANT",
+            "Riot Games, Inc",
+            "",
+            r#""C:\Riot Games\Riot Client\RiotClientServices.exe" --uninstall-product=valorant --uninstall-patchline=live"#,
+        ))
+        .unwrap();
         assert_eq!(riot.id, r"C:\Riot Games\Riot Client\RiotClientServices.exe|valorant|live");
         let ea = classify(&e("{X}", "Battlefield 2042", "Electronic Arts", r#""D:\EA\BF2042\BF2042.exe",0"#, "")).unwrap();
         assert_eq!((ea.store, ea.id.as_str()), ("EA app", r"D:\EA\BF2042\BF2042.exe"));
-        assert_eq!(classify(&e("Overwatch", "Overwatch", "Blizzard Entertainment", r"C:\Overwatch\Overwatch Launcher.exe", "")).unwrap().store, "Battle.net");
-        assert_eq!(classify(&e("CTR", "Crash Team Rumble", "Blizzard Entertainment", r"C:\CTR\CrashTeamRumble.exe", "")).unwrap().id, r"C:\CTR\CrashTeamRumble.exe");
-        let cod = classify(&e("Call of Duty", "Call of Duty", "Activision", r#""C:\Call of Duty\cod.exe""#,
-            r#""C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --lang=frFR --uid=fore"#)).unwrap();
+        assert_eq!(
+            classify(&e("Overwatch", "Overwatch", "Blizzard Entertainment", r"C:\Overwatch\Overwatch Launcher.exe", "")).unwrap().store,
+            "Battle.net"
+        );
+        assert_eq!(
+            classify(&e("CTR", "Crash Team Rumble", "Blizzard Entertainment", r"C:\CTR\CrashTeamRumble.exe", "")).unwrap().id,
+            r"C:\CTR\CrashTeamRumble.exe"
+        );
+        let cod = classify(&e(
+            "Call of Duty",
+            "Call of Duty",
+            "Activision",
+            r#""C:\Call of Duty\cod.exe""#,
+            r#""C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --lang=frFR --uid=fore"#,
+        ))
+        .unwrap();
         assert_eq!(cod.store, "Battle.net");
-        let it2 = classify(&e("{Y}", "It Takes Two", "Hazelight", r"D:\EA\ItTakesTwo.exe",
-            r#""C:\Program Files\Common Files\EAInstaller\It Takes Two\Cleanup.exe" uninstall_game"#)).unwrap();
+        let it2 = classify(&e(
+            "{Y}",
+            "It Takes Two",
+            "Hazelight",
+            r"D:\EA\ItTakesTwo.exe",
+            r#""C:\Program Files\Common Files\EAInstaller\It Takes Two\Cleanup.exe" uninstall_game"#,
+        ))
+        .unwrap();
         assert_eq!(it2.store, "EA app");
         assert!(classify(&e("{Z}", "Notepad++", "Don Ho", r"C:\npp\notepad++.exe", r"C:\npp\uninstall.exe")).is_none());
     }
@@ -723,7 +925,8 @@ mod tests {
         std::fs::create_dir_all(&epic).unwrap();
         let gog = base.join(r"games\Cuphead");
         file(&gog.join("Cuphead.exe"), 100);
-        std::fs::write(gog.join("goggame-1963513391.info"), r#"{"name":"Cuphead","playTasks":[{"isPrimary":true,"path":"Cuphead.exe"}]}"#).unwrap();
+        std::fs::write(gog.join("goggame-1963513391.info"), r#"{"name":"Cuphead","playTasks":[{"isPrimary":true,"path":"Cuphead.exe"}]}"#)
+            .unwrap();
         let side = base.join(r"games\Side\side.exe");
         file(&side, 100);
         let j = |p: &str, v: String| {
@@ -731,9 +934,22 @@ mod tests {
             std::fs::write(base.join(p), v).unwrap();
         };
         let esc = |p: &Path| p.display().to_string().replace('\\', "\\\\");
-        j(r"legendaryConfig\legendary\installed.json", format!(r#"{{"Fall":{{"title":"Fall Guys","install_path":"{}","is_dlc":false}},"Dlc":{{"title":"X","install_path":"{}","is_dlc":true}}}}"#, esc(&epic), esc(&epic)));
-        j(r"gog_store\installed.json", format!(r#"{{"installed":[{{"appName":"1963513391","install_path":"{}","platform":"windows"}}]}}"#, esc(&gog)));
-        j(r"sideload_apps\library.json", format!(r#"{{"games":[{{"app_name":"abc","title":"Side","install":{{"executable":"{}"}}}}]}}"#, esc(&side)));
+        j(
+            r"legendaryConfig\legendary\installed.json",
+            format!(
+                r#"{{"Fall":{{"title":"Fall Guys","install_path":"{}","is_dlc":false}},"Dlc":{{"title":"X","install_path":"{}","is_dlc":true}}}}"#,
+                esc(&epic),
+                esc(&epic)
+            ),
+        );
+        j(
+            r"gog_store\installed.json",
+            format!(r#"{{"installed":[{{"appName":"1963513391","install_path":"{}","platform":"windows"}}]}}"#, esc(&gog)),
+        );
+        j(
+            r"sideload_apps\library.json",
+            format!(r#"{{"games":[{{"app_name":"abc","title":"Side","install":{{"executable":"{}"}}}}]}}"#, esc(&side)),
+        );
         let g = heroic_from(&base).unwrap();
         let ids: Vec<(&str, &str)> = g.iter().map(|f| (f.store, f.name.as_str())).collect();
         assert_eq!(ids, [("Heroic", "Fall Guys"), ("GOG", "Cuphead"), ("Heroic", "Side")]);

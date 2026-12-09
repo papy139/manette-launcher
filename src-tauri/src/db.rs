@@ -1,5 +1,4 @@
-
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use serde::Serialize;
 use std::collections::HashMap;
 use unicode_normalization::UnicodeNormalization;
@@ -128,7 +127,8 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
             ("epic_meta", "rev_pct", "INTEGER"),
             ("epic_meta", "rev_count", "INTEGER"),
         ] {
-            let has: bool = conn.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [col], |r| r.get(0))?;
+            let has: bool =
+                conn.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [col], |r| r.get(0))?;
             if !has {
                 conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {decl}"))?;
                 if col == "rev_score" || col == "descriptors" || col == "modes" {
@@ -145,7 +145,8 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
     }
     if version < 2 {
         let tx = conn.unchecked_transaction()?;
-        let rows: Vec<(i64, String)> = tx.prepare("SELECT id, name FROM games")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        let rows: Vec<(i64, String)> =
+            tx.prepare("SELECT id, name FROM games")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         let mut up = tx.prepare("UPDATE games SET norm = ?2 WHERE id = ?1")?;
         for (id, name) in rows {
             up.execute(params![id, normalize(&name)])?;
@@ -251,9 +252,15 @@ pub fn set_epic_meta(conn: &mut Connection, rows: &[crate::scan::EpicEntry]) -> 
         return Ok(());
     }
     let tx = conn.transaction()?;
-    tx.execute("DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%' AND app NOT LIKE 'ms:%' AND app NOT LIKE 'wiki:%' AND app NOT LIKE 'igdb:%'", [])?;
+    tx.execute(
+        "DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%' AND app NOT LIKE 'ms:%' AND app NOT LIKE 'wiki:%' AND app NOT LIKE 'igdb:%'",
+        [],
+    )?;
     for e in rows {
-        tx.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)", params![e.app, e.tall, e.wide, e.desc])?;
+        tx.execute(
+            "INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)",
+            params![e.app, e.tall, e.wide, e.desc],
+        )?;
     }
     tx.commit()
 }
@@ -319,7 +326,9 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
             controller: r.get(25)?,
             rev_pct: r.get(26)?,
             rev_count: r.get(27)?,
-            rev_score: r.get::<_, Option<i64>>(28)?.or_else(|| crate::meta::review_score(r.get::<_, Option<i64>>(26).ok()??, r.get::<_, Option<i64>>(27).ok()??)),
+            rev_score: r
+                .get::<_, Option<i64>>(28)?
+                .or_else(|| crate::meta::review_score(r.get::<_, Option<i64>>(26).ok()??, r.get::<_, Option<i64>>(27).ok()??)),
             descriptors: r.get(29)?,
             update_size: r.get(30)?,
             steam_modes: r.get(31)?,
@@ -367,5 +376,4 @@ mod tests {
         assert_ne!(normalize("が"), normalize("か"));
         assert_ne!(normalize("Бой"), normalize("Бои"));
     }
-
 }
