@@ -96,6 +96,7 @@ interface State {
   confirm: Game | null;
   pickStore: boolean;
   search: boolean;
+  searchBack: boolean;
   libAdd: boolean;
   pageEdit: number | null;
   kbd: KbdRequest | null;
@@ -148,6 +149,7 @@ export const useStore = create<State>((set) => ({
   confirm: null,
   pickStore: false,
   search: false,
+  searchBack: false,
   libAdd: false,
   pageEdit: null,
   wheel: null,
@@ -164,17 +166,17 @@ export const useStore = create<State>((set) => ({
   asleep: false,
   setGames: (all) => set((s) => ({
     ...split(all.map(complete), s.settings.hideAdult),
-    ...(s.screen === "page" && !s.pageFree && !all.some((g) => g.id === s.pageGameId) ? { screen: s.from, pageDice: false, reader: false } : {}),
+    ...(s.screen === "page" && !s.pageFree && !all.some((g) => g.id === s.pageGameId) ? { screen: s.from, pageDice: false, reader: false, searchBack: false } : {}),
   })),
-  setScreen: (screen) => set({ screen }),
-  openPage: (id, from, dice = false) => set({ screen: "page", pageGameId: id, pageFree: null, from, pageDice: dice }),
-  openFree: (g) => set({ screen: "page", pageGameId: g.id, pageFree: g, from: "home", pageDice: false }),
-  closePage: () => set((s) => ({ screen: s.from, pageDice: false, reader: false })),
+  setScreen: (screen) => set({ screen, searchBack: false }),
+  openPage: (id, from, dice = false) => set({ screen: "page", pageGameId: id, pageFree: null, from, pageDice: dice, searchBack: false }),
+  openFree: (g) => set({ screen: "page", pageGameId: g.id, pageFree: g, from: "home", pageDice: false, searchBack: false }),
+  closePage: () => set((s) => ({ screen: s.from, pageDice: false, reader: false, search: s.searchBack })),
   setDevice: (device) => set({ device }),
   setQm: (qmOpen) => set({ qmOpen, qmSub: null }),
   setQmSub: (qmSub) => set({ qmSub }),
   setConfirm: (confirm, pickStore = false) => set({ confirm, pickStore }),
-  setSearch: (search) => set({ search }),
+  setSearch: (search) => set(search ? { search } : { search, searchBack: false }),
   kbd: null,
   openKbd: (kbd) => set({ kbd }),
   closeKbd: () => set({ kbd: null }),

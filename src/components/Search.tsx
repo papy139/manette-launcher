@@ -16,6 +16,7 @@ const rows = () => [...keyRows(), "⎵⌫"];
 const MAX = 10;
 export function Search() {
   const open = useStore((s) => s.search);
+  const back = useStore((s) => s.searchBack);
   const games = useStore((s) => s.games);
   const [q, setQ] = useState("");
   const [zone, setZone] = useState<"kb" | "res">("kb");
@@ -29,10 +30,12 @@ export function Search() {
 
   useEffect(() => {
     if (!open) return;
-    setQ(""); setZone("kb"); setR(1); setC(0); setRi(0);
-    if (currentDevice() !== "pad") setTimeout(() => field.current?.focus(), 30);
+    const returning = useStore.getState().searchBack;
+    if (!returning) { setQ(""); setZone("kb"); setR(1); setC(0); setRi(0); }
+    if (currentDevice() !== "pad" && (!returning || latest.current.zone === "kb")) setTimeout(() => field.current?.focus(), 30);
   }, [open]);
   useEffect(() => { setRi(0); }, [q]);
+  useEffect(() => { setRi((i) => Math.min(i, Math.max(0, results.length - 1))); }, [results.length]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -55,6 +58,7 @@ export function Search() {
     const s = useStore.getState();
     s.setSearch(false);
     s.openPage(g.id, s.screen === "page" ? s.from : s.screen);
+    useStore.setState({ searchBack: true });
   };
 
   useEffect(() => onAction((a) => {
@@ -99,7 +103,7 @@ export function Search() {
 
   if (!open) return null;
   return (
-    <div id="search">
+    <div id="search" className={back ? "back" : undefined}>
       <div className="srBar">
         {ICONS.search}
         <input ref={field} value={q} placeholder={t("Rechercher un jeu")} spellCheck={false} autoComplete="off" maxLength={40}

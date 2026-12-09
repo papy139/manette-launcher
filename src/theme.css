@@ -602,6 +602,7 @@ body.rgb :is(.btn.primary, #pActions .btn.sel, .cfBtns .btn.sel, .wGo.sel, .chip
 .srKey.on { color: var(--accent); }
 #search { position: fixed; inset: 0; z-index: 26; display: flex; flex-direction: column; align-items: center; gap: 1.4rem; padding: calc(var(--safe-y) + 2rem) var(--safe-x) var(--safe-y);
   background: rgba(5,5,8,.94); animation: fade 160ms linear both; }
+#search.back { animation: none; }
 body:has(#search) #legend { visibility: hidden; }
 .srBar { display: flex; align-items: center; gap: 1rem; width: min(52rem, 90vw); padding: .4rem 1.1rem; border-bottom: 3px solid var(--accent); }
 .srBar svg { width: 1.6rem; height: 1.6rem; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; }
