@@ -44,19 +44,17 @@ fn epic_dirs(data: &Path) -> HashMap<String, String> {
     for sub in [r"import-scan\v1-items", "Manifests"] {
         let entries = std::fs::read_dir(data.join(sub));
         for e in entries.into_iter().flatten().filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "item")) {
-            if let Ok(m) = serde_json::from_str::<Manifest>(std::fs::read_to_string(e.path()).unwrap_or_default().trim_start_matches('\u{feff}')) {
-                if let Some(folder) = folder(&m.install_location) {
-                    out.insert(m.app_name, folder);
-                }
+            if let Ok(m) = serde_json::from_str::<Manifest>(std::fs::read_to_string(e.path()).unwrap_or_default().trim_start_matches('\u{feff}'))
+                && let Some(folder) = folder(&m.install_location)
+            {
+                out.insert(m.app_name, folder);
             }
         }
     }
     if let Ok(raw) = std::fs::read_to_string(data.join("installations.jsonl")) {
         for r in raw.lines().filter_map(|l| serde_json::from_str::<Install>(l).ok()) {
-            if r.complete && r.parent_installation_id.is_empty() && !r.artifact_id.is_empty() {
-                if let Some(folder) = folder(&r.dir) {
-                    out.insert(r.artifact_id, folder);
-                }
+            if r.complete && r.parent_installation_id.is_empty() && !r.artifact_id.is_empty() && let Some(folder) = folder(&r.dir) {
+                out.insert(r.artifact_id, folder);
             }
         }
     }

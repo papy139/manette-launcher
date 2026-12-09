@@ -283,7 +283,7 @@ pub fn epic_owned() -> Vec<(String, String, String, bool)> {
                 let id = it["appId"]["itemId"].as_str()?;
                 let namespace = it["appId"]["namespaceId"].as_str().unwrap_or_default().to_string();
                 let title = it["title"].as_str().unwrap_or_default().trim().to_string();
-                let game = catalog.get(id).map_or(true, |c| epic_game_categories(c));
+                let game = catalog.get(id).is_none_or(epic_game_categories);
                 Some((id.to_string(), namespace, title, game))
             })
             .collect();
@@ -316,7 +316,7 @@ fn library_owned_apps(library: &[serde_json::Value], catalog: &serde_json::Map<S
         .filter_map(|it| {
             let id = it["appId"]["itemId"].as_str()?;
             let app = it["appId"]["appName"].as_str()?;
-            if !catalog.get(id).map_or(true, |c| epic_game_categories(c)) {
+            if !catalog.get(id).is_none_or(epic_game_categories) {
                 return None;
             }
             Some((app.to_string(), it["title"].as_str().unwrap_or_default().trim().to_string()))
