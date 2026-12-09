@@ -22,7 +22,7 @@ function ArtImg({ game, kind, cors }: ArtProps) {
       });
   };
   if (!src) return <DefaultArt game={game} />;
-  return <img crossOrigin={cors ? "anonymous" : undefined} loading={cors ? "lazy" : undefined} alt={game.name} src={src} onError={onError} />;
+  return <img crossOrigin={cors ? "anonymous" : undefined} loading="lazy" decoding="async" alt={game.name} src={src} onError={onError} />;
 }
 
 interface Props {
