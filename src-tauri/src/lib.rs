@@ -22,6 +22,16 @@ impl Db {
 }
 
 fn epic_manifests() -> std::path::PathBuf {
+    if let Some(dir) = scan::epic_data_dir() {
+        let v2 = dir.join(r"import-scan\v1-items");
+        if v2.is_dir() {
+            return v2;
+        }
+        let old = dir.join("Manifests");
+        if old.is_dir() {
+            return old;
+        }
+    }
     programdata().join(r"Epic\EpicGamesLauncher\Data\Manifests")
 }
 

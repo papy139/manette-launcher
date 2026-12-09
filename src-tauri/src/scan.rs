@@ -136,8 +136,80 @@ pub fn parse_epic_catalog(raw: &[u8]) -> Vec<EpicEntry> {
         .collect()
 }
 
-pub fn epic_owned(programdata: &Path) -> Vec<(String, String, String, bool)> {
-    let raw = std::fs::read(programdata.join(r"Epic\EpicGamesLauncher\Data\Catalog\catcache.bin")).unwrap_or_default();
+pub fn epic_data_dir() -> Option<std::path::PathBuf> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let from_reg = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Epic Games\EpicGamesLauncher")
+        .and_then(|k| k.get_value::<String, _>("AppDataPath"))
+        .ok()
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_dir());
+    from_reg.or_else(|| {
+        let old = crate::programdata().join(r"Epic\EpicGamesLauncher\Data");
+        old.is_dir().then_some(old)
+    })
+}
+
+fn new_catalog_items(prod: &Path) -> serde_json::Map<String, serde_json::Value> {
+    let Ok(raw) = std::fs::read_to_string(prod.join("catalog-cache.json")) else { return Default::default() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else { return Default::default() };
+    v["items"].as_object().map(|o| o.iter().filter_map(|(k, it)| it["item"].as_object().map(|_| (k.clone(), it["item"].clone()))).collect()).unwrap_or_default()
+}
+
+fn new_library_items(prod: &Path) -> Vec<serde_json::Value> {
+    let mut out = vec![];
+    let Ok(accounts) = std::fs::read_dir(prod.join("account")) else { return out };
+    for account in accounts.flatten() {
+        let Ok(raw) = std::fs::read_to_string(account.path().join("library-cache.json")) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else { continue };
+        out.extend(v["items"].as_array().cloned().unwrap_or_default());
+    }
+    out
+}
+
+fn epic_game_categories(item: &serde_json::Value) -> bool {
+    let cats: Vec<&str> = item["categories"].as_array().into_iter().flatten().filter_map(|c| c["path"].as_str()).collect();
+    cats.contains(&"games") && !cats.contains(&"addons")
+}
+
+fn epic_entry_from_item(item: &serde_json::Value) -> Option<EpicEntry> {
+    if !epic_game_categories(item) {
+        return None;
+    }
+    let image = |kind: &str, size: &str| {
+        item["keyImages"].as_array()?.iter().find(|k| k["type"] == kind)?["url"].as_str().filter(|u| u.starts_with("https://cdn1.epicgames.com/")).map(|u| format!("{u}?{size}&resize=1&quality=medium"))
+    };
+    let release = item["releaseInfo"].as_array()?;
+    let app = release.iter().find(|x| x["platform"].as_array().is_some_and(|p| p.iter().any(|v| v == "Windows"))).or(release.first())?["appId"].as_str()?.to_string();
+    Some(EpicEntry {
+        app,
+        namespace: item["namespace"].as_str()?.to_string(),
+        catalog: item["id"].as_str()?.to_string(),
+        title: item["title"].as_str()?.trim().to_string(),
+        tall: image("DieselGameBoxTall", "w=400&h=533"),
+        wide: image("DieselGameBox", "w=1280&h=720"),
+        desc: item["longDescription"].as_str().or_else(|| item["description"].as_str()).map(|d| d.trim().to_string()).filter(|d| !d.is_empty()),
+    })
+}
+
+pub fn epic_owned() -> Vec<(String, String, String, bool)> {
+    let Some(dir) = epic_data_dir() else { return vec![] };
+    let prod = dir.join(r"cache\prod");
+    let catalog = new_catalog_items(&prod);
+    let library = new_library_items(&prod);
+    if !library.is_empty() {
+        return library
+            .iter()
+            .filter_map(|it| {
+                let id = it["appId"]["itemId"].as_str()?;
+                let namespace = it["appId"]["namespaceId"].as_str().unwrap_or_default().to_string();
+                let title = it["title"].as_str().unwrap_or_default().trim().to_string();
+                let game = catalog.get(id).map_or(true, |c| epic_game_categories(c));
+                Some((id.to_string(), namespace, title, game))
+            })
+            .collect();
+    }
+    let raw = std::fs::read(dir.join(r"Catalog\catcache.bin")).unwrap_or_default();
     let Ok(items) = serde_json::from_slice::<Vec<serde_json::Value>>(&b64(&raw)) else { return vec![] };
     items
         .iter()
@@ -148,9 +220,40 @@ pub fn epic_owned(programdata: &Path) -> Vec<(String, String, String, bool)> {
         .collect()
 }
 
-pub fn epic_catalog(programdata: &Path) -> Vec<EpicEntry> {
-    std::fs::read(programdata.join(r"Epic\EpicGamesLauncher\Data\Catalog\catcache.bin"))
-        .map(|raw| parse_epic_catalog(&raw))
+pub fn epic_catalog() -> Vec<EpicEntry> {
+    let Some(dir) = epic_data_dir() else { return vec![] };
+    let prod = dir.join(r"cache\prod");
+    let owned: HashSet<String> = new_library_items(&prod).iter().filter_map(|it| it["appId"]["itemId"].as_str().map(str::to_string)).collect();
+    let catalog = new_catalog_items(&prod);
+    if !catalog.is_empty() {
+        return catalog.iter().filter(|(id, _)| owned.is_empty() || owned.contains(id.as_str())).filter_map(|(_, item)| epic_entry_from_item(item)).collect();
+    }
+    std::fs::read(dir.join(r"Catalog\catcache.bin")).map(|raw| parse_epic_catalog(&raw)).unwrap_or_default()
+}
+
+fn library_owned_apps(library: &[serde_json::Value], catalog: &serde_json::Map<String, serde_json::Value>) -> Vec<(String, String)> {
+    library
+        .iter()
+        .filter_map(|it| {
+            let id = it["appId"]["itemId"].as_str()?;
+            let app = it["appId"]["appName"].as_str()?;
+            if !catalog.get(id).map_or(true, |c| epic_game_categories(c)) {
+                return None;
+            }
+            Some((app.to_string(), it["title"].as_str().unwrap_or_default().trim().to_string()))
+        })
+        .collect()
+}
+
+pub fn epic_owned_apps() -> Vec<(String, String)> {
+    let Some(dir) = epic_data_dir() else { return vec![] };
+    let prod = dir.join(r"cache\prod");
+    let library = new_library_items(&prod);
+    if !library.is_empty() {
+        return library_owned_apps(&library, &new_catalog_items(&prod));
+    }
+    std::fs::read(dir.join(r"Catalog\catcache.bin"))
+        .map(|raw| parse_epic_catalog(&raw).into_iter().map(|e| (e.app, e.title)).collect())
         .unwrap_or_default()
 }
 
@@ -750,13 +853,48 @@ mod tests {
 
     #[test]
     fn real_epic_catalog() {
-        let all = epic_catalog(Path::new(r"C:\ProgramData"));
+        let all = epic_catalog();
         if all.is_empty() {
             eprintln!("Epic absent : test ignoré");
             return;
         }
         eprintln!("{} jeux Epic dans le cache", all.len());
         assert!(all.iter().all(|e| !e.app.is_empty() && !e.namespace.is_empty()));
+    }
+
+    #[test]
+    fn epic_v2_item_is_parsed() {
+        let v: serde_json::Value = serde_json::from_str(r#"{"id":"c1","namespace":"ns","title":" Alba ","categories":[{"path":"games"},{"path":"applications"}],"releaseInfo":[{"appId":"Alba1","platform":"Windows"}],"keyImages":[{"type":"DieselGameBoxTall","url":"https://cdn1.epicgames.com/x"},{"type":"DieselGameBox","url":"https://example.com/y"}],"longDescription":" Desc "}"#).unwrap();
+        let e = epic_entry_from_item(&v).unwrap();
+        assert_eq!((e.app.as_str(), e.namespace.as_str(), e.catalog.as_str(), e.title.as_str(), e.desc.as_deref()), ("Alba1", "ns", "c1", "Alba", Some("Desc")));
+        assert_eq!(e.tall.as_deref(), Some("https://cdn1.epicgames.com/x?w=400&h=533&resize=1&quality=medium"));
+        assert_eq!(e.wide, None);
+        assert!(epic_entry_from_item(&serde_json::json!({"categories":[{"path":"addons"}]})).is_none());
+    }
+
+    #[test]
+    fn owned_apps_keep_games_and_skip_addons() {
+        let library: Vec<serde_json::Value> = serde_json::from_str(r#"[
+            {"appId":{"namespaceId":"ns","itemId":"g1","appName":"Game1"},"title":" Game 1 ","recordType":"APPLICATION"},
+            {"appId":{"namespaceId":"ns","itemId":"d1","appName":"Dlc1"},"title":"Dlc","recordType":"APPLICATION"},
+            {"appId":{"namespaceId":"ns","itemId":"x1","appName":"Tool"},"title":"Tool","recordType":"APPLICATION"}
+        ]"#).unwrap();
+        let cat: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{
+            "g1":{"categories":[{"path":"games"}]},
+            "d1":{"categories":[{"path":"addons"}]},
+            "x1":{"categories":[{"path":"applications"},{"path":"software"}]}
+        }"#).unwrap();
+        assert_eq!(library_owned_apps(&library, &cat), vec![("Game1".to_string(), "Game 1".to_string())]);
+    }
+
+    #[test]
+    fn real_epic_owned() {
+        let all = epic_owned_apps();
+        if all.is_empty() {
+            eprintln!("Epic absent : test ignoré");
+            return;
+        }
+        assert!(all.iter().all(|(app, _)| !app.is_empty()));
     }
 
     #[test]

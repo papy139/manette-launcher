@@ -23,7 +23,7 @@ pub(crate) fn game_action(app: tauri::AppHandle, db: State<Db>, game_id: i64, st
             .map(|s| s.1)
             .ok_or("plateforme inconnue pour ce jeu")?
     };
-    let epic = (store == "Epic").then(|| scan::epic_catalog(&programdata()).into_iter().find(|e| e.app == id)).flatten();
+    let epic = (store == "Epic").then(|| scan::epic_catalog().into_iter().find(|e| e.app == id)).flatten();
     let uri = match epic {
         Some(e) => launch::epic_uri(&e.namespace, &e.catalog, &e.app, install)?,
         None => match launch::action(&store, &id, install)? {
@@ -114,6 +114,10 @@ static EPIC_WAIT: std::sync::Mutex<Vec<(String, Option<String>)>> = std::sync::M
 
 pub(crate) fn open_epic_when_ready(app: tauri::AppHandle, uri: String, web: Option<String>) {
     use std::time::{Duration, Instant};
+    if scan::epic_data_dir().is_some_and(|d| d.join(r"import-scan\v1-items").is_dir() || d.join(r"cache\prod").is_dir()) {
+        let _ = app.opener().open_url(&uri, None::<&str>);
+        return;
+    }
     {
         let mut wait = EPIC_WAIT.lock().unwrap_or_else(|e| e.into_inner());
         let first = wait.is_empty();
@@ -178,7 +182,7 @@ pub(crate) async fn free_games() -> Result<Vec<meta::FreeGame>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let mut all = meta::epic_free().unwrap_or_default();
         all.extend(meta::steam_free().unwrap_or_default());
-        let owned = scan::epic_owned(&programdata());
+        let owned = scan::epic_owned();
         for g in &mut all {
             if g.store == "Epic" {
                 g.owned = !g.items.is_empty() && g.items.iter().all(|i| owned.iter().any(|o| &o.0 == i));
