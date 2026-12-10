@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { track } from "./telemetry";
 import type { Device } from "./input";
 import { defaultLang, setLang, type Lang } from "./i18n";
 import { complete, isAdult } from "./rails";
@@ -48,6 +49,7 @@ export interface Settings {
   theme: string;
   randHistory: number[];
   freeHidden: string[];
+  telemetry: boolean;
   igdbTip: boolean;
 }
 export type Gfx = "eco" | "mid" | "ultra";
@@ -71,6 +73,7 @@ export type QmSub =
   | "sgdb"
   | "options"
   | "power"
+  | "diagnostics"
   | "hidden";
 export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = {
   avatar: "profile",
@@ -79,6 +82,7 @@ export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = {
   graphics: "display",
   options: "display",
   steam: "advanced",
+  diagnostics: "advanced",
   igdb: "advanced",
   sgdb: "advanced",
   hidden: "advanced",
@@ -125,6 +129,7 @@ const DEFAULTS: Settings = {
   randMood: 0,
   randHistory: [],
   freeHidden: [],
+  telemetry: true,
   igdbTip: false,
   vibration: true,
   vibPower: 0.5,
@@ -262,7 +267,10 @@ export const useStore = create<State>((set) => ({
         ? { screen: s.from, pageDice: false, reader: false, searchBack: false }
         : {}),
     })),
-  setScreen: (screen) => set({ screen, searchBack: false }),
+  setScreen: (screen) => {
+    track("screen", screen);
+    set({ screen, searchBack: false });
+  },
   openPage: (id, from, dice = false) => set({ screen: "page", pageGameId: id, pageFree: null, from, pageDice: dice, searchBack: false }),
   openFree: (g) => set({ screen: "page", pageGameId: g.id, pageFree: g, from: "home", pageDice: false, searchBack: false }),
   closePage: () => set((s) => ({ screen: s.from, pageDice: false, reader: false, search: s.searchBack })),
@@ -271,7 +279,10 @@ export const useStore = create<State>((set) => ({
   setTabsFocus: (tabsFocus) => set({ tabsFocus }),
   setQmSub: (qmSub) => set({ qmSub }),
   setConfirm: (confirm, pickStore = false) => set({ confirm, pickStore }),
-  setSearch: (search) => set(search ? { search } : { search, searchBack: false }),
+  setSearch: (search) => {
+    if (search) track("action", "search");
+    set(search ? { search } : { search, searchBack: false });
+  },
   kbd: null,
   openKbd: (kbd) => set({ kbd }),
   closeKbd: () => set({ kbd: null }),

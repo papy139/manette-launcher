@@ -9,6 +9,7 @@ import { loopOn } from "../loop";
 import { Glyph } from "./Glyph";
 import { LABELS, LOGOS, ownExe, storePages } from "./Stores";
 import { openStorePage } from "../launch";
+import { track } from "../telemetry";
 import { t } from "../i18n";
 import { shortPath } from "../rails";
 
@@ -84,7 +85,10 @@ export function Confirm() {
     SFX.launch();
     invoke("game_action", { gameId: g.id, store: c.store, install }).then(
       () => {
-        if (!install) useStore.setState((st) => ({ launchedAt: { ...st.launchedAt, [g.id]: Date.now() }, running: [...st.running, g.id] }));
+        if (!install) {
+          track("launch");
+          useStore.setState((st) => ({ launchedAt: { ...st.launchedAt, [g.id]: Date.now() }, running: [...st.running, g.id] }));
+        }
         s.showToast(
           install
             ? t("{store} s'ouvre pour installer {game}, ça peut prendre quelques secondes", { store: name(c.store!), game: g.name })

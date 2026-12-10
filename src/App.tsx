@@ -20,7 +20,9 @@ import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { calmFx, setFxEnabled, setFxQuality, setPrism, sleepFx, startFx } from "./fx";
 import { detectGfx, watchFps } from "./gfx";
+import { getVersion } from "@tauri-apps/api/app";
 import { idleFor, onAction, onDevice, setInputScope, startInput } from "./input";
+import { sendUsage, setUsageEnabled, track } from "./telemetry";
 import { findArt, findInfo, findSizes, findXbox } from "./art";
 import { initMedia, refreshVolume, sleepMedia } from "./media";
 import { Home } from "./screens/Home";
@@ -176,6 +178,30 @@ export default function App() {
     if (tabsFocus) return;
     setInputScope(null);
   }, [tabsFocus]);
+  const usageOn = useStore((s) => s.settings.telemetry);
+  useEffect(() => {
+    setUsageEnabled(!!usageOn);
+  }, [usageOn]);
+
+  useEffect(() => {
+    track("session");
+    track("screen", "home");
+    const ping = () =>
+      void getVersion()
+        .then((v) => sendUsage(v))
+        .catch(() => {});
+    const first = window.setTimeout(ping, 20000);
+    const every = window.setInterval(ping, 6 * 3600 * 1000);
+    const onErr = () => track("error");
+    addEventListener("error", onErr);
+    addEventListener("unhandledrejection", onErr);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+      removeEventListener("error", onErr);
+      removeEventListener("unhandledrejection", onErr);
+    };
+  }, []);
   useEffect(() => {
     document.body.classList.remove("s-home", "s-lib", "s-page");
     document.body.classList.add(screen === "fav" || screen === "rand" ? "s-lib" : "s-" + screen);

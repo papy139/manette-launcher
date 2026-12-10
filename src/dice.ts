@@ -1,3 +1,4 @@
+import { track } from "./telemetry";
 import { isSpacewar } from "./spacewar";
 import { useStore } from "./store";
 import { FILTERS, goldens, MOODS, NEVER } from "./rails";
@@ -19,6 +20,7 @@ export function randomList(games: Game[], poolIdx: number, moodIdx: number): Gam
 }
 
 export function rollDice(): void {
+  track("action", "dice");
   const s = useStore.getState();
   const list = randomList(s.games, s.settings.randPool, s.settings.randMood);
   if (s.wheel || !list.length) return;
