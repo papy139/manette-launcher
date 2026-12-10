@@ -427,6 +427,7 @@ export const SORTS: { label: string; desc: boolean; key: ((g: Game) => number | 
   { label: "Note des joueurs", desc: true, key: (g) => (rating(g) < 0 ? null : rating(g)) },
   { label: "Taille", desc: true, key: (g) => known(g.size ?? g.estSize) },
   { label: "Date d'ajout", desc: true, key: (g) => known(g.recent) },
+  { label: "Installés d'abord", desc: true, key: (g) => Number(g.installed) },
 ];
 const sorter = (sort: number, desc: boolean) => {
   const key = SORTS[sort]?.key,

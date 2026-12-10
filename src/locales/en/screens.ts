@@ -66,6 +66,7 @@ export const SCREENS: Record<string, string> = {
   "Note des joueurs": "Player rating",
   Taille: "Size",
   "Date d'ajout": "Date added",
+  "Installés d'abord": "Installed first",
   Ordre: "Order",
   Croissant: "Ascending",
   Décroissant: "Descending",

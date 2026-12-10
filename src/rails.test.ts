@@ -15,6 +15,7 @@ import {
   countBy,
   KINDS,
   LENGTHS,
+  SORTS,
 } from "./rails";
 import type { Game } from "./types";
 
@@ -151,6 +152,18 @@ describe("filtres de la bibliothèque", () => {
   test("« Jamais lancé » ne compte que les jeux dont on connaît le temps (Steam)", () => {
     const mix = [game(1, { stores: "Microsoft Store", installed: true }), game(2), game(3, { playtime: 5 })];
     expect(libraryList(mix, 2, { mood: MOODS.findIndex((m) => m.label === "Jamais lancé") }).map((g) => g.id)).toEqual([2]);
+  });
+  test("« Installés d'abord » remonte les jeux installés sans exclure les autres", () => {
+    const sort = SORTS.findIndex((s) => s.label === "Installés d'abord");
+    const mix = [
+      game(1, { name: "Alpha" }),
+      game(2, { name: "Bravo", installed: true }),
+      game(3, { name: "Charlie" }),
+      game(4, { name: "Delta", installed: true }),
+    ];
+    expect(libraryList(mix, 2, { sort, desc: true }).map((g) => g.id)).toEqual([2, 4, 1, 3]);
+    expect(libraryList(mix, 2, { sort, desc: false }).map((g) => g.id)).toEqual([1, 3, 2, 4]);
+    expect(libraryList(mix, 2, { sort, desc: true })).toHaveLength(mix.length);
   });
   test("envies d'après les tags Steam, pour tout le monde", () => {
     const mix = [game(1, { steamTags: "Horreur,Survie" }), game(2, { steamTags: "Course,Sport", controller: 3 }), game(3, { tags: "Horror" })];
