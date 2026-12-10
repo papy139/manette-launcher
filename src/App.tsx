@@ -23,6 +23,7 @@ import { detectGfx, watchFps } from "./gfx";
 import { getVersion } from "@tauri-apps/api/app";
 import { idleFor, onAction, onDevice, setInputScope, startInput } from "./input";
 import { sendUsage, setUsageEnabled, track } from "./telemetry";
+import { logError, sendReports } from "./supabase";
 import { findArt, findInfo, findSizes, findXbox } from "./art";
 import { initMedia, refreshVolume, sleepMedia } from "./media";
 import { Home } from "./screens/Home";
@@ -188,11 +189,16 @@ export default function App() {
     track("screen", "home");
     const ping = () =>
       void getVersion()
-        .then((v) => sendUsage(v))
+        .then((v) => Promise.all([sendUsage(v), sendReports(v)]))
         .catch(() => {});
     const first = window.setTimeout(ping, 20000);
     const every = window.setInterval(ping, 6 * 3600 * 1000);
-    const onErr = () => track("error");
+    const onErr = (e: Event) => {
+      track("error");
+      const err = e as ErrorEvent;
+      const reason = (e as PromiseRejectionEvent).reason as { message?: string } | string | undefined;
+      logError(err.message || (typeof reason === "string" ? reason : (reason?.message ?? "")));
+    };
     addEventListener("error", onErr);
     addEventListener("unhandledrejection", onErr);
     return () => {

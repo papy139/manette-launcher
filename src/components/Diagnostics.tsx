@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { useStore } from "../store";
 import { getVersion } from "@tauri-apps/api/app";
 import { lastSent, readDay, readUsage, resetUsage, sendUsage, usageText } from "../telemetry";
+import { lastSupabaseSend, supabaseReady } from "../supabase";
 
 /** Écran Diagnostics : tout ce qui est collecté, rien de plus. */
 export function Diagnostics() {
@@ -90,6 +91,9 @@ export function Diagnostics() {
           {t("Réinitialiser")}
         </span>
       </div>
+      <p className="diagSince">
+        {supabaseReady() ? `${t("Supabase")} : ${lastSupabaseSend() || t("pas encore envoyé")}` : `${t("Supabase")} : ${t("non configuré")}`}
+      </p>
       <p className="diagSince">
         {t("Depuis le {d}", { d: new Date(u.since).toLocaleDateString() })} · {lastSent() ? t("dernier envoi le {d}", { d: lastSent() }) : t("jamais envoyé")} ·{" "}
         {t("{n} événements aujourd'hui", { n: readDay().screens.length + readDay().actions.length })}
