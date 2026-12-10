@@ -52,7 +52,7 @@ export function TopBar() {
         }}
       >
         <Avatar appid={avatar} name={name || t("Joueur")} />
-        {name || t("Joueur")}
+        <span className="who">{name || t("Joueur")}</span>
       </div>
       <nav id="sections">
         <span className="lbrb">
@@ -78,9 +78,9 @@ export function TopBar() {
         </span>
       </nav>
       <div id="status">
-        <span id="padState" className={pad ? "on" : ""}>
+        <span id="padState" className={pad ? "on" : ""} title={t(pad ? "Manette connectée" : "Manette non connectée")}>
           {ICONS.pad}
-          <em>{t(pad ? "Manette connectée" : "Non connectée")}</em>
+          {pad && <em>{t("Connectée")}</em>}
         </span>
         <span id="clock">
           {clock.date}

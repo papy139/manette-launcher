@@ -160,6 +160,7 @@ export const SCREENS: Record<string, string> = {
   lancements: "launches",
   "jeux installés": "games installed",
   "Temps par magasin": "Time by store",
+  Autres: "Others",
   "Tes jeux les plus joués": "Your most played games",
   "Lecture de la bibliothèque…": "Reading your library…",
   "Aucun temps de jeu enregistré": "No play time recorded yet",
