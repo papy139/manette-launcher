@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { gameArt } from "../art";
 import { LABELS, LOGOS } from "../components/Stores";
 import { ICONS } from "../icons";
+import { isSpacewar } from "../spacewar";
+import { SpacewarArt } from "../components/SpacewarArt";
 import { currentDevice, onAction, type Action } from "../input";
 import { locale, t } from "../i18n";
 import { launchGame } from "../launch";
@@ -41,7 +43,9 @@ function Thumb({ game, name }: { game: Game; name: string }) {
   useEffect(() => setBroken(false), [src]);
   return (
     <div className="stThumb" style={{ "--h": hueOf(name) } as CSSProperties}>
-      {src && !broken ? (
+      {isSpacewar(game) ? (
+        <SpacewarArt />
+      ) : src && !broken ? (
         <img alt="" src={src} loading="lazy" decoding="async" onError={() => setBroken(true)} />
       ) : (
         <i>{[...name.trim()][0]?.toUpperCase() ?? "?"}</i>
@@ -132,7 +136,6 @@ export function Stats() {
     <section id="stats" className={`screen${visible ? "" : " off"}`}>
       <div className="stHead">
         <h2>{t("Statistiques")}</h2>
-        <span>{t("Ton temps de jeu, en un coup d'œil")}</span>
       </div>
       {!data ? (
         <p className="stEmpty">{t("Lecture de la bibliothèque…")}</p>
@@ -204,7 +207,7 @@ export function Stats() {
             </div>
           </div>
           <p className="stFoot">
-            {t("{i} jeux installés sur {n} · {w} touchés cette semaine", {
+            {t("{i} jeux installés sur {n} · {w} lancés cette semaine", {
               i: data.installed.toLocaleString(locale()),
               n: data.library.toLocaleString(locale()),
               w: data.week.toLocaleString(locale()),

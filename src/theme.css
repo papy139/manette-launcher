@@ -708,7 +708,7 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .stTop > b { color: var(--ink-3); font: 900 .8rem var(--f-display); font-variant-numeric: tabular-nums; }
 .stTop.podium > b { color: var(--accent); }
 .stTop .stThumb { position: relative; width: 1.5rem; aspect-ratio: 2 / 3; overflow: hidden; border-radius: .15rem; background: hsl(var(--h, 220) 18% 16%); }
-.stTop .stThumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.stTop .stThumb img, .stTop .stThumb .swArt { width: 100%; height: 100%; object-fit: cover; display: block; }
 .stTop .stThumb i { position: absolute; inset: 0; display: grid; place-items: center; font: 900 1rem var(--f-display); font-style: normal;
   color: hsl(var(--h, 220) 45% 80%); background: linear-gradient(160deg, hsl(var(--h, 220) 26% 22%), hsl(var(--h, 220) 26% 10%)); }
 .stTop span { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -718,3 +718,15 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .stEmpty { color: var(--ink-3); font-weight: 600; }
 .stFoot { display: flex; align-items: center; gap: .5rem; color: var(--ink-3); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .stFoot svg { width: .95rem; height: .95rem; }
+/* --- Spacewar --- */
+.swArt { display: block; width: 100%; height: 100%; background: #05060a; }
+#scan { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(3, 4, 6, .94); }
+.scBox { width: min(44rem, 78vw); padding: 1.2rem 1.4rem 1rem; border: 1px solid rgba(125, 255, 176, .22); background: #05070a;
+  box-shadow: 0 0 4rem rgba(90, 255, 160, .06); font: 600 clamp(.78rem, .95vw, .98rem)/1.75 ui-monospace, "Cascadia Mono", monospace; color: #7dffb0; }
+.scLine { white-space: pre-wrap; animation: scIn 160ms linear both; }
+.scTag { color: #ffd166; }
+.scHint { margin-top: .9rem; color: #4d6b5a; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; }
+.scPix { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.scPix i { position: absolute; top: -2rem; width: .4rem; height: .4rem; animation: scFall 1.8s linear both; }
+@keyframes scIn { from { opacity: 0; translate: 0 .25rem; } to { opacity: 1; translate: none; } }
+@keyframes scFall { from { translate: 0 -4vh; rotate: 0deg; } to { translate: 0 108vh; rotate: 200deg; } }

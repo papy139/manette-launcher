@@ -2,6 +2,8 @@ import { memo, useRef, useState, type CSSProperties } from "react";
 import { fallbackArt, gameArt, retryArt, type ArtKind } from "../art";
 import type { Game } from "../types";
 import { DefaultArt } from "./DefaultArt";
+import { SpacewarArt } from "./SpacewarArt";
+import { isSpacewar } from "../spacewar";
 import { Stores } from "./Stores";
 
 type ArtProps = { game: Game; kind: ArtKind; cors?: boolean };
@@ -11,6 +13,7 @@ export function GameArt(p: ArtProps) {
 }
 
 function ArtImg({ game, kind, cors }: ArtProps) {
+  if (isSpacewar(game)) return <SpacewarArt />;
   const appid = game.steamAppId;
   const [src, setSrc] = useState(gameArt(game, kind));
   const attempts = useRef(0);

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { focusGame } from "../ambience";
 import { useExeIcon } from "../components/DefaultArt";
 import { GameEdit } from "../components/GameEdit";
+import { Scan } from "../components/Scan";
 import { Glyph } from "../components/Glyph";
 import { gameArt } from "../art";
 import { Ident } from "../components/Ident";
@@ -19,6 +20,7 @@ import { knownTime, inLang, REVIEW, shortPath } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
 import { useStore, overlayOpen } from "../store";
+import { isSpacewar } from "../spacewar";
 import type { Game } from "../types";
 import { claim, claimLabel, day, freeLine, hideFree } from "./Home";
 
@@ -54,6 +56,14 @@ export function Page() {
       ? ["fav", "hide"]
       : ["play", ...(pageDice ? ["dice" as const] : []), manual ? "edit" : "store", "fav", "hide"];
   const [editing, setEditing] = useState<false | "edit" | "new">(false);
+  const [scan, setScan] = useState(false);
+  const pokes = useRef({ n: 0, at: 0 });
+
+  useEffect(() => {
+    if (visible) return;
+    setScan(false);
+    pokes.current.n = 0;
+  }, [visible]);
 
   useEffect(() => {
     let alive = true;
@@ -85,7 +95,8 @@ export function Page() {
     if (visible && game) focusGame(game, "page");
   }, [game?.steamAppId, game?.customArt, game?.pick]);
 
-  const raw = meta?.desc || game?.epicDesc || "";
+  const raw =
+    (game && isSpacewar(game) ? t("Banc d'essai multijoueur de Steamworks, appid 480. Personne n'y joue vraiment.") : "") || meta?.desc || game?.epicDesc || "";
   const lang = useStore((s) => s.settings.lang);
   const native = !raw || inLang(raw, lang);
   const [tr, setTr] = useState(["", ""]);
@@ -129,6 +140,17 @@ export function Page() {
       return useStore.getState().closePage();
     }
     if (k === "play") {
+      if (isSpacewar(g)) {
+        const now = Date.now();
+        if (now - pokes.current.at > 1400) pokes.current.n = 0;
+        pokes.current.at = now;
+        if (++pokes.current.n >= 5) {
+          pokes.current.n = 0;
+          SFX.ok();
+          setScan(true);
+        }
+        return;
+      }
       SFX.ok();
       launchGame(g);
     }
@@ -175,8 +197,8 @@ export function Page() {
     }
   };
 
-  const latest = useRef({ zone, idx, shots, game, keys, long, visible, auto });
-  latest.current = { zone, idx, shots, game, keys, long, visible, auto };
+  const latest = useRef({ zone, idx, shots, game, keys, long, visible, auto, scan });
+  latest.current = { zone, idx, shots, game, keys, long, visible, auto, scan };
   useEffect(() => {
     if (!visible) return;
     setTrailerLoop(false);
@@ -210,7 +232,7 @@ export function Page() {
         if (s.screen !== "page" || overlayOpen(s)) return;
         if (latest.current.auto) setAuto(false);
         const { zone, idx, shots, game, keys } = latest.current;
-        if (!game || !latest.current.visible) return;
+        if (!game || !latest.current.visible || latest.current.scan) return;
         if (s.reader) {
           if (a === "up" || a === "down") readRef.current?.scrollBy({ top: (a === "up" ? -1 : 1) * innerHeight * 0.25, behavior: "smooth" });
           return;
@@ -439,6 +461,7 @@ export function Page() {
           </p>
         </div>
       )}
+      {scan && <Scan onClose={() => setScan(false)} />}
     </section>
   );
 }

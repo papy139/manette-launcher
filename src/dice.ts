@@ -1,3 +1,4 @@
+import { isSpacewar } from "./spacewar";
 import { useStore } from "./store";
 import { FILTERS, goldens, MOODS, NEVER } from "./rails";
 import type { Game } from "./types";
@@ -14,7 +15,7 @@ export const WANTS = MOODS.filter((m) => m.test !== NEVER);
 export function randomList(games: Game[], poolIdx: number, moodIdx: number): Game[] {
   const pool = POOLS[poolIdx]?.test ?? (() => true),
     want = WANTS[moodIdx]?.test ?? (() => true);
-  return games.filter((g) => pool(g) && want(g));
+  return games.filter((g) => !isSpacewar(g) && pool(g) && want(g));
 }
 
 export function rollDice(): void {
