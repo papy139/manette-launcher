@@ -2,6 +2,10 @@ export const COMPONENTS: Record<string, string> = {
   Rechercher: "Search",
   Images: "Images",
   "{game} est déjà lancé": "{game} is already running",
+  "Un jeu est déjà lancé": "A game is already running",
+  "{game} est en cours. Lancer {next} quand même ?": "{game} is running. Launch {next} anyway?",
+  "{n} jeux sont en cours. Lancer {next} quand même ?": "{n} games are running. Launch {next} anyway?",
+  "Lancer quand même": "Launch anyway",
   "Retirer la clé Steam ?": "Remove the Steam key?",
   "Les jeux déjà ajoutés restent. Il faudra recoller la clé pour que les nouveaux achats arrivent tout seuls.":
     "Games already added stay. You will need to paste the key again for new purchases to show up on their own.",
