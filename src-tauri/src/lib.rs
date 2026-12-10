@@ -113,6 +113,7 @@ pub fn run() {
             commands::steam::steam_sync,
             commands::steam::open_steam_key_page,
             commands::art::art_batch,
+            commands::art::desc_batch,
             commands::steam::steam_persona,
             commands::steam::steam_assets,
             commands::steam::steam_info_batch,

@@ -18,6 +18,7 @@ import { useStore, overlayOpen } from "../store";
 import type { FreeGame, Game } from "../types";
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+const hour = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 const asGame = (f: FreeGame, i: number): Game => ({
   id: -1 - i,
   name: f.title,
@@ -125,14 +126,14 @@ export function Home() {
         const why = has
           ? t("Obtenu")
           : !f.now
-            ? t("Bientôt")
+            ? t("Dès le {d} à {h}", { d: day(f.from), h: hour(f.from) })
             : lacks
               ? t("Jeu requis")
               : f.dlc
                 ? t("DLC")
                 : f.store === "Steam"
                   ? t("Temps limité")
-                  : t("Jusqu'au {d}", { d: day(f.until) });
+                  : t("Jusqu'au {d} à {h}", { d: day(f.until), h: hour(f.until) });
         return { game: asGame({ ...f, owned: has, baseOwned: !lacks }, i), why, tag: has ? ("ok" as const) : !f.now || lacks ? ("dim" as const) : undefined };
       });
     if (!showEpicFree || !items.length) return base;

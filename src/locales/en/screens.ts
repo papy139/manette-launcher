@@ -15,6 +15,8 @@ export const SCREENS: Record<string, string> = {
   "{name} masqué des jeux gratuits": "{name} hidden from free games",
   DLC: "DLC",
   "Jusqu'au {d}": "Until {d}",
+  "Jusqu'au {d} à {h}": "Until {d} at {h}",
+  "Dès le {d} à {h}": "From {d} at {h}",
   "Reprendre · dernière partie le {d}": "Continue · last played {d}",
   Reprendre: "Continue",
   "Gratuit sur {store} · {why}": "Free on {store} · {why}",

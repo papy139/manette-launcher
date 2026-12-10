@@ -1,4 +1,5 @@
 use crate::*;
+use std::sync::Mutex;
 
 #[tauri::command]
 pub(crate) async fn xbox_meta_batch(db: State<'_, Db>, lang: Option<String>) -> Result<usize, String> {
@@ -235,4 +236,50 @@ pub(crate) async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), Strin
         save_found(&db.conn(), *id, appid, other)?;
     }
     Ok((found, todo.len().saturating_sub(PER_BATCH)))
+}
+
+/// Les fiches Epic réduisent souvent la description au titre : on cherche mieux chez IGDB.
+const DESC_PER_BATCH: usize = 6;
+static DESC_TRIED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn desc_pending(conn: &rusqlite::Connection) -> Vec<(String, String)> {
+    let tried = match DESC_TRIED.lock() {
+        Ok(t) => t.clone(),
+        Err(_) => return vec![],
+    };
+    let rows: Vec<(String, String)> = conn
+        .prepare(
+            "SELECT s.store_id, g.name FROM game_sources s JOIN games g ON g.id = s.game_id
+             WHERE s.store = 'Epic'
+               AND NOT EXISTS (SELECT 1 FROM epic_meta e WHERE e.app = s.store_id AND length(coalesce(e.about, '')) >= 40)
+             ORDER BY s.installed DESC, s.playtime DESC, g.name LIMIT 400",
+        )
+        .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .unwrap_or_default();
+    rows.into_iter().filter(|(app, _)| !tried.contains(app)).take(DESC_PER_BATCH).collect()
+}
+
+#[tauri::command]
+pub(crate) async fn desc_batch(db: State<'_, Db>) -> Result<usize, String> {
+    let Some((id, secret)) = igdb_keys(&db) else { return Ok(0) };
+    let todo = desc_pending(&db.conn());
+    if todo.is_empty() {
+        return Ok(0);
+    }
+    for (app, name) in todo.iter() {
+        if let Ok(mut t) = DESC_TRIED.lock() {
+            t.push(app.clone());
+        }
+        let (i, s, n) = (id.clone(), secret.clone(), name.clone());
+        let Ok(Some((_, art, _))) = tauri::async_runtime::spawn_blocking(move || meta::igdb_exact(&i, &s, &n)).await else { continue };
+        let Some(about) = art.about.filter(|a| a.chars().count() >= 40) else { continue };
+        let conn = db.conn();
+        let _ = conn.execute("INSERT OR IGNORE INTO epic_meta (app) VALUES (?1)", [app]);
+        let _ = conn.execute(
+            "UPDATE epic_meta SET about = ?2, genre = coalesce(genre, ?3) WHERE app = ?1",
+            rusqlite::params![app, about, art.genre],
+        );
+        std::thread::sleep(std::time::Duration::from_millis(120));
+    }
+    Ok(todo.len())
 }

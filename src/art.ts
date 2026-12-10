@@ -78,6 +78,11 @@ export const findArt = async () => {
       any ||= found > 0;
       left = rest;
     }
+    // Descriptions Epic trop courtes (souvent le titre seul) : complétées depuis IGDB.
+    for (let n = 1, k = 0; n > 0 && k < 200; k++) {
+      n = await invoke<number>("desc_batch");
+      if (n && k % 5 === 4) await loadGames();
+    }
     if (any) void findInfo();
   } catch (e) {
     console.warn("Jaquettes :", e);
