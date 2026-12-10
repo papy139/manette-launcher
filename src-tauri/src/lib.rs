@@ -4,6 +4,7 @@ mod launch;
 mod meta;
 mod owner;
 mod scan;
+mod sgdb;
 mod steamapi;
 mod stores;
 mod track;
@@ -125,6 +126,10 @@ pub fn run() {
             commands::art::igdb_key_clear,
             commands::art::igdb_key_status,
             commands::art::open_igdb_page,
+            commands::art::sgdb_key_set,
+            commands::art::sgdb_key_clear,
+            commands::art::sgdb_key_status,
+            commands::art::open_sgdb_page,
             commands::play::copy_text,
             commands::library::pick_image,
             commands::library::set_game_extra,

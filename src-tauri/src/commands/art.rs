@@ -41,7 +41,8 @@ pub(crate) async fn rename_game(db: State<'_, Db>, game_id: i64, name: String) -
         }
     }
     let keys = igdb_keys(&db);
-    let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&name, keys)).await.map_err(|e| e.to_string())?
+    let grid = sgdb_key(&db);
+    let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&name, keys, grid)).await.map_err(|e| e.to_string())?
     else {
         return Ok((game_id, false));
     };
@@ -61,7 +62,7 @@ pub(crate) fn save_meta(conn: &rusqlite::Connection, key: &str, a: &meta::XboxAr
 
 pub(crate) type MetaMatch = (Option<String>, Option<(String, meta::XboxArt)>);
 
-pub(crate) fn find_meta(name: &str, igdb: Option<(String, String)>) -> Option<MetaMatch> {
+pub(crate) fn find_meta(name: &str, igdb: Option<(String, String)>, grid: Option<String>) -> Option<MetaMatch> {
     let found = igdb.and_then(|(i, s)| meta::igdb_exact(&i, &s, name));
     if let Some((_, _, Some(appid))) = found {
         return Some((Some(appid), None));
@@ -71,7 +72,7 @@ pub(crate) fn find_meta(name: &str, igdb: Option<(String, String)>) -> Option<Me
         (None, _) => None,
         (Some(Some(a)), _) => Some((Some(a), None)),
         (Some(None), Some((key, art, _))) => Some((None, Some((key, art)))),
-        (Some(None), None) => Some((None, None)),
+        (Some(None), None) => Some((None, grid.and_then(|k| sgdb::art(&k, name)))),
     }
 }
 
@@ -122,6 +123,40 @@ pub(crate) fn igdb_key_status(db: State<Db>) -> bool {
 #[tauri::command(async)]
 pub(crate) fn open_igdb_page(app: tauri::AppHandle) -> Result<(), String> {
     app.opener().open_url("https://dev.twitch.tv/console/apps/create", None::<&str>).map_err(|e| e.to_string())
+}
+
+pub(crate) fn sgdb_key(db: &Db) -> Option<String> {
+    steamapi::get_secret(&db.conn(), "sgdb_key")
+}
+
+#[tauri::command]
+pub(crate) async fn sgdb_key_set(db: State<'_, Db>, key: String) -> Result<(), String> {
+    let key = key.trim().to_string();
+    if key.len() < 16 {
+        return Err("clé trop courte".into());
+    }
+    let k = key.clone();
+    if !tauri::async_runtime::spawn_blocking(move || sgdb::check(&k)).await.map_err(|e| e.to_string())? {
+        return Err("SteamGridDB a refusé cette clé".into());
+    }
+    let conn = db.conn();
+    steamapi::set_secret(&conn, "sgdb_key", &key).map_err(|e| e.to_string())?;
+    conn.execute("UPDATE games SET art_appid = NULL WHERE art_appid = ''", []).map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub(crate) fn sgdb_key_clear(db: State<Db>) -> Result<(), String> {
+    db.conn().execute("DELETE FROM settings WHERE k = 'sgdb_key'", []).map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub(crate) fn sgdb_key_status(db: State<Db>) -> bool {
+    sgdb_key(&db).is_some()
+}
+
+#[tauri::command(async)]
+pub(crate) fn open_sgdb_page(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener().open_url("https://www.steamgriddb.com/profile/preferences/api", None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -177,6 +212,7 @@ pub(crate) async fn set_match(db: State<'_, Db>, game_id: i64, id: String, lang:
 pub(crate) async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), String> {
     const PER_BATCH: usize = 20;
     let keys = igdb_keys(&db);
+    let grid = sgdb_key(&db);
     let todo: Vec<(i64, String, bool)> = {
         let conn = db.conn();
         let mut stmt = conn
@@ -191,8 +227,8 @@ pub(crate) async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), Strin
     };
     let mut found = 0;
     for (id, name, manual) in todo.iter().take(PER_BATCH) {
-        let (n, k) = (name.clone(), keys.clone().filter(|_| *manual));
-        let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&n, k)).await.map_err(|e| e.to_string())? else {
+        let (n, k, g) = (name.clone(), keys.clone().filter(|_| *manual), grid.clone());
+        let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&n, k, g)).await.map_err(|e| e.to_string())? else {
             return Err("magasin Steam injoignable".into());
         };
         found += (appid.is_some() || other.is_some()) as usize;

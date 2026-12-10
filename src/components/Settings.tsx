@@ -345,9 +345,10 @@ const testPerf = () => {
     });
 };
 
-export const advancedRows = (hasKey: boolean, hasIgdb: boolean, hidden: number): Row[] => [
+export const advancedRows = (hasKey: boolean, hasIgdb: boolean, hasSgdb: boolean, hidden: number): Row[] => [
   link("Steam API", "steam", "key", () => (hasKey ? "Activé" : "Non")),
   link("IGDB API", "igdb", "key", () => (hasIgdb ? "Activé" : "Non")),
+  link("SteamGridDB", "sgdb", "key", () => (hasSgdb ? "Activé" : "Non")),
   autostart,
   link("Jeux masqués", "hidden", "search", () => (hidden ? String(hidden) : "")),
   action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),

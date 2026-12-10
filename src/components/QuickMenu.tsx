@@ -8,6 +8,7 @@ import { Glyph } from "./Glyph";
 import { AvatarPicker } from "./Profile";
 import { advancedRows, hiddenRows, mainRows, Panel, PANELS } from "./Settings";
 import { IgdbKey } from "./IgdbKey";
+import { SgdbKey } from "./SgdbKey";
 import { SteamKey } from "./SteamKey";
 import { t } from "../i18n";
 
@@ -23,6 +24,7 @@ const TITLES: Record<NonNullable<QmSub>, string> = {
   advanced: "Avancé",
   steam: "Steam API",
   igdb: "IGDB API",
+  sgdb: "SteamGridDB",
   options: "Options",
   power: "Veille et arrêt du PC",
   hidden: "Jeux masqués",
@@ -35,6 +37,7 @@ export function QuickMenu() {
   const hiddenGames = useStore((s) => s.hiddenGames);
   const [hasKey, setHasKey] = useState(false);
   const [hasIgdb, setHasIgdb] = useState(false);
+  const [hasSgdb, setHasSgdb] = useState(false);
   const [full, setFull] = useState(false);
 
   useEffect(() => {
@@ -46,6 +49,7 @@ export function QuickMenu() {
         .then(setFull, () => {});
       invoke<boolean>("steam_key_status").then(setHasKey, () => {});
       invoke<boolean>("igdb_key_status").then(setHasIgdb, () => {});
+      invoke<boolean>("sgdb_key_status").then(setHasSgdb, () => {});
     }
   }, [open]);
 
@@ -68,13 +72,14 @@ export function QuickMenu() {
         {sub === "display" && <Panel key="display" id="display" rows={PANELS.display} />}
         {sub === "graphics" && <Panel key="graphics" id="graphics" rows={PANELS.graphics} />}
         {sub === "region" && <Panel key="region" id="region" rows={PANELS.region} />}
-        {sub === "advanced" && <Panel key="advanced" id="advanced" rows={advancedRows(hasKey, hasIgdb, hiddenGames.length)} />}
+        {sub === "advanced" && <Panel key="advanced" id="advanced" rows={advancedRows(hasKey, hasIgdb, hasSgdb, hiddenGames.length)} />}
         {sub === "options" && <Panel key="options" id="options" rows={PANELS.options} />}
         {sub === "power" && <Panel key="power" id="power" rows={PANELS.power} />}
         {sub === "hidden" && <Panel key="hidden" id="hidden" rows={hiddenRows(hiddenGames)} />}
         {sub === "avatar" && <AvatarPicker />}
         {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
         {sub === "igdb" && <IgdbKey hasKey={hasIgdb} onKeyChange={setHasIgdb} />}
+        {sub === "sgdb" && <SgdbKey hasKey={hasSgdb} onKeyChange={setHasSgdb} />}
         <p id="qmHint">
           <Glyph a="b" /> {t(sub ? "pour revenir" : "pour fermer")} · <Glyph a="sound" /> {t("coupe le son à tout moment")}
         </p>

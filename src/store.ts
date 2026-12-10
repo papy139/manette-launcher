@@ -65,6 +65,7 @@ export type QmSub =
   | "advanced"
   | "steam"
   | "igdb"
+  | "sgdb"
   | "options"
   | "power"
   | "hidden";
@@ -76,6 +77,7 @@ export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = {
   options: "display",
   steam: "advanced",
   igdb: "advanced",
+  sgdb: "advanced",
   hidden: "advanced",
 };
 
