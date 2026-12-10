@@ -265,10 +265,10 @@ describe("fiches complètes", () => {
 
 describe("emplacement", () => {
   test("chemin long raccourci au milieu", () => {
-    expect(shortPath(String.raw`D:\Jeux Crack\Potato Please\Potato-Please-SteamRIP.com\Potato Please\PotatoPlease.exe`)).toBe(
-      ["D:", "Jeux Crack", "…", "Potato Please", "PotatoPlease.exe"].join(String.fromCharCode(92)),
+    expect(shortPath(String.raw`D:\Games\Example Game\Example-Game-Release\Example Game\ExampleGame.exe`)).toBe(
+      ["D:", "Games", "…", "Example Game", "ExampleGame.exe"].join(String.fromCharCode(92)),
     );
-    expect(shortPath(String.raw`C:\Jeux\Hades\Hades.exe`)).toBe(String.raw`C:\Jeux\Hades\Hades.exe`);
+    expect(shortPath(String.raw`C:\Games\Demo\Demo.exe`)).toBe(String.raw`C:\Games\Demo\Demo.exe`);
   });
 });
 

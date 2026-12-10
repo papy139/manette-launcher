@@ -12,7 +12,6 @@ import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { heatCells, storeShares, topShares, topValues, weekTrend, type LibStats } from "../stats";
 import { overlayOpen, useStore } from "../store";
-import { loopOn } from "../loop";
 import type { Game } from "../types";
 
 const hours = (sec: number) => Math.round(sec / 3600).toLocaleString(locale());
@@ -75,8 +74,12 @@ export function Stats() {
     };
   }, [visible]);
 
-  const shares = data ? storeShares(data.stores).filter((s) => s.time >= 60) : [];
-  const top = data ? topShares(data.top) : [];
+  const shares = data
+    ? storeShares(data.stores)
+        .filter((s) => s.time >= 60)
+        .slice(0, 5)
+    : [];
+  const top = data ? topShares(data.top).slice(0, 5) : [];
   const game = (id: number) => all.find((g) => g.id === id);
   const pick = (i: number) => {
     picked.current = top[i]?.id ?? null;
@@ -104,7 +107,7 @@ export function Stats() {
         const { hi, top, pick } = latest.current;
         const sel = top[hi];
         if (a === "up" || a === "down") {
-          const n = moveInRow(hi, top.length, a === "up" ? -1 : 1, loopOn());
+          const n = moveInRow(hi, top.length, a === "up" ? -1 : 1);
           if (n === null && a === "up") {
             SFX.rail();
             return useStore.getState().setTabsFocus(true);

@@ -868,7 +868,7 @@ mod tests {
 
     #[test]
     fn game_root_names() {
-        for ok in ["Jeux", "Games", "Jeux Crack", "Jeux Epic Games", "games-old", "Mes jeux"] {
+        for ok in ["Jeux", "Games", "Jeux PC", "Jeux Epic Games", "games-old", "Mes jeux"] {
             assert!(games_root(ok), "{ok}");
         }
         for no in ["My Games", "Program Files", "Jeuxvideo.com", "Gamesave", "Hyper-V"] {

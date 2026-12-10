@@ -478,7 +478,7 @@ pub fn remove_manual(conn: &mut Connection, game_id: i64) -> rusqlite::Result<()
 }
 
 pub fn clean_name(raw: &str) -> String {
-    const NOISE: [&str; 9] = ["repack", "portable", "multi", "x64", "x86", "gog", "drm free", "drm-free", "steamrip"];
+    const NOISE: [&str; 9] = ["repack", "portable", "multi", "x64", "x86", "gog", "drm free", "drm-free", "Release"];
     let mut s = String::new();
     let mut depth = 0;
     for c in raw.chars() {
@@ -1010,17 +1010,17 @@ mod tests {
         assert_eq!(manual_name(Path::new(r"C:\Jeux\Hollow Knight\hollow_knight.exe")), "Hollow Knight");
         assert_eq!(manual_name(Path::new(r"D:\Games\Satisfactory\Engine\Binaries\Win64\x.exe")), "Satisfactory");
         assert_eq!(manual_name(Path::new(r"D:\Outer Wilds\Bin\x64\OuterWilds.exe")), "Outer Wilds");
-        assert_eq!(manual_name(Path::new(r"D:\Jeux\Moon.Sweepers.v1.0.3-TENOKE\MoonSweepers.exe")), "Moon Sweepers");
+        assert_eq!(manual_name(Path::new(r"D:\Games\Demo.v1.0.3\Demo.exe")), "Demo");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Hollow Knight [FitGirl Repack]\hollow_knight.exe")), "Hollow Knight");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Lies of P v1.2 (Deluxe)\LOP.exe")), "Lies of P");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Half-Life 2\hl2.exe")), "Half-Life 2");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Spider-Man\Spider-Man.exe")), "Spider-Man");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Cyberpunk.2077-RUNE\bin\x64\Cyberpunk2077.exe")), "Cyberpunk 2077");
-        assert_eq!(manual_name(Path::new(r"C:\Users\Pierre\Downloads\horizon-launcher-setup.exe")), "Horizon");
-        assert_eq!(manual_name(Path::new(r"C:\Users\Pierre\Desktop\MoonSweepers.exe")), "Moon Sweepers");
+        assert_eq!(manual_name(Path::new(r"C:\Users\Exemple\Downloads\horizon-launcher-setup.exe")), "Horizon");
+        assert_eq!(manual_name(Path::new(r"C:\Users\Exemple\Desktop\Demo.exe")), "Demo");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\celeste.exe")), "Celeste");
         assert_eq!(manual_name(Path::new(r"D:\hollow_knight.exe")), "Hollow Knight");
-        assert_eq!(manual_name(Path::new(r"C:\Users\Pierre\Downloads\celeste.exe")), "Celeste");
+        assert_eq!(manual_name(Path::new(r"C:\Users\Exemple\Downloads\celeste.exe")), "Celeste");
         assert_eq!(manual_name(Path::new(r"D:\Jeux\Hades\Release\x64\Hades.exe")), "Hades");
         assert_eq!(clean_name("Half-Life-2"), "Half-Life-2");
         assert_eq!(clean_name("Warcraft-III"), "Warcraft-III");
@@ -1077,12 +1077,12 @@ mod tests {
     #[test]
     fn remove_disk_game_is_remembered() {
         let mut c = mem();
-        sync_installed(&mut c, &[found("Dossier", "D:\\Jeux\\Moto\\moto.exe", "Moto")], &[]).unwrap();
+        sync_installed(&mut c, &[found("Dossier", "D:\\Games\\Demo\\demo.exe", "Moto")], &[]).unwrap();
         let id: i64 = c.query_row("SELECT game_id FROM game_sources", [], |r| r.get(0)).unwrap();
         remove_manual(&mut c, id).unwrap();
-        assert_eq!(installed(&c, "Dossier", "D:\\Jeux\\Moto\\moto.exe"), None);
+        assert_eq!(installed(&c, "Dossier", "D:\\Games\\Demo\\demo.exe"), None);
         let k: String = c.query_row("SELECT k FROM settings WHERE k LIKE 'removed_dir:%'", [], |r| r.get(0)).unwrap();
-        assert_eq!(k, "removed_dir:D:\\Jeux\\Moto\\moto.exe");
+        assert_eq!(k, "removed_dir:D:\\Games\\Demo\\demo.exe");
     }
 
     #[test]

@@ -666,7 +666,7 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 #crash { position: fixed; inset: 0; display: grid; place-items: center; font: 600 1.6rem var(--f-text); color: var(--ink); background: var(--bg); }
 
 /* --- Statistiques --- */
-#stats { display: flex; flex-direction: column; gap: .9rem; height: 100vh; padding: calc(var(--safe-y) + 3.8rem) var(--safe-x) calc(var(--safe-y) + 4.8rem); overflow-y: auto;
+#stats { display: flex; flex-direction: column; gap: .75rem; height: 100vh; padding: calc(var(--safe-y) + 3.6rem) var(--safe-x) calc(var(--safe-y) + 4.4rem); overflow: hidden;
   background: radial-gradient(62rem 32rem at 84% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
               radial-gradient(50rem 28rem at 6% 110%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%); }
 #stats::-webkit-scrollbar { display: none; }
@@ -688,12 +688,12 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .stCard.acc::after { width: 3px; background: var(--accent); box-shadow: 0 0 1.4rem var(--accent); }
 .stCard.acc b { background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 55%, transparent)); -webkit-background-clip: text; background-clip: text; }
 .stCard.acc .stIco { opacity: .6; color: var(--accent); }
-.stRows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); gap: 1rem; flex: none; }
+.stRows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); gap: 1rem; flex: 1; min-height: 0; }
 .stPanel { display: flex; flex-direction: column; gap: .6rem; min-width: 0; min-height: 0; padding: .85rem 1rem .95rem; border: 1px solid rgba(255,255,255,.06); border-radius: .2rem;
   background: linear-gradient(180deg, color-mix(in srgb, #fff 4%, var(--bg)), color-mix(in srgb, #fff 1%, var(--bg))); }
 .stPanel h3 { display: flex; align-items: center; gap: .6rem; font: 700 .7rem var(--f-text); letter-spacing: .2em; text-transform: uppercase; color: var(--ink-2); }
 .stPanel h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(255,255,255,.14), transparent); }
-.stList { display: flex; flex-direction: column; gap: .4rem; }
+.stList { display: flex; flex-direction: column; gap: .35rem; min-height: 0; overflow: hidden; }
 .stList::-webkit-scrollbar { display: none; }
 .stStore { display: grid; grid-template-columns: 1.15rem 6.6rem minmax(3rem, 1fr) 3.6rem 2.6rem; align-items: center; gap: .7rem; font-size: .85rem; }
 .stStore i { display: flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem; }

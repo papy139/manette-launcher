@@ -235,7 +235,7 @@ mod tests {
 
     #[test]
     fn folders_too_broad_are_refused() {
-        assert_eq!(folder(r"D:\Jeux Crack\Moon Sweepers\"), Some(r"d:\jeux crack\moon sweepers\".into()));
+        assert_eq!(folder(r"D:\Games\Demo\"), Some(r"d:\games\demo\".into()));
         assert_eq!(folder("C:/Riot Games/VALORANT/live"), Some(r"c:\riot games\valorant\live\".into()));
         for bad in [
             r"C:\Users\Bob\Desktop",
@@ -287,21 +287,17 @@ mod tests {
     #[test]
     fn running_games_are_matched_by_folder() {
         let t = vec![
-            Target { game: 1, store: "Epic".into(), needle: "d:\\jeux epic games\\fortnite\\".into() },
+            Target { game: 1, store: "Epic".into(), needle: "d:\\games\\demo\\".into() },
             Target { game: 2, store: "Microsoft Store".into(), needle: "\\windowsapps\\microsoft.4297127d64ec6_".into() },
         ];
         let exes = vec![
-            "d:\\jeux epic games\\fortnite\\fortnitegame\\binaries\\win64\\fortniteclient.exe".to_string(),
+            "d:\\games\\demo\\demogame\\binaries\\win64\\democlient.exe".to_string(),
             "c:\\program files\\windowsapps\\microsoft.4297127d64ec6_1.0_x64__8wekyb3d8bbwe\\minecraft.exe".to_string(),
-            "d:\\jeux epic games\\fortnite2\\x.exe".to_string(),
+            "d:\\games\\demo2\\x.exe".to_string(),
         ];
         assert_eq!(running(&t, &exes), HashSet::from([(1, "Epic".to_string()), (2, "Microsoft Store".to_string())]));
-        assert!(running(&t, &["d:\\jeux epic games\\fortnite2\\x.exe".to_string()]).is_empty());
-        let nested =
-            vec![t[0].clone(), Target { game: 3, store: "Manuel".into(), needle: "d:\\jeux epic games\\fortnite\\tools\\".into() }];
-        assert_eq!(
-            running(&nested, &["d:\\jeux epic games\\fortnite\\tools\\editor.exe".to_string()]),
-            HashSet::from([(3, "Manuel".to_string())])
-        );
+        assert!(running(&t, &["d:\\games\\demo2\\x.exe".to_string()]).is_empty());
+        let nested = vec![t[0].clone(), Target { game: 3, store: "Manuel".into(), needle: "d:\\games\\demo\\tools\\".into() }];
+        assert_eq!(running(&nested, &["d:\\games\\demo\\tools\\editor.exe".to_string()]), HashSet::from([(3, "Manuel".to_string())]));
     }
 }
