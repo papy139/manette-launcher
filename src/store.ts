@@ -73,7 +73,6 @@ export type QmSub =
   | "sgdb"
   | "options"
   | "power"
-  | "diagnostics"
   | "hidden";
 export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = {
   avatar: "profile",
@@ -82,7 +81,6 @@ export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = {
   graphics: "display",
   options: "display",
   steam: "advanced",
-  diagnostics: "advanced",
   igdb: "advanced",
   sgdb: "advanced",
   hidden: "advanced",

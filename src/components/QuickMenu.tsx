@@ -10,7 +10,6 @@ import { advancedRows, hiddenRows, mainRows, Panel, PANELS } from "./Settings";
 import { IgdbKey } from "./IgdbKey";
 import { SgdbKey } from "./SgdbKey";
 import { SteamKey } from "./SteamKey";
-import { Diagnostics } from "./Diagnostics";
 import { t } from "../i18n";
 
 const TITLES: Record<NonNullable<QmSub>, string> = {
@@ -29,7 +28,6 @@ const TITLES: Record<NonNullable<QmSub>, string> = {
   options: "Options",
   power: "Veille et arrêt du PC",
   hidden: "Jeux masqués",
-  diagnostics: "Diagnostics",
 };
 
 export function QuickMenu() {
@@ -82,7 +80,6 @@ export function QuickMenu() {
         {sub === "steam" && <SteamKey hasKey={hasKey} onKeyChange={setHasKey} />}
         {sub === "igdb" && <IgdbKey hasKey={hasIgdb} onKeyChange={setHasIgdb} />}
         {sub === "sgdb" && <SgdbKey hasKey={hasSgdb} onKeyChange={setHasSgdb} />}
-        {sub === "diagnostics" && <Diagnostics />}
         <p id="qmHint">
           <Glyph a="b" /> {t(sub ? "pour revenir" : "pour fermer")} · <Glyph a="sound" /> {t("coupe le son à tout moment")}
         </p>

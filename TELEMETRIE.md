@@ -24,6 +24,15 @@ Aucune donnée personnelle : pas de pseudo, pas de chemin de fichier (nettoyés)
 5. Ajouter le domaine au CSP dans `src-tauri/tauri.conf.json` (`connect-src … https://xxxx.supabase.co;`).
 6. Rebuild + publier.
 
+## Accès interne (non exposé à l'utilisateur)
+
+Le composant `src/components/Diagnostics.tsx` existe toujours mais n'est **pas accessible depuis les menus** : l'utilisateur ne voit que le réglage d'activation. Pour le réafficher (débogage), ajouter une ligne dans `advancedRows` de `src/components/Settings.tsx` :
+
+```ts
+link("Diagnostics", "diagnostics", "spark"),
+```
+(et rétablir `diagnostics` dans `QmSub`, `QM_PARENT`, `TITLES` et le panneau `QuickMenu`).
+
 ## Où regarder les données
 
 - **Table Editor** : tables `reports` (résumé quotidien) et `logs` (erreurs).

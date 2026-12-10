@@ -366,7 +366,6 @@ export const advancedRows = (hasKey: boolean, hasIgdb: boolean, hasSgdb: boolean
   link("SteamGridDB", "sgdb", "key", () => (hasSgdb ? "Activé" : "Non")),
   autostart,
   link("Jeux masqués", "hidden", "search", () => (hidden ? String(hidden) : "")),
-  link("Diagnostics", "diagnostics", "spark"),
   action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),
   action("Tester les performances", "spark", "Lancer ›", testPerf),
   ...perf.map(([label, get]): Row => ({ label, kind: "action", get })),
