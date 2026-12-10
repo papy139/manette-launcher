@@ -43,7 +43,8 @@ pub(crate) async fn rename_game(db: State<'_, Db>, game_id: i64, name: String) -
     }
     let keys = igdb_keys(&db);
     let grid = sgdb_key(&db);
-    let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&name, keys, grid)).await.map_err(|e| e.to_string())?
+    let Some((appid, other)) =
+        tauri::async_runtime::spawn_blocking(move || find_meta(&name, keys, grid)).await.map_err(|e| e.to_string())?
     else {
         return Ok((game_id, false));
     };
@@ -229,7 +230,8 @@ pub(crate) async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), Strin
     let mut found = 0;
     for (id, name, manual) in todo.iter().take(PER_BATCH) {
         let (n, k, g) = (name.clone(), keys.clone().filter(|_| *manual), grid.clone());
-        let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&n, k, g)).await.map_err(|e| e.to_string())? else {
+        let Some((appid, other)) = tauri::async_runtime::spawn_blocking(move || find_meta(&n, k, g)).await.map_err(|e| e.to_string())?
+        else {
             return Err("magasin Steam injoignable".into());
         };
         found += (appid.is_some() || other.is_some()) as usize;
@@ -271,14 +273,8 @@ fn meta_pending(conn: &rusqlite::Connection) -> Vec<(i64, String, &'static str, 
         )
         .and_then(|mut st| st.query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
         .unwrap_or_default();
-    let mut epic = epic
-        .into_iter()
-        .filter(|(id, _, _)| !tried.contains(&(*id, "epic")))
-        .map(|(id, name, app)| (id, name, "epic", app));
-    let mut plain = plain
-        .into_iter()
-        .filter(|(id, _)| !tried.contains(&(*id, "game")))
-        .map(|(id, name)| (id, name, "game", String::new()));
+    let mut epic = epic.into_iter().filter(|(id, _, _)| !tried.contains(&(*id, "epic"))).map(|(id, name, app)| (id, name, "epic", app));
+    let mut plain = plain.into_iter().filter(|(id, _)| !tried.contains(&(*id, "game"))).map(|(id, name)| (id, name, "game", String::new()));
     // Un jeu de chaque à tour de rôle : les fiches génériques ne sont plus affamées par les Epic.
     let mut out = Vec::with_capacity(META_PER_BATCH);
     while out.len() < META_PER_BATCH {
@@ -287,7 +283,9 @@ fn meta_pending(conn: &rusqlite::Connection) -> Vec<(i64, String, &'static str, 
             out.push(x);
             added = true;
         }
-        if out.len() < META_PER_BATCH && let Some(y) = plain.next() {
+        if out.len() < META_PER_BATCH
+            && let Some(y) = plain.next()
+        {
             out.push(y);
             added = true;
         }

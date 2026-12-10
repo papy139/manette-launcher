@@ -385,7 +385,9 @@ mod tests {
         };
         let mut rows = vec![entry("g1", "G1"), entry("g2", &long)];
         set_epic_meta(&mut c, &rows).unwrap();
-        let about = |conn: &Connection, app: &str| conn.query_row("SELECT about FROM epic_meta WHERE app = ?1", [app], |r| r.get::<_, String>(0)).unwrap();
+        let about = |conn: &Connection, app: &str| {
+            conn.query_row("SELECT about FROM epic_meta WHERE app = ?1", [app], |r| r.get::<_, String>(0)).unwrap()
+        };
         assert_eq!(about(&c, "g1"), long, "une description courte du catalogue ne doit pas écraser la fiche enrichie");
         assert_eq!(about(&c, "g2"), long, "une meilleure description doit remplacer la courte");
         let genre: Option<String> = c.query_row("SELECT genre FROM epic_meta WHERE app = 'g1'", [], |r| r.get(0)).unwrap();

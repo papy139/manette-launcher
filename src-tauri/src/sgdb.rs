@@ -20,7 +20,8 @@ fn api(url: &str, key: &str) -> Option<Value> {
         }
         *last = Some(Instant::now());
     }
-    let body = crate::meta::agent().get(url).header("Authorization", &format!("Bearer {key}")).call().ok()?.body_mut().read_to_string().ok()?;
+    let body =
+        crate::meta::agent().get(url).header("Authorization", &format!("Bearer {key}")).call().ok()?.body_mut().read_to_string().ok()?;
     serde_json::from_str(&body).ok()
 }
 
@@ -41,20 +42,11 @@ pub fn art(key: &str, name: &str) -> Option<(String, XboxArt)> {
     if want.is_empty() {
         return None;
     }
-    let id = v["data"]
-        .as_array()?
-        .iter()
-        .find(|g| g["name"].as_str().is_some_and(|n| core_name(n) == want))?
-        ["id"]
-        .as_i64()?;
+    let id = v["data"].as_array()?.iter().find(|g| g["name"].as_str().is_some_and(|n| core_name(n) == want))?["id"].as_i64()?;
     let tall = first_url(&format!("{API}/grids/game/{id}?{GRID}"), key);
     let wide = first_url(&format!("{API}/heroes/game/{id}?{HERO}"), key);
-    (tall.is_some() || wide.is_some()).then(|| {
-        (
-            format!("sgdb:{id}"),
-            XboxArt { tall, wide, about: None, genre: None, rev_pct: None, rev_count: None },
-        )
-    })
+    (tall.is_some() || wide.is_some())
+        .then(|| (format!("sgdb:{id}"), XboxArt { tall, wide, about: None, genre: None, rev_pct: None, rev_count: None }))
 }
 
 #[cfg(test)]
