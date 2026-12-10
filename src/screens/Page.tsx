@@ -20,6 +20,7 @@ import { knownTime, inLang, REVIEW, shortPath } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
 import { useStore, overlayOpen } from "../store";
+import { loopOn } from "../loop";
 import { isSpacewar } from "../spacewar";
 import type { Game } from "../types";
 import { claim, claimLabel, day, freeLine, hideFree } from "./Home";
@@ -243,7 +244,7 @@ export function Page() {
           return s.setReader(true);
         }
         if (a === "left" || a === "right") {
-          const n = moveInRow(idx, zone === "btn" ? keys.length : shots.length, a === "left" ? -1 : 1);
+          const n = moveInRow(idx, zone === "btn" ? keys.length : shots.length, a === "left" ? -1 : 1, loopOn());
           if (n === null) return SFX.edge();
           SFX.move();
           setIdx(n);

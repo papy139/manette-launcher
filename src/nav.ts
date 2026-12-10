@@ -1,6 +1,7 @@
-export function moveInRow(i: number, count: number, dir: -1 | 1): number | null {
+export function moveInRow(i: number, count: number, dir: -1 | 1, loop = false): number | null {
   const n = i + dir;
-  return n < 0 || n >= count ? null : n;
+  if (n >= 0 && n < count) return n;
+  return loop && count > 0 ? ((n % count) + count) % count : null;
 }
 
 export function moveInGrid(i: number, count: number, cols: number, a: "up" | "down" | "left" | "right"): number | "out-up" | null {

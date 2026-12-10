@@ -8,39 +8,45 @@ export function Legend() {
   const confirm = useStore((s) => s.confirm);
   const device = useStore((s) => s.device);
   const libAdd = useStore((s) => s.libAdd);
-  let items: [Prompt, string][] = confirm
+  const tabsFocus = useStore((s) => s.tabsFocus);
+  let items: [Prompt, string][] = tabsFocus
     ? [
-        ["a", "Valider"],
-        ["b", "Annuler"],
+        ["a", "Ouvrir"],
+        ["b", "Retour"],
       ]
-    : qmOpen
+    : confirm
       ? [
-          ["a", "Changer"],
-          ["b", "Fermer"],
+          ["a", "Valider"],
+          ["b", "Annuler"],
         ]
-      : screen === "rand"
+      : qmOpen
         ? [
-            ["a", "Lancer le dé"],
-            ["x", "Rechercher"],
-            ["menu", "Paramètres"],
+            ["a", "Changer"],
+            ["b", "Fermer"],
           ]
-        : screen === "page"
+        : screen === "rand"
           ? [
-              ["a", "Valider"],
-              ["b", "Retour"],
+              ["a", "Lancer le dé"],
+              ["x", "Rechercher"],
+              ["menu", "Paramètres"],
             ]
-          : libAdd
+          : screen === "page"
             ? [
-                ["a", "Ajouter un jeu"],
-                ["x", "Rechercher"],
-                ["menu", "Paramètres"],
+                ["a", "Valider"],
+                ["b", "Retour"],
               ]
-            : [
-                ["a", "Jouer"],
-                ["y", "Fiche"],
-                ["x", "Rechercher"],
-                ["menu", "Paramètres"],
-              ];
+            : libAdd
+              ? [
+                  ["a", "Ajouter un jeu"],
+                  ["x", "Rechercher"],
+                  ["menu", "Paramètres"],
+                ]
+              : [
+                  ["a", "Jouer"],
+                  ["y", "Fiche"],
+                  ["x", "Rechercher"],
+                  ["menu", "Paramètres"],
+                ];
   if (device === "mouse" && !qmOpen && !confirm && screen !== "page" && screen !== "rand" && screen !== "stats")
     items = [
       ["a", "Fiche"],

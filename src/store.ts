@@ -24,6 +24,9 @@ export interface Settings {
   onboarded: boolean;
   hideAdult: boolean;
   showEpicFree: boolean;
+  uiScale: number;
+  reduceMotion: boolean;
+  loopMenus: boolean;
   optsV: number;
   lang: Lang;
   autostart: boolean;
@@ -132,6 +135,9 @@ const DEFAULTS: Settings = {
   onboarded: false,
   hideAdult: false,
   showEpicFree: true,
+  uiScale: 1,
+  reduceMotion: false,
+  loopMenus: true,
   optsV: 2,
   lang: defaultLang(),
 };
@@ -174,6 +180,7 @@ interface State {
   launchedAt: Record<number, number>;
   device: Device;
   qmOpen: boolean;
+  tabsFocus: boolean;
   qmSub: QmSub;
   confirm: Game | null;
   pickStore: boolean;
@@ -201,6 +208,7 @@ interface State {
   openFree: (g: Game) => void;
   setDevice: (d: Device) => void;
   setQm: (open: boolean) => void;
+  setTabsFocus: (on: boolean) => void;
   setQmSub: (sub: QmSub) => void;
   setConfirm: (g: Game | null, pickStore?: boolean) => void;
   setSearch: (open: boolean) => void;
@@ -227,6 +235,7 @@ export const useStore = create<State>((set) => ({
   launchedAt: {},
   device: "keys",
   qmOpen: false,
+  tabsFocus: false,
   qmSub: null,
   confirm: null,
   pickStore: false,
@@ -259,6 +268,7 @@ export const useStore = create<State>((set) => ({
   closePage: () => set((s) => ({ screen: s.from, pageDice: false, reader: false, search: s.searchBack })),
   setDevice: (device) => set({ device }),
   setQm: (qmOpen) => set({ qmOpen, qmSub: null }),
+  setTabsFocus: (tabsFocus) => set({ tabsFocus }),
   setQmSub: (qmSub) => set({ qmSub }),
   setConfirm: (confirm, pickStore = false) => set({ confirm, pickStore }),
   setSearch: (search) => set(search ? { search } : { search, searchBack: false }),

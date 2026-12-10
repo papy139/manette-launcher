@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { currentDevice, getInputScope, onAction, setInputScope } from "../input";
+import { loopOn } from "../loop";
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { Glyph } from "./Glyph";
@@ -35,7 +36,7 @@ export function Ask() {
       if (a === "b") return done(false);
       if (a === "a") return done(latest.current.sel === 0);
       if (a === "left" || a === "right" || a === "up" || a === "down") {
-        const n = moveInRow(latest.current.sel, 2, a === "left" || a === "up" ? -1 : 1);
+        const n = moveInRow(latest.current.sel, 2, a === "left" || a === "up" ? -1 : 1, loopOn());
         if (n === null) return SFX.edge();
         SFX.move();
         setSel(n);

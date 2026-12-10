@@ -8,6 +8,9 @@ describe("moveInRow", () => {
   });
   test("avance d'une case", () => {
     expect(moveInRow(2, 5, 1)).toBe(3);
+    expect(moveInRow(0, 5, -1, true)).toBe(4);
+    expect(moveInRow(4, 5, 1, true)).toBe(0);
+    expect(moveInRow(0, 0, 1, true)).toBeNull();
   });
 });
 

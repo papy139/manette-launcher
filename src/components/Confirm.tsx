@@ -5,6 +5,7 @@ import { currentDevice, onAction } from "../input";
 import { lineMove, moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
+import { loopOn } from "../loop";
 import { Glyph } from "./Glyph";
 import { LABELS, LOGOS, ownExe, storePages } from "./Stores";
 import { openStorePage } from "../launch";
@@ -102,7 +103,8 @@ export function Confirm() {
         const { choices, sel, platforms } = latest.current;
         if (a === "a" && platforms === null) return;
         if (a === "left" || a === "right" || a === "up" || a === "down") {
-          const n = a === "up" || a === "down" ? lineMove(".cfBtns > .btn", sel, a === "up" ? -1 : 1) : moveInRow(sel, choices.length, a === "left" ? -1 : 1);
+          const n =
+            a === "up" || a === "down" ? lineMove(".cfBtns > .btn", sel, a === "up" ? -1 : 1) : moveInRow(sel, choices.length, a === "left" ? -1 : 1, loopOn());
           if (n === null) return SFX.edge();
           SFX.move();
           setSel(n);

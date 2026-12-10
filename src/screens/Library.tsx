@@ -14,6 +14,7 @@ import { countBy, FILTERS, KINDS, LENGTHS, libraryList, PADS, PLAY_MODES, SORTS,
 import { LABELS } from "../components/Stores";
 import { SFX } from "../sfx";
 import { useStore, overlayOpen } from "../store";
+import { loopOn } from "../loop";
 
 let remCache = 0;
 addEventListener("resize", () => {
@@ -209,7 +210,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
             return setSortOpen(false);
           }
           if (a === "up" || a === "down") {
-            const n = moveInRow(sortRow, rows.length + 1, a === "up" ? -1 : 1);
+            const n = moveInRow(sortRow, rows.length + 1, a === "up" ? -1 : 1, loopOn());
             if (n === null) return SFX.edge();
             SFX.move();
             setChip(0);
@@ -218,7 +219,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
           if ((a === "left" || a === "right") && row) {
             const step = a === "left" ? -1 : 1;
             if (row.multi) {
-              const n = moveInRow(chip, row.chips.length, step);
+              const n = moveInRow(chip, row.chips.length, step, loopOn());
               if (n === null) return SFX.edge();
               SFX.move();
               return setChip(n);
@@ -257,7 +258,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
         }
         if (zone === "filter") {
           if (a === "left" || a === "right") {
-            const n = moveInRow(filter, FILTERS.length, a === "left" ? -1 : 1);
+            const n = moveInRow(filter, FILTERS.length, a === "left" ? -1 : 1, loopOn());
             if (n === null && a === "right") {
               SFX.move();
               return setZone("sort");
@@ -270,7 +271,10 @@ export function Library({ fav = false }: { fav?: boolean }) {
             SFX.rail();
             return setZone("grid");
           }
-          if (a === "up") bump(filtersEl, a);
+          if (a === "up") {
+            SFX.rail();
+            return useStore.getState().setTabsFocus(true);
+          }
           return;
         }
         if (a === "up" || a === "down" || a === "left" || a === "right") {

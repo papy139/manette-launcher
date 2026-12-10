@@ -20,7 +20,7 @@ import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { calmFx, setFxEnabled, setFxQuality, setPrism, sleepFx, startFx } from "./fx";
 import { detectGfx, watchFps } from "./gfx";
-import { idleFor, onAction, onDevice, startInput } from "./input";
+import { idleFor, onAction, onDevice, setInputScope, startInput } from "./input";
 import { findArt, findInfo, findSizes, findXbox } from "./art";
 import { initMedia, refreshVolume, sleepMedia } from "./media";
 import { Home } from "./screens/Home";
@@ -161,6 +161,21 @@ export default function App() {
     };
   }, []);
 
+  const uiScale = useStore((s) => s.settings.uiScale);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--ui", String(uiScale || 1));
+  }, [uiScale]);
+
+  const reduceMotion = useStore((s) => s.settings.reduceMotion);
+  useEffect(() => {
+    document.body.classList.toggle("reduce-motion", !!reduceMotion);
+  }, [reduceMotion]);
+
+  const tabsFocus = useStore((s) => s.tabsFocus);
+  useEffect(() => {
+    if (tabsFocus) return;
+    setInputScope(null);
+  }, [tabsFocus]);
   useEffect(() => {
     document.body.classList.remove("s-home", "s-lib", "s-page");
     document.body.classList.add(screen === "fav" || screen === "rand" ? "s-lib" : "s-" + screen);

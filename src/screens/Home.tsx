@@ -15,6 +15,7 @@ import { buildRows, daySeed, normName, REVIEW } from "../rails";
 import { useKept } from "../kept";
 import { SFX } from "../sfx";
 import { useStore, overlayOpen } from "../store";
+import { loopOn } from "../loop";
 import type { FreeGame, Game } from "../types";
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short" });
@@ -230,12 +231,16 @@ export function Home() {
           return select(0, 0, true);
         }
         if (a === "left" || a === "right") {
-          const n = moveInRow(hc[hr] ?? 0, count, a === "left" ? -1 : 1);
+          const n = moveInRow(hc[hr] ?? 0, count, a === "left" ? -1 : 1, loopOn());
           if (n === null) return bump(stripRefs.current[hr], a);
           SFX.move();
           select(hr, n, true);
         } else if (a === "up" || a === "down") {
           const n = moveInRow(hr, rows.length, a === "up" ? -1 : 1);
+          if (n === null && a === "up") {
+            SFX.rail();
+            return useStore.getState().setTabsFocus(true);
+          }
           if (n === null) return bump(rowsRef.current, a);
           SFX.rail();
           setHr(n);

@@ -1,11 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ICONS } from "../icons";
-import { padConnected } from "../input";
+import { getInputScope, onAction, padConnected, setInputScope } from "../input";
+import { loopOn } from "../loop";
+import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore, type Section } from "../store";
 import { Glyph } from "./Glyph";
 import { Avatar } from "./Profile";
 import { locale, t } from "../i18n";
+
+const TABS: Section[] = ["home", "lib", "fav", "rand", "stats"];
 
 const now = (h24: boolean) => {
   const d = new Date();
@@ -21,8 +25,13 @@ export function TopBar() {
   const name = useStore((s) => s.settings.name);
   const avatar = useStore((s) => s.settings.avatar);
   const h24 = useStore((s) => s.settings.clock24);
+  const tabsFocus = useStore((s) => s.tabsFocus);
   const [clock, setClock] = useState(() => now(h24));
   const [pad, setPad] = useState(padConnected);
+  const [sel, setSel] = useState(0);
+  const selRef = useRef(0);
+  selRef.current = sel;
+
   useEffect(() => {
     setClock(now(h24));
     const t = setInterval(() => {
@@ -33,6 +42,37 @@ export function TopBar() {
     }, 1000);
     return () => clearInterval(t);
   }, [h24]);
+
+  // Onglets atteignables au d-pad : « haut » en butée dans un écran, puis gauche/droite + A.
+  useEffect(() => {
+    if (!tabsFocus) return;
+    const prev = getInputScope();
+    setInputScope("tabs");
+    setSel(Math.max(0, TABS.indexOf(useStore.getState().screen as Section)));
+    const off = onAction((a) => {
+      const st = useStore.getState();
+      if (a === "b" || a === "down") {
+        SFX.back();
+        return st.setTabsFocus(false);
+      }
+      if (a === "left" || a === "right") {
+        const n = moveInRow(selRef.current, TABS.length, a === "left" ? -1 : 1, loopOn());
+        if (n === null) return SFX.edge();
+        SFX.move();
+        return setSel(n);
+      }
+      if (a === "a") {
+        SFX.rail();
+        st.setScreen(TABS[selRef.current]!);
+        st.setTabsFocus(false);
+      }
+    }, "tabs");
+    return () => {
+      off();
+      setInputScope(prev);
+    };
+  }, [tabsFocus]);
+
   const section = screen === "page" ? from : screen;
   const go = (s: Section) => {
     if (screen !== s) {
@@ -54,25 +94,23 @@ export function TopBar() {
         <Avatar appid={avatar} name={name || t("Joueur")} />
         <span className="who">{name || t("Joueur")}</span>
       </div>
-      <nav id="sections">
+      <nav id="sections" className={tabsFocus ? "keyfocus" : ""}>
         <span className="lbrb">
           <Glyph a="lb" />
         </span>
-        <b className={section === "home" ? "on" : ""} onClick={() => go("home")}>
-          {t("Accueil")}
-        </b>
-        <b className={section === "lib" ? "on" : ""} onClick={() => go("lib")}>
-          {t("Bibliothèque")}
-        </b>
-        <b className={section === "fav" ? "on" : ""} onClick={() => go("fav")}>
-          {t("Favoris")}
-        </b>
-        <b className={section === "rand" ? "on" : ""} onClick={() => go("rand")}>
-          Random
-        </b>{" "}
-        <b className={section === "stats" ? "on" : ""} onClick={() => go("stats")}>
-          {t("Stats")}
-        </b>
+        {(
+          [
+            ["home", t("Accueil")],
+            ["lib", t("Bibliothèque")],
+            ["fav", t("Favoris")],
+            ["rand", "Random"],
+            ["stats", t("Stats")],
+          ] as [Section, string][]
+        ).map(([id, label]) => (
+          <b key={id} className={`${section === id ? "on" : ""}${tabsFocus && TABS[sel] === id ? " sel" : ""}`} onClick={() => go(id)}>
+            {label}
+          </b>
+        ))}
         <span className="lbrb">
           <Glyph a="rb" />
         </span>

@@ -12,6 +12,7 @@ import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { storeShares, topShares, type LibStats } from "../stats";
 import { overlayOpen, useStore } from "../store";
+import { loopOn } from "../loop";
 import type { Game } from "../types";
 
 const hours = (sec: number) => Math.round(sec / 3600).toLocaleString(locale());
@@ -103,7 +104,11 @@ export function Stats() {
         const { hi, top, pick } = latest.current;
         const sel = top[hi];
         if (a === "up" || a === "down") {
-          const n = moveInRow(hi, top.length, a === "up" ? -1 : 1);
+          const n = moveInRow(hi, top.length, a === "up" ? -1 : 1, loopOn());
+          if (n === null && a === "up") {
+            SFX.rail();
+            return useStore.getState().setTabsFocus(true);
+          }
           if (n === null) return SFX.edge();
           SFX.move();
           return pick(n);

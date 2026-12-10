@@ -232,6 +232,18 @@ export const PANELS: Record<"profile" | "sound" | "sounds" | "vibration" | "disp
       Object.entries(FONTS).map(([v, f]) => ({ v, label: f.label })),
       "font",
     ),
+    cycle(
+      "Taille de l'interface",
+      "uiScale",
+      [
+        { v: 0.9, label: "90 %" },
+        { v: 1, label: "100 %" },
+        { v: 1.15, label: "115 %" },
+      ],
+      "brush",
+    ),
+    toggle("Réduire les animations", "reduceMotion", "play"),
+    toggle("Boucler les menus", "loopMenus", "sort"),
   ],
   region: [
     cycle(
@@ -407,7 +419,7 @@ export function Panel({ id, rows: all }: { id: QmSub; rows: Row[] }) {
         const { rows } = latest.current;
         const sel = Math.min(latest.current.sel, rows.length - 1);
         if (a === "up" || a === "down") {
-          const n = moveInRow(sel, rows.length, a === "up" ? -1 : 1);
+          const n = moveInRow(sel, rows.length, a === "up" ? -1 : 1, st().settings.loopMenus);
           if (n === null) return SFX.edge();
           SFX.move();
           setSel(n);

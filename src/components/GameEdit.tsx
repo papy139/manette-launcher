@@ -4,6 +4,7 @@ import { currentDevice, getInputScope, onAction, setInputScope } from "../input"
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { loadGames, useStore } from "../store";
+import { loopOn } from "../loop";
 import { shortPath } from "../rails";
 import type { Game } from "../types";
 import { getLang, t } from "../i18n";
@@ -224,7 +225,7 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
         return onClose();
       }
       if (a === "up" || a === "down") {
-        const n = moveInRow(sel, rows.length, a === "up" ? -1 : 1);
+        const n = moveInRow(sel, rows.length, a === "up" ? -1 : 1, loopOn());
         if (n === null) return SFX.edge();
         SFX.move();
         setSel(n);

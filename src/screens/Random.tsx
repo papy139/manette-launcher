@@ -12,6 +12,7 @@ import { locale, t } from "../i18n";
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore, overlayOpen } from "../store";
+import { loopOn } from "../loop";
 import type { Game } from "../types";
 
 export function Random() {
@@ -71,7 +72,7 @@ export function Random() {
         if (zone === "pool" || zone === "mood") {
           if (a === "left" || a === "right") {
             const pool = zone === "pool";
-            const n = moveInRow(pool ? poolIdx : moodIdx, pool ? POOLS.length : WANTS.length, a === "left" ? -1 : 1);
+            const n = moveInRow(pool ? poolIdx : moodIdx, pool ? POOLS.length : WANTS.length, a === "left" ? -1 : 1, loopOn());
             return n === null ? SFX.edge() : pool ? setPool(n) : setMood(n);
           }
           if (a === "down" || a === "a") {
@@ -82,7 +83,11 @@ export function Random() {
             SFX.rail();
             return setZone("pool");
           }
-          return a === "up" ? SFX.edge() : undefined;
+          if (a === "up") {
+            SFX.rail();
+            return useStore.getState().setTabsFocus(true);
+          }
+          return undefined;
         }
         if (zone === "go") {
           if (a === "a") return go();
@@ -103,7 +108,7 @@ export function Random() {
           return setZone("go");
         }
         if (a === "left" || a === "right") {
-          const n = moveInRow(hi, recent.length, a === "left" ? -1 : 1);
+          const n = moveInRow(hi, recent.length, a === "left" ? -1 : 1, loopOn());
           if (n === null) return SFX.edge();
           SFX.move();
           return setHi(n);

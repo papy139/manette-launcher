@@ -7,6 +7,7 @@ import { moveInRow } from "../nav";
 import { buildRows, daySeed } from "../rails";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
+import { loopOn } from "../loop";
 import { Avatar, squarePhoto } from "./Profile";
 import { SteamKey } from "./SteamKey";
 import { locale, t } from "../i18n";
@@ -123,7 +124,7 @@ function NameStep({ next }: { next: () => void }) {
       onAction((a) => {
         const { sel } = latest.current;
         if (a === "up" || a === "down") {
-          const n = moveInRow(sel, 3, a === "up" ? -1 : 1);
+          const n = moveInRow(sel, 3, a === "up" ? -1 : 1, loopOn());
           if (n === null) return SFX.edge();
           SFX.move();
           setSel(n);

@@ -5,6 +5,7 @@ import { currentDevice, onAction } from "../input";
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { useStore } from "../store";
+import { loopOn } from "../loop";
 import { getLang, t } from "../i18n";
 import { Glyph } from "./Glyph";
 
@@ -76,7 +77,7 @@ export function UpdatePrompt() {
           SFX.back();
           close();
         } else if (a === "left" || a === "right" || a === "up" || a === "down") {
-          const n = moveInRow(sel, CHOICES.length, a === "left" || a === "up" ? -1 : 1);
+          const n = moveInRow(sel, CHOICES.length, a === "left" || a === "up" ? -1 : 1, loopOn());
           if (n === null) return SFX.edge();
           SFX.move();
           setSel(n);
