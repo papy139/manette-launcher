@@ -48,6 +48,7 @@ export interface Settings {
   theme: string;
   randHistory: number[];
   freeHidden: string[];
+  freeClaimed: string[];
   igdbTip: boolean;
 }
 export type Gfx = "eco" | "mid" | "ultra";
@@ -125,6 +126,7 @@ const DEFAULTS: Settings = {
   randMood: 0,
   randHistory: [],
   freeHidden: [],
+  freeClaimed: [],
   igdbTip: false,
   vibration: true,
   vibPower: 0.5,
@@ -151,6 +153,7 @@ function loadSettings(): Settings {
     if ((s.splash as string) === "neon" || (s.splash as string) === "blocs") s.splash = "jaquettes";
     if (!Array.isArray(s.randHistory)) s.randHistory = [];
     if (!Array.isArray(s.freeHidden)) s.freeHidden = [];
+    if (!Array.isArray(s.freeClaimed)) s.freeClaimed = [];
     setLang(s.lang);
     return s;
   } catch {

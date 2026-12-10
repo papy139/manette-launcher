@@ -12,6 +12,7 @@ import { launchGame } from "../launch";
 import { moveInRow } from "../nav";
 import { locale, shortDate, t } from "../i18n";
 import { buildRows, daySeed, normName, REVIEW } from "../rails";
+import { dedupeFree, freeCore, freeLive } from "../free";
 import { useKept } from "../kept";
 import { SFX } from "../sfx";
 import { useStore, overlayOpen } from "../store";
@@ -33,7 +34,7 @@ const asGame = (f: FreeGame, i: number): Game => ({
   stores: f.store,
   installed: false,
   playtime: 0,
-  steamAppId: f.store === "Steam" ? f.slug : f.appid,
+  steamAppId: f.store === "Steam" ? f.slug : null,
   epicAppName: null,
   lastPlayed: null,
   favorite: false,
@@ -62,30 +63,32 @@ const asGame = (f: FreeGame, i: number): Game => ({
 export const claim = (g: Game) => {
   const f = g.free!,
     toast = useStore.getState().showToast;
-  if (!f.slug) {
+  if (!f.slug || !freeLive(f)) {
     SFX.edge();
-    return toast(t("Disponible à partir du {d}", { d: day(f.from) }));
+    return toast(t("Disponible à partir du {d} à {h}", { d: day(f.from), h: hour(f.from) }));
   }
   SFX.ok();
   invoke<boolean>("open_free", { store: f.store, id: f.slug }).then(
     (wait) => {
-      if (wait) toast(t("Epic Games s'ouvre, patiente un instant…"));
+      const s = useStore.getState();
+      s.setOpt({ freeClaimed: [...new Set([...s.settings.freeClaimed, freeKey(f)])].slice(-80) });
+      toast(t(wait ? "Epic Games s'ouvre, patiente un instant…" : "Marqué comme récupéré"));
     },
     () => toast(t("Impossible d'ouvrir la page du magasin")),
   );
 };
-const freeKey = (f: FreeGame) => `${f.store}:${f.title}`;
+const freeKey = (f: FreeGame) => `${f.store}:${freeCore(f.title) || f.title}`;
 export const hideFree = (g: Game) => {
   const s = useStore.getState();
   SFX.back();
   s.setOpt({ freeHidden: [...s.settings.freeHidden, freeKey(g.free!)].slice(-60) });
   s.showToast(t("{name} masqué des jeux gratuits", { name: g.name }));
 };
-export const claimLabel = (f: FreeGame) => (f.now && !f.owned && f.baseOwned ? "Récupérer" : "Voir la page");
+export const claimLabel = (f: FreeGame) => (freeLive(f) && !f.owned && (f.dlc ? f.baseOwned : true) ? "Récupérer" : "Voir la page");
 export const freeLine = (f: FreeGame): string => {
   const store = LABELS[f.store] ?? f.store;
   if (f.owned) return t("Déjà obtenu sur {store} · il est à toi", { store });
-  if (!f.now) return t("Gratuit sur {store} à partir du {d}", { store, d: day(f.from) });
+  if (!freeLive(f)) return t("Gratuit sur {store} à partir du {d} à {h}", { store, d: day(f.from), h: hour(f.from) });
   if (f.dlc && !f.baseOwned)
     return f.base ? t("Il faut posséder {base} pour le récupérer", { base: f.base }) : t("Il faut posséder le jeu de base pour le récupérer");
   if (f.dlc) return t("DLC offert par {store}", { store });
@@ -98,11 +101,17 @@ export function Home() {
   const showRecent = useStore((s) => s.settings.showRecent);
   const showEpicFree = useStore((s) => s.settings.showEpicFree);
   const freeHidden = useStore((s) => s.settings.freeHidden);
+  const freeClaimed = useStore((s) => s.settings.freeClaimed);
   const [free, setFree] = useKept<FreeGame[]>("home.free", []);
   const [today, setToday] = useState(() => new Date().toDateString());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setToday(new Date().toDateString()), 600_000);
-    return () => clearInterval(id);
+    const id2 = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => {
+      clearInterval(id);
+      clearInterval(id2);
+    };
   }, []);
   useEffect(() => {
     if (showEpicFree) invoke<FreeGame[]>("free_games").then(setFree, () => {});
@@ -119,14 +128,18 @@ export function Home() {
         if (g.steamAppId) owned.add(g.steamAppId);
       }
     const hidden = new Set(freeHidden);
-    const items = free
-      .filter((f) => !hidden.has(freeKey(f)))
-      .map((f, i) => {
+    const claimed = new Set(freeClaimed);
+    const items = dedupeFree(
+      free.filter((f) => !hidden.has(freeKey(f)) && !claimed.has(freeKey(f))),
+      now,
+    )
+      .map((f) => {
+        const live = freeLive(f, now);
         const has = f.owned || (!f.dlc && (owned.has(normName(f.title)) || (f.store === "Steam" && owned.has(f.slug))));
         const lacks = f.dlc && !f.baseOwned && (f.store === "Epic" || !!f.baseId) && !owned.has(f.baseId ?? "") && !(f.base && owned.has(normName(f.base)));
         const why = has
           ? t("Obtenu")
-          : !f.now
+          : !live
             ? t("Dès le {d} à {h}", { d: day(f.from), h: hour(f.from) })
             : lacks
               ? t("Jeu requis")
@@ -135,13 +148,15 @@ export function Home() {
                 : f.store === "Steam"
                   ? t("Temps limité")
                   : t("Jusqu'au {d} à {h}", { d: day(f.until), h: hour(f.until) });
-        return { game: asGame({ ...f, owned: has, baseOwned: !lacks }, i), why, tag: has ? ("ok" as const) : !f.now || lacks ? ("dim" as const) : undefined };
-      });
+        return { f, why, tag: has || !live || lacks ? ("dim" as const) : undefined, keep: !has && !lacks };
+      })
+      .filter((x) => x.keep)
+      .map(({ f, why, tag }, i) => ({ game: asGame({ ...f, owned: false }, i), why, tag }));
     if (!showEpicFree || !items.length) return base;
     const at = base.findIndex((r) => r.id === "tonight");
     base.splice(at < 0 ? base.length : at, 0, { id: "free", title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
     return base;
-  }, [games, showRecent, showEpicFree, free, freeHidden, roll, today]);
+  }, [games, showRecent, showEpicFree, free, freeHidden, freeClaimed, roll, today, now]);
 
   const [hr, setHr] = useKept("home.hr", 0);
   const [hc, setHc] = useKept("home.hc", [0, 0, 0]);
