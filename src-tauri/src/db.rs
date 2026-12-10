@@ -79,6 +79,12 @@ CREATE TABLE IF NOT EXISTS steam_meta (
     json       TEXT NOT NULL,
     fetched_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS meta_tried (
+    game_id INTEGER NOT NULL,
+    kind    TEXT NOT NULL,
+    at      INTEGER NOT NULL,
+    PRIMARY KEY (game_id, kind)
+);
 CREATE INDEX IF NOT EXISTS gs_game ON game_sources(game_id);
 ";
 
@@ -252,16 +258,23 @@ pub fn set_epic_meta(conn: &mut Connection, rows: &[crate::scan::EpicEntry]) -> 
         return Ok(());
     }
     let tx = conn.transaction()?;
-    tx.execute(
-        "DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%' AND app NOT LIKE 'ms:%' AND app NOT LIKE 'wiki:%' AND app NOT LIKE 'igdb:%'",
-        [],
-    )?;
     for e in rows {
+        // On garde la meilleure description : celle du catalogue Epic est souvent réduite au titre.
         tx.execute(
-            "INSERT OR REPLACE INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(app) DO UPDATE SET
+               tall = coalesce(excluded.tall, epic_meta.tall),
+               wide = coalesce(excluded.wide, epic_meta.wide),
+               about = CASE WHEN length(coalesce(excluded.about, '')) >= length(coalesce(epic_meta.about, '')) THEN excluded.about ELSE epic_meta.about END",
             params![e.app, e.tall, e.wide, e.desc],
         )?;
     }
+    // Purge des fiches qui ne viennent plus du catalogue (jeux retirés), sans toucher aux fiches enrichies.
+    let marks = vec!["?"; rows.len()].join(", ");
+    let sql = format!(
+        "DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%' AND app NOT LIKE 'ms:%' AND app NOT LIKE 'wiki:%' AND app NOT LIKE 'igdb:%' AND app NOT LIKE 'game:%' AND app NOT IN ({marks})"
+    );
+    tx.execute(&sql, rusqlite::params_from_iter(rows.iter().map(|e| e.app.as_str())))?;
     tx.commit()
 }
 
@@ -293,7 +306,7 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
          ) x LEFT JOIN epic_meta em ON em.app = coalesce(
              (SELECT app FROM epic_meta WHERE app = x.epic AND (tall IS NOT NULL OR wide IS NOT NULL)),
              (SELECT e.app FROM game_sources t JOIN epic_meta e ON e.app = 'xbox:' || t.store_id WHERE t.game_id = x.id AND t.store = 'Xbox' AND (e.tall IS NOT NULL OR e.wide IS NOT NULL) LIMIT 1),
-             (SELECT pick FROM games WHERE id = x.id), x.epic,
+             (SELECT pick FROM games WHERE id = x.id), x.epic, (SELECT 'game:' || x.id),
              (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
          LEFT JOIN steam_info si ON si.appid = x.steam",
     )?;
@@ -353,6 +366,35 @@ fn trial_of(norm: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalogue_epic_ne_remplace_pas_une_meilleure_description() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        let long = "Description trouvée sur IGDB, bien plus complète que le titre.".repeat(3);
+        c.execute("INSERT INTO epic_meta (app, about, genre) VALUES ('g1', ?1, 'RPG')", [&long]).unwrap();
+        c.execute("INSERT INTO epic_meta (app, about) VALUES ('g2', 'Court')", []).unwrap();
+        let entry = |app: &str, desc: &str| crate::scan::EpicEntry {
+            app: app.into(),
+            namespace: "ns".into(),
+            catalog: app.into(),
+            title: app.into(),
+            tall: None,
+            wide: None,
+            desc: Some(desc.into()),
+        };
+        let mut rows = vec![entry("g1", "G1"), entry("g2", &long)];
+        set_epic_meta(&mut c, &rows).unwrap();
+        let about = |conn: &Connection, app: &str| conn.query_row("SELECT about FROM epic_meta WHERE app = ?1", [app], |r| r.get::<_, String>(0)).unwrap();
+        assert_eq!(about(&c, "g1"), long, "une description courte du catalogue ne doit pas écraser la fiche enrichie");
+        assert_eq!(about(&c, "g2"), long, "une meilleure description doit remplacer la courte");
+        let genre: Option<String> = c.query_row("SELECT genre FROM epic_meta WHERE app = 'g1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(genre.as_deref(), Some("RPG"), "le genre enrichi est conservé");
+        c.execute("INSERT INTO epic_meta (app, about) VALUES ('game:7', 'fiche generique')", []).unwrap();
+        rows = vec![entry("g3", "G3")];
+        set_epic_meta(&mut c, &rows).unwrap();
+        assert_eq!(about(&c, "game:7"), "fiche generique", "les fiches génériques ne sont jamais effacées");
+    }
 
     #[test]
     fn trials_point_to_their_game() {

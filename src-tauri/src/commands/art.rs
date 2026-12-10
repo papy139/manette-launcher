@@ -238,48 +238,128 @@ pub(crate) async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), Strin
     Ok((found, todo.len().saturating_sub(PER_BATCH)))
 }
 
-/// Les fiches Epic réduisent souvent la description au titre : on cherche mieux chez IGDB.
-const DESC_PER_BATCH: usize = 6;
-static DESC_TRIED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Deux trous à combler : les fiches Epic réduites au titre, et les jeux sans aucune information.
+const META_PER_BATCH: usize = 6;
+const META_RETRY: i64 = 30 * 24 * 3600;
+static META_TRIED: Mutex<Vec<(i64, &'static str)>> = Mutex::new(Vec::new());
 
-fn desc_pending(conn: &rusqlite::Connection) -> Vec<(String, String)> {
-    let tried = match DESC_TRIED.lock() {
+fn meta_pending(conn: &rusqlite::Connection) -> Vec<(i64, String, &'static str, String)> {
+    let tried = match META_TRIED.lock() {
         Ok(t) => t.clone(),
         Err(_) => return vec![],
     };
-    let rows: Vec<(String, String)> = conn
+    let since = crate::scan::now() - META_RETRY;
+    let epic: Vec<(i64, String, String)> = conn
         .prepare(
-            "SELECT s.store_id, g.name FROM game_sources s JOIN games g ON g.id = s.game_id
+            "SELECT g.id, g.name, s.store_id FROM game_sources s JOIN games g ON g.id = s.game_id
              WHERE s.store = 'Epic'
                AND NOT EXISTS (SELECT 1 FROM epic_meta e WHERE e.app = s.store_id AND length(coalesce(e.about, '')) >= 40)
-             ORDER BY s.installed DESC, s.playtime DESC, g.name LIMIT 400",
+               AND NOT EXISTS (SELECT 1 FROM meta_tried t WHERE t.game_id = g.id AND t.kind = 'epic' AND t.at > ?1)
+             ORDER BY s.installed DESC, s.playtime DESC, g.name LIMIT 200",
         )
-        .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .and_then(|mut st| st.query_map([since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())
         .unwrap_or_default();
-    rows.into_iter().filter(|(app, _)| !tried.contains(app)).take(DESC_PER_BATCH).collect()
+    let plain: Vec<(i64, String)> = conn
+        .prepare(
+            "SELECT g.id, g.name FROM games g
+             WHERE coalesce(g.pitch, '') = '' AND coalesce(g.note, '') = ''
+               AND NOT EXISTS (SELECT 1 FROM epic_meta e WHERE e.app = 'game:' || g.id)
+               AND NOT EXISTS (SELECT 1 FROM meta_tried t WHERE t.game_id = g.id AND t.kind = 'game' AND t.at > ?1)
+               AND NOT EXISTS (SELECT 1 FROM epic_meta e2 WHERE e2.app IN (SELECT s.store_id FROM game_sources s WHERE s.game_id = g.id AND s.store IN ('Epic', 'Xbox')) AND (coalesce(e2.about, '') != '' OR coalesce(e2.genre, '') != ''))
+               AND NOT EXISTS (SELECT 1 FROM steam_info i WHERE i.appid IN (SELECT s.store_id FROM game_sources s WHERE s.game_id = g.id AND s.store = 'Steam') AND (coalesce(i.tags, '') != '' OR coalesce(i.modes, '') != ''))
+             ORDER BY g.id LIMIT 200",
+        )
+        .and_then(|mut st| st.query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .unwrap_or_default();
+    let mut epic = epic
+        .into_iter()
+        .filter(|(id, _, _)| !tried.contains(&(*id, "epic")))
+        .map(|(id, name, app)| (id, name, "epic", app));
+    let mut plain = plain
+        .into_iter()
+        .filter(|(id, _)| !tried.contains(&(*id, "game")))
+        .map(|(id, name)| (id, name, "game", String::new()));
+    // Un jeu de chaque à tour de rôle : les fiches génériques ne sont plus affamées par les Epic.
+    let mut out = Vec::with_capacity(META_PER_BATCH);
+    while out.len() < META_PER_BATCH {
+        let mut added = false;
+        if let Some(x) = epic.next() {
+            out.push(x);
+            added = true;
+        }
+        if out.len() < META_PER_BATCH && let Some(y) = plain.next() {
+            out.push(y);
+            added = true;
+        }
+        if !added {
+            break;
+        }
+    }
+    out
 }
 
+/// Complète les fiches manquantes depuis IGDB. Une tentative ratée n'est refaite qu'après un mois.
 #[tauri::command]
-pub(crate) async fn desc_batch(db: State<'_, Db>) -> Result<usize, String> {
+pub(crate) async fn meta_batch(db: State<'_, Db>) -> Result<usize, String> {
     let Some((id, secret)) = igdb_keys(&db) else { return Ok(0) };
-    let todo = desc_pending(&db.conn());
+    let todo = meta_pending(&db.conn());
     if todo.is_empty() {
         return Ok(0);
     }
-    for (app, name) in todo.iter() {
-        if let Ok(mut t) = DESC_TRIED.lock() {
-            t.push(app.clone());
+    let attempts = todo.len();
+    for (game_id, name, kind, app) in todo {
+        if let Ok(mut t) = META_TRIED.lock() {
+            t.push((game_id, kind));
         }
         let (i, s, n) = (id.clone(), secret.clone(), name.clone());
-        let Ok(Some((_, art, _))) = tauri::async_runtime::spawn_blocking(move || meta::igdb_exact(&i, &s, &n)).await else { continue };
-        let Some(about) = art.about.filter(|a| a.chars().count() >= 40) else { continue };
-        let conn = db.conn();
-        let _ = conn.execute("INSERT OR IGNORE INTO epic_meta (app) VALUES (?1)", [app]);
-        let _ = conn.execute(
-            "UPDATE epic_meta SET about = ?2, genre = coalesce(genre, ?3) WHERE app = ?1",
-            rusqlite::params![app, about, art.genre],
-        );
+        let found = tauri::async_runtime::spawn_blocking(move || meta::igdb_exact(&i, &s, &n)).await.map_err(|e| e.to_string())?;
+        {
+            let conn = db.conn();
+            if let Some((_, art, _)) = found {
+                let about = art.about.filter(|a| a.chars().count() >= 40);
+                if kind == "epic" {
+                    if about.is_some() {
+                        let _ = conn.execute("INSERT OR IGNORE INTO epic_meta (app) VALUES (?1)", [&app]);
+                    }
+                    if let Some(about) = about {
+                        let _ = conn.execute(
+                            "UPDATE epic_meta SET about = ?2, genre = coalesce(genre, ?3) WHERE app = ?1",
+                            rusqlite::params![app, about, art.genre],
+                        );
+                    }
+                } else if about.is_some() || art.tall.is_some() || art.wide.is_some() || art.genre.is_some() {
+                    let key = format!("game:{game_id}");
+                    conn.execute("INSERT OR REPLACE INTO epic_meta (app, tall, wide, about, genre, rev_pct, rev_count) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                        rusqlite::params![key, art.tall, art.wide, about, art.genre, art.rev_pct, art.rev_count]).ok();
+                }
+            }
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO meta_tried (game_id, kind, at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![game_id, kind, crate::scan::now()],
+            );
+        }
         std::thread::sleep(std::time::Duration::from_millis(120));
     }
-    Ok(todo.len())
+    Ok(attempts)
+}
+
+/// Jaquette de secours quand l'image officielle est introuvable (SteamGridDB).
+#[tauri::command]
+pub(crate) async fn art_fallback(db: State<'_, Db>, game_id: i64, kind: String) -> Result<Option<String>, String> {
+    let Some(key) = sgdb_key(&db) else { return Ok(None) };
+    let name: String = db.conn().query_row("SELECT name FROM games WHERE id = ?1", [game_id], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let Some((_, art)) = tauri::async_runtime::spawn_blocking(move || sgdb::art(&key, &name)).await.map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let url = if kind == "header" { art.wide.clone() } else { art.tall.clone() };
+    if art.tall.is_some() || art.wide.is_some() {
+        let conn = db.conn();
+        let key = format!("game:{game_id}");
+        let _ = conn.execute("INSERT OR IGNORE INTO epic_meta (app) VALUES (?1)", [&key]);
+        let _ = conn.execute(
+            "UPDATE epic_meta SET tall = coalesce(tall, ?2), wide = coalesce(wide, ?3) WHERE app = ?1",
+            rusqlite::params![key, art.tall, art.wide],
+        );
+    }
+    Ok(url)
 }

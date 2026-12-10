@@ -48,6 +48,18 @@ export async function retryArt(appid: string, kind: ArtKind, failed: string): Pr
   return u && u !== failed ? u : null;
 }
 
+const fallbacks = new Map<string, Promise<string | null>>();
+/** Jaquette de secours (SteamGridDB) quand l'image officielle est introuvable. */
+export function fallbackArt(gameId: number, kind: ArtKind): Promise<string | null> {
+  const key = `${gameId}:${kind}`;
+  let p = fallbacks.get(key);
+  if (!p) {
+    p = invoke<string | null>("art_fallback", { gameId, kind }).catch(() => null);
+    fallbacks.set(key, p);
+  }
+  return p;
+}
+
 let artStarted = false;
 let infoStarted = false;
 export const findInfo = async () => {
@@ -78,9 +90,9 @@ export const findArt = async () => {
       any ||= found > 0;
       left = rest;
     }
-    // Descriptions Epic trop courtes (souvent le titre seul) : complétées depuis IGDB.
-    for (let n = 1, k = 0; n > 0 && k < 200; k++) {
-      n = await invoke<number>("desc_batch");
+    // Fiches manquantes : descriptions Epic réduites au titre et jeux sans aucune info, via IGDB.
+    for (let n = 1, k = 0; n > 0 && k < 300; k++) {
+      n = await invoke<number>("meta_batch");
       if (n && k % 5 === 4) await loadGames();
     }
     if (any) void findInfo();

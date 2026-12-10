@@ -1,5 +1,5 @@
-import { memo, useState, type CSSProperties } from "react";
-import { gameArt, retryArt, type ArtKind } from "../art";
+import { memo, useRef, useState, type CSSProperties } from "react";
+import { fallbackArt, gameArt, retryArt, type ArtKind } from "../art";
 import type { Game } from "../types";
 import { DefaultArt } from "./DefaultArt";
 import { Stores } from "./Stores";
@@ -13,13 +13,22 @@ export function GameArt(p: ArtProps) {
 function ArtImg({ game, kind, cors }: ArtProps) {
   const appid = game.steamAppId;
   const [src, setSrc] = useState(gameArt(game, kind));
+  const attempts = useRef(0);
   const onError = () => {
     const failed = src;
     setSrc(null);
-    if (appid && failed)
-      void retryArt(appid, kind, failed).then((u) => {
-        if (u) setSrc(u);
+    if (!failed || attempts.current >= 3) return;
+    attempts.current += 1;
+    // Autre visuel du magasin déjà en base (Epic, Xbox, ou secours précédent).
+    const alt = kind === "header" ? game.epicWide : game.epicTall;
+    if (alt && alt !== failed) return setSrc(alt);
+    const step = appid ? retryArt(appid, kind, failed) : Promise.resolve(null);
+    void step.then((u) => {
+      if (u && u !== failed) return setSrc(u);
+      void fallbackArt(game.id, kind).then((v) => {
+        if (v && v !== failed) setSrc(v);
       });
+    });
   };
   if (!src) return <DefaultArt game={game} />;
   return <img crossOrigin={cors ? "anonymous" : undefined} loading="lazy" decoding="async" alt={game.name} src={src} onError={onError} />;
