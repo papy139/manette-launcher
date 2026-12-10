@@ -56,6 +56,7 @@ export function Stats() {
   const [data, setData] = useState<LibStats | null>(null);
   const [hi, setHi] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const picked = useRef<number | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -73,6 +74,7 @@ export function Stats() {
   const top = data ? topShares(data.top) : [];
   const game = (id: number) => all.find((g) => g.id === id);
   const pick = (i: number) => {
+    picked.current = top[i]?.id ?? null;
     const row = listRef.current?.querySelectorAll<HTMLElement>(".stTop")[i];
     row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     setHi(i);
@@ -80,9 +82,14 @@ export function Stats() {
   const latest = useRef({ hi, top, pick });
   latest.current = { hi, top, pick };
 
+  // Revenir depuis une fiche (ou rouvrir l'écran) doit retomber sur le jeu choisi.
   useEffect(() => {
-    if (data) setHi(0);
-  }, [data]);
+    if (!data || !top.length) return;
+    const i = top.findIndex((g) => g.id === picked.current);
+    const n = i >= 0 ? i : 0;
+    setHi(n);
+    requestAnimationFrame(() => listRef.current?.querySelectorAll<HTMLElement>(".stTop")[n]?.scrollIntoView({ block: "nearest" }));
+  }, [data, top.length]);
 
   useEffect(
     () =>
@@ -105,6 +112,7 @@ export function Stats() {
         }
         if (a === "y") {
           SFX.ok();
+          picked.current = sel.id;
           s.openPage(sel.id, "stats");
         }
       }),
@@ -175,6 +183,7 @@ export function Stats() {
                         }}
                         onClick={() => {
                           SFX.ok();
+                          picked.current = g.id;
                           useStore.getState().openPage(g.id, "stats");
                         }}
                       >
