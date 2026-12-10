@@ -80,7 +80,6 @@ export function TopBar() {
       <div id="status">
         <span id="padState" className={pad ? "on" : ""} title={t(pad ? "Manette connectée" : "Manette non connectée")}>
           {ICONS.pad}
-          {pad && <em>{t("Connectée")}</em>}
         </span>
         <span id="clock">
           {clock.date}

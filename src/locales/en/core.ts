@@ -4,7 +4,6 @@ export const CORE: Record<string, string> = {
   "Manette connectée": "Controller connected",
   "Non connectée": "Not connected",
   "Manette non connectée": "Controller not connected",
-  Connectée: "Connected",
   "Non installé": "Not installed",
   Coop: "Co-op",
   "Impossible de lire la bibliothèque": "Couldn't read the library",

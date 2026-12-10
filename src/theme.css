@@ -93,7 +93,8 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 #sections .lbrb { color: var(--ink-3); font-size: .9rem; }
 #status { margin-left: auto; display: flex; align-items: center; gap: 1.3rem; white-space: nowrap; font-size: .95rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
 #status svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
-#padState { display: inline-flex; align-items: center; gap: .55em; color: #f87171; transition: color var(--t); }
+#padState { display: inline-flex; align-items: center; gap: .45em; color: #f87171; transition: color var(--t); }
+#padState svg { width: 1.75rem; height: 1.75rem; }
 #padState em { font-style: normal; font-size: .78rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 #padState::before { content: ""; width: .5em; height: .5em; border-radius: 50%; background: currentColor; }
 #padState.on { color: #4ade80; text-shadow: 0 0 .6rem rgba(74,222,128,.75), 0 0 1.4rem rgba(74,222,128,.35); }
