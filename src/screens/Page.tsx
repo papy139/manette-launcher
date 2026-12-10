@@ -256,7 +256,6 @@ export function Page() {
   const year = meta?.date.match(/\d{4}/)?.[0];
   const credit = [meta?.dev.split(",")[0]?.trim(), year].filter(Boolean).join(" · ");
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
-  const why = game.pitch && !/clavier|souris/i.test(game.pitch) ? game.pitch : null;
   const known = knownTime(game);
   const f = game.free;
   const stats: [ReactNode, string, boolean][] = f
@@ -324,8 +323,6 @@ export function Page() {
         <>
           {game.note && <div className="label">{t("Ma note")}</div>}
           {game.note && <p className="pWhy">{game.note}</p>}
-          {why && <div className="label">{t("Pourquoi y jouer")}</div>}
-          {why && <p id="pWhy">{why}</p>}
           {desc && (
             <p id="pDesc" className={long ? "long" : ""} ref={descRef}>
               {desc}

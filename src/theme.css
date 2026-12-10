@@ -306,7 +306,7 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #pIdent h1 { font-size: clamp(1.3rem, calc(2.2rem * 16 / var(--len, 16)), 2.2rem); }
 #pIdent.nologo { height: auto; }
 #pCredit { font-size: .95rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
-#pWhy, .pWhy { font-size: 1.3rem; font-weight: 600; line-height: 1.3; margin-top: -.3rem; }
+.pWhy { font-size: 1.3rem; font-weight: 600; line-height: 1.3; margin-top: -.3rem; }
 #pPath { font-size: .85rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pPath span { margin-right: .6rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
 #pDesc { flex: 0 1 auto; min-height: 0; font-size: 1rem; line-height: 1.5; color: var(--ink-2); overflow: hidden; max-height: 6em; }

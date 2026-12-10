@@ -131,7 +131,6 @@ export const SCREENS: Record<string, string> = {
   "Impossible de retirer ce jeu": "Couldn't remove this game",
   "{name} masqué · Paramètres > Avancé > Jeux masqués pour le retrouver": "{name} hidden · Settings > Advanced > Hidden games to get it back",
   "{name} n'est plus masqué": "{name} is no longer hidden",
-  "Pourquoi y jouer": "Why play it",
   "Lire la suite": "Read more",
   Relancer: "Roll again",
   Favori: "Favorite",
