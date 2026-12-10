@@ -658,3 +658,37 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .rdHistRow .card:not(.focus) { --dim: .35; }
 
 #crash { position: fixed; inset: 0; display: grid; place-items: center; font: 600 1.6rem var(--f-text); color: var(--ink); background: var(--bg); }
+
+/* --- Statistiques --- */
+#stats { display: flex; flex-direction: column; gap: 1.2rem; padding: calc(var(--safe-y) + 4.2rem) var(--safe-x) calc(var(--safe-y) + 2.2rem); overflow-y: auto; scrollbar-width: none; }
+#stats::-webkit-scrollbar { display: none; }
+.stHead { display: flex; align-items: baseline; gap: 1.4rem; }
+.stHead h2 { font: 900 1.9rem var(--f-display); text-transform: uppercase; }
+.stHead span { color: var(--ink-2); font-weight: 600; letter-spacing: .06em; }
+.stHero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.stCard { padding: 1.1rem 1.3rem; background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.015)); border: 1px solid rgba(255,255,255,.08); border-left: 3px solid rgba(255,255,255,.14); }
+.stCard b { display: block; font: 900 2.5rem/1 var(--f-display); letter-spacing: -.02em; }
+.stCard i { display: block; margin-top: .5rem; font-style: normal; font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.stCard.acc { border-left-color: var(--accent); }
+.stCard.acc b { color: var(--accent); }
+.stRows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.6rem; }
+.stPanel { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
+.stPanel h3 { font: 700 .74rem var(--f-text); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-3); }
+.stList { display: flex; flex-direction: column; gap: .5rem; }
+.stStore { display: grid; grid-template-columns: 1.2rem 6.6rem minmax(3rem, 1fr) 3.6rem 2.6rem; align-items: center; gap: .7rem; font-size: .85rem; }
+.stStore i { display: flex; width: 1.15rem; height: 1.15rem; opacity: .9; }
+.stStore i svg { width: 100%; height: 100%; fill: var(--ink); }
+.stStore i b { font: 900 .8rem var(--f-text); }
+.stStore span { color: var(--ink-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stStore em, .stTop em { font-style: normal; color: var(--ink-3); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.stStore > b { color: var(--accent); font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.stBar { height: .42rem; background: rgba(255,255,255,.07); overflow: hidden; }
+.stBar u { display: block; height: 100%; text-decoration: none; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent)); transition: width 480ms var(--ease); }
+.stTop { display: grid; grid-template-columns: 1.1rem 1.6rem minmax(0, 1fr) minmax(3rem, 1fr) 3.6rem; align-items: center; gap: .7rem; font-size: .85rem; }
+.stTop > b { color: var(--ink-3); font: 900 .8rem var(--f-text); }
+.stTop .stThumb { width: 1.6rem; aspect-ratio: 2 / 3; overflow: hidden; background: #0c0c10; }
+.stTop .stThumb img { width: 100%; height: 100%; object-fit: cover; }
+.stTop span { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stEmpty { color: var(--ink-3); font-weight: 600; }
+.stFoot { display: flex; align-items: center; gap: .5rem; color: var(--ink-3); font-size: .8rem; font-weight: 700; letter-spacing: .06em; }
+.stFoot svg { width: 1rem; height: 1rem; }

@@ -69,6 +69,9 @@ export function TopBar() {
         </b>
         <b className={section === "rand" ? "on" : ""} onClick={() => go("rand")}>
           Random
+        </b>{" "}
+        <b className={section === "stats" ? "on" : ""} onClick={() => go("stats")}>
+          {t("Stats")}
         </b>
         <span className="lbrb">
           <Glyph a="rb" />

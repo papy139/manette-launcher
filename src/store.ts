@@ -5,7 +5,7 @@ import { defaultLang, setLang, type Lang } from "./i18n";
 import { complete, isAdult } from "./rails";
 import type { Game } from "./types";
 
-export type Section = "home" | "lib" | "fav" | "rand";
+export type Section = "home" | "lib" | "fav" | "rand" | "stats";
 type Screen = Section | "page";
 export interface Settings {
   music: boolean;

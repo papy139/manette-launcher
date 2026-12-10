@@ -26,6 +26,7 @@ import { initMedia, refreshVolume, sleepMedia } from "./media";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
 import { Random } from "./screens/Random";
+import { Stats } from "./screens/Stats";
 import { Page } from "./screens/Page";
 import { startMusic } from "./music";
 import { SFX, unlockAudio } from "./sfx";
@@ -243,7 +244,7 @@ export default function App() {
           return s.setSearch(true);
         }
         if ((a === "lb" || a === "rb") && s.screen !== "page") {
-          const order = ["home", "lib", "fav", "rand"] as const;
+          const order = ["home", "lib", "fav", "rand", "stats"] as const;
           const next = order[order.indexOf(s.screen as (typeof order)[number]) + (a === "lb" ? -1 : 1)];
           if (!next) return SFX.edge();
           SFX.rail();
@@ -281,6 +282,7 @@ export default function App() {
           <Library />
           <Library fav />
           <Random />
+          <Stats />
           <Page />
         </main>
         <QuickMenu />

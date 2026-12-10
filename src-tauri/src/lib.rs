@@ -142,6 +142,7 @@ pub fn run() {
             commands::library::est_size_batch,
             commands::steam::translate,
             commands::library::rescan,
+            commands::stats::stats,
             commands::play::set_autostart,
             commands::library::set_hidden,
             commands::play::power,

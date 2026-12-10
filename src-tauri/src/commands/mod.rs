@@ -1,6 +1,7 @@
 pub(crate) mod art;
 pub(crate) mod library;
 pub(crate) mod play;
+pub(crate) mod stats;
 pub(crate) mod steam;
 pub(crate) mod update;
 
