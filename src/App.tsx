@@ -24,6 +24,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { idleFor, onAction, onDevice, setInputScope, startInput } from "./input";
 import { sendUsage, setUsageEnabled, track } from "./telemetry";
 import { logError, sendReports } from "./supabase";
+import { markLibLoad } from "./perf";
 import { findArt, findInfo, findSizes, findXbox } from "./art";
 import { initMedia, refreshVolume, sleepMedia } from "./media";
 import { Home } from "./screens/Home";
@@ -102,7 +103,7 @@ export default function App() {
     const stopFx = startFx(fxRef.current!);
     startMusic();
     const offGames = listen("games-changed", () => {
-      void loadGames();
+      void loadGames().then(markLibLoad);
       void findSizes();
     });
     const stopInput = startInput();

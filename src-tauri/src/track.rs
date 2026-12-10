@@ -152,6 +152,16 @@ pub fn start(app: tauri::AppHandle, data: PathBuf) {
         let mut list: Vec<Target> = vec![];
         let mut refreshed: Option<Instant> = None;
         let mut active: HashSet<(i64, String)> = HashSet::new();
+        let mut opened: HashMap<(i64, String), i64> = HashMap::new();
+        {
+            // Une session laissée ouverte (app fermée en jouant) est bornée à 6 h.
+            let state = app.state::<crate::Db>();
+            let conn = state.conn();
+            let _ = conn.execute(
+                "UPDATE play_sessions SET seconds = min(?1 - started_at, 21600) WHERE seconds IS NULL",
+                params![crate::scan::now()],
+            );
+        }
         loop {
             let db = app.state::<crate::Db>();
             if refreshed.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
@@ -175,6 +185,28 @@ pub fn start(app: tauri::AppHandle, data: PathBuf) {
                             let _ = conn.execute(
                                 "UPDATE game_sources SET playtime = playtime + ?1, last_played = ?2, sessions = sessions + ?3 WHERE game_id = ?4 AND store = ?5",
                                 params![TICK as i64, now, !active.contains(&(*game, store.clone())) as i64, game, store],
+                            );
+                        }
+                    }
+                }
+                {
+                    let conn = db.conn();
+                    let now = crate::scan::now();
+                    for key in &now_running {
+                        if !opened.contains_key(key) {
+                            let _ = conn.execute(
+                                "INSERT INTO play_sessions (game_id, store, started_at) VALUES (?1, ?2, ?3)",
+                                params![key.0, key.1, now],
+                            );
+                            opened.insert(key.clone(), now);
+                        }
+                    }
+                    let gone: Vec<(i64, String)> = opened.keys().filter(|k| !now_running.contains(*k)).cloned().collect();
+                    for key in gone {
+                        if let Some(at) = opened.remove(&key) {
+                            let _ = conn.execute(
+                                "UPDATE play_sessions SET seconds = ?1 WHERE game_id = ?2 AND store = ?3 AND seconds IS NULL",
+                                params![(now - at).max(0), key.0, key.1],
                             );
                         }
                     }

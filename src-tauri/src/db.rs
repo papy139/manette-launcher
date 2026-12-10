@@ -85,7 +85,15 @@ CREATE TABLE IF NOT EXISTS meta_tried (
     at      INTEGER NOT NULL,
     PRIMARY KEY (game_id, kind)
 );
+CREATE TABLE IF NOT EXISTS play_sessions (
+    id         INTEGER PRIMARY KEY,
+    game_id    INTEGER NOT NULL,
+    store      TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    seconds    INTEGER
+);
 CREATE INDEX IF NOT EXISTS gs_game ON game_sources(game_id);
+CREATE INDEX IF NOT EXISTS ps_start ON play_sessions(started_at);
 ";
 
 pub fn normalize(name: &str) -> String {

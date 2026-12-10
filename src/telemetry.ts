@@ -6,6 +6,7 @@
 const KEY = "launcher-telemetry";
 const DAY_KEY = "launcher-telemetry-day";
 const SENT_KEY = "launcher-telemetry-sent";
+const DAYS_KEY = "launcher-telemetry-days";
 
 const API = "https://abacus.jasoncameron.dev";
 const NS = "manette-launcher";
@@ -85,7 +86,12 @@ export function track(kind: "screen" | "action" | "launch" | "error" | "session"
   } else if (kind === "error") {
     u.errors++;
     d.errors++;
-  } else u.sessions++;
+  } else {
+    u.sessions++;
+    const today = new Date().toISOString().slice(0, 10);
+    const days = readJson<string[]>(DAYS_KEY, []);
+    if (!days.includes(today)) write(DAYS_KEY, [...days, today].slice(-400));
+  }
   write(KEY, u);
   write(DAY_KEY, d);
 }
@@ -104,6 +110,12 @@ const hit = async (key: string): Promise<boolean> => {
   } catch {
     return false;
   }
+};
+
+export const activeDays = (): number => readJson<string[]>(DAYS_KEY, []).length;
+export const firstRunDays = (): number => {
+  const since = Date.parse(readUsage().since);
+  return Number.isFinite(since) ? Math.max(0, Math.round((Date.now() - since) / 86400000)) : 0;
 };
 
 export const lastSent = (): string => readJson<{ day?: string }>(SENT_KEY, {}).day ?? "";

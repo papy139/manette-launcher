@@ -666,16 +666,16 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 #crash { position: fixed; inset: 0; display: grid; place-items: center; font: 600 1.6rem var(--f-text); color: var(--ink); background: var(--bg); }
 
 /* --- Statistiques --- */
-#stats { display: flex; flex-direction: column; gap: 1rem; height: 100vh; padding: calc(var(--safe-y) + 4.2rem) var(--safe-x) calc(var(--safe-y) + 4.6rem); overflow: hidden;
+#stats { display: flex; flex-direction: column; gap: .9rem; height: 100vh; padding: calc(var(--safe-y) + 3.8rem) var(--safe-x) calc(var(--safe-y) + 4.8rem); overflow-y: auto;
   background: radial-gradient(62rem 32rem at 84% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
               radial-gradient(50rem 28rem at 6% 110%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%); }
 #stats::-webkit-scrollbar { display: none; }
 
 .stHead { display: flex; align-items: baseline; gap: 1.4rem; }
-.stHead h2 { font: 900 1.9rem var(--f-display); text-transform: uppercase; }
+.stHead h2 { font: 900 1.7rem var(--f-display); text-transform: uppercase; }
 .stHead span { color: var(--ink-2); font-weight: 600; letter-spacing: .06em; }
-.stHero { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr)); gap: .9rem; }
-.stCard { position: relative; padding: .95rem 1.15rem 1rem; overflow: hidden; border: 1px solid rgba(255,255,255,.07); border-radius: .2rem;
+.stHero { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr)); gap: .9rem; flex: none; }
+.stCard { position: relative; padding: .8rem 1.05rem .85rem; overflow: hidden; border: 1px solid rgba(255,255,255,.07); border-radius: .2rem;
   background: linear-gradient(155deg, color-mix(in srgb, #fff 7%, var(--bg)), color-mix(in srgb, #fff 2%, var(--bg)) 62%); }
 .stCard::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .stCard .stIco { position: absolute; top: .9rem; right: 1rem; width: 1.15rem; height: 1.15rem; opacity: .35; }
@@ -688,12 +688,12 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .stCard.acc::after { width: 3px; background: var(--accent); box-shadow: 0 0 1.4rem var(--accent); }
 .stCard.acc b { background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 55%, transparent)); -webkit-background-clip: text; background-clip: text; }
 .stCard.acc .stIco { opacity: .6; color: var(--accent); }
-.stRows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); gap: 1rem; flex: 1; min-height: 0; }
+.stRows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); gap: 1rem; flex: none; }
 .stPanel { display: flex; flex-direction: column; gap: .6rem; min-width: 0; min-height: 0; padding: .85rem 1rem .95rem; border: 1px solid rgba(255,255,255,.06); border-radius: .2rem;
   background: linear-gradient(180deg, color-mix(in srgb, #fff 4%, var(--bg)), color-mix(in srgb, #fff 1%, var(--bg))); }
 .stPanel h3 { display: flex; align-items: center; gap: .6rem; font: 700 .7rem var(--f-text); letter-spacing: .2em; text-transform: uppercase; color: var(--ink-2); }
 .stPanel h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(255,255,255,.14), transparent); }
-.stList { display: flex; flex-direction: column; gap: .4rem; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.stList { display: flex; flex-direction: column; gap: .4rem; }
 .stList::-webkit-scrollbar { display: none; }
 .stStore { display: grid; grid-template-columns: 1.15rem 6.6rem minmax(3rem, 1fr) 3.6rem 2.6rem; align-items: center; gap: .7rem; font-size: .85rem; }
 .stStore i { display: flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem; }
@@ -751,3 +751,21 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .diag li b { color: var(--accent); }
 .diagBtns { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .4rem; }
 .diagSince { color: var(--ink-3); font-size: .7rem; }
+/* --- Statistiques : semaine, activité, profil --- */
+.stWeek { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1rem; }
+.stWeek .stPanel { padding: .7rem .85rem .75rem; gap: .4rem; }
+.stHeat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 6px); grid-auto-columns: 1fr; gap: .14rem; }
+.stHeat i { display: block; height: 100%; border-radius: .08rem; background: rgba(255,255,255,.06); }
+.stHeat i.l1, .stHeatLegend i.l1 { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.stHeat i.l2, .stHeatLegend i.l2 { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.stHeat i.l3, .stHeatLegend i.l3 { background: color-mix(in srgb, var(--accent) 68%, transparent); }
+.stHeat i.l4, .stHeatLegend i.l4 { background: var(--accent); }
+.stHeatLegend { display: flex; align-items: center; gap: .3rem; margin-top: .35rem; color: var(--ink-3); font-size: .62rem; letter-spacing: .1em; text-transform: uppercase; }
+.stHeatLegend i { width: .6rem; height: .6rem; border-radius: .1rem; background: rgba(255,255,255,.06); }
+.stBig { display: block; font: 900 1.75rem/1 var(--f-display); color: var(--accent); }
+.stDelta { margin-top: .2rem; color: var(--ink-3); font-size: .74rem; font-weight: 700; }
+.stMini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .45rem; }
+.stMini b { display: block; font: 800 1rem var(--f-display); }
+.stMini i { font-style: normal; font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.stProfile { display: flex; flex-wrap: wrap; gap: 1.4rem; color: var(--ink-2); font-size: .8rem; font-weight: 600; }
+.stProfile span { display: inline-flex; gap: .4rem; }

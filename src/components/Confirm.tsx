@@ -95,7 +95,10 @@ export function Confirm() {
             : t("Lancement de {game}", { game: g.name }),
         );
       },
-      () => s.showToast(t(install ? "Impossible de lancer l'installation" : "Impossible de lancer ce jeu")),
+      () => {
+        track("action", "launch_fail");
+        s.showToast(t(install ? "Impossible de lancer l'installation" : "Impossible de lancer ce jeu"));
+      },
     );
   };
   latest.current = { choices, sel, install, pick, platforms, run };

@@ -17,6 +17,17 @@ pub(crate) struct Stats {
     stores: Vec<(String, i64)>,
     /// Les jeux les plus joués : (id, nom, secondes).
     top: Vec<(i64, String, i64)>,
+    /// Sessions enregistrées (début/fin de jeu).
+    plays: i64,
+    /// Durée moyenne d'une session, en secondes.
+    avg_play: i64,
+    /// Plus longue session, en secondes.
+    longest_play: i64,
+    /// Temps des sept derniers jours, puis des sept précédents.
+    week_seconds: i64,
+    prev_week_seconds: i64,
+    /// Activité des 365 derniers jours : (jour local AAAA-MM-JJ, secondes).
+    days: Vec<(String, i64)>,
 }
 
 fn collect(conn: &rusqlite::Connection) -> rusqlite::Result<Stats> {
@@ -47,7 +58,47 @@ fn collect(conn: &rusqlite::Connection) -> rusqlite::Result<Stats> {
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .filter_map(Result::ok)
         .collect();
-    Ok(Stats { playtime, played, launches, installed, library, week, stores, top })
+    let (played_seconds, plays, longest_play): (i64, i64, i64) = conn.query_row(
+        "SELECT coalesce(sum(seconds), 0), count(*), coalesce(max(seconds), 0) FROM play_sessions WHERE seconds IS NOT NULL",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let week_seconds: i64 = conn.query_row(
+        "SELECT coalesce(sum(seconds), 0) FROM play_sessions WHERE seconds IS NOT NULL AND started_at >= strftime('%s', 'now') - 604800",
+        [],
+        |r| r.get(0),
+    )?;
+    let prev_week_seconds: i64 = conn.query_row(
+        "SELECT coalesce(sum(seconds), 0) FROM play_sessions WHERE seconds IS NOT NULL
+         AND started_at >= strftime('%s', 'now') - 1209600 AND started_at < strftime('%s', 'now') - 604800",
+        [],
+        |r| r.get(0),
+    )?;
+    let days: Vec<(String, i64)> = conn
+        .prepare(
+            "SELECT strftime('%Y-%m-%d', started_at, 'unixepoch', 'localtime') AS d, sum(seconds) FROM play_sessions
+             WHERE seconds IS NOT NULL AND started_at >= strftime('%s', 'now') - 31536000 GROUP BY d ORDER BY d",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .filter_map(Result::ok)
+        .collect();
+    let avg_play = if plays > 0 { played_seconds / plays } else { 0 };
+    Ok(Stats {
+        playtime,
+        played,
+        launches,
+        installed,
+        library,
+        week,
+        stores,
+        top,
+        plays,
+        avg_play,
+        longest_play,
+        week_seconds,
+        prev_week_seconds,
+        days,
+    })
 }
 
 #[tauri::command(async)]
@@ -87,6 +138,29 @@ mod tests {
         assert_eq!(s.week, 1, "seul Hades a été lancé cette semaine");
         assert_eq!(s.stores, vec![("Steam".to_string(), 9000), ("Epic".to_string(), 3600)]);
         assert_eq!(s.top.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), vec!["Hades", "Balatro"]);
+    }
+
+    #[test]
+    fn sessions_et_jours() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(db::SCHEMA).unwrap();
+        let now = crate::scan::now();
+        c.execute(
+            "INSERT INTO play_sessions (game_id, store, started_at, seconds) VALUES
+                (1, 'Steam', ?1 - 100, 1800),
+                (1, 'Steam', ?1 - 60, 600),
+                (2, 'Epic', ?1 - 8 * 86400, 3600),
+                (2, 'Epic', ?1 - 500, NULL)",
+            [now],
+        )
+        .unwrap();
+        let s = stats_of(&c);
+        assert_eq!(s.plays, 3, "une session encore ouverte n'est pas comptée");
+        assert_eq!(s.avg_play, 2000);
+        assert_eq!(s.longest_play, 3600);
+        assert_eq!(s.week_seconds, 2400);
+        assert_eq!(s.prev_week_seconds, 3600);
+        assert_eq!(s.days.len(), 2, "deux jours distincts");
     }
 
     #[test]

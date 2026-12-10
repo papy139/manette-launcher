@@ -10,7 +10,7 @@ import { locale, t } from "../i18n";
 import { launchGame } from "../launch";
 import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
-import { storeShares, topShares, type LibStats } from "../stats";
+import { heatCells, storeShares, topShares, topValues, weekTrend, type LibStats } from "../stats";
 import { overlayOpen, useStore } from "../store";
 import { loopOn } from "../loop";
 import type { Game } from "../types";
@@ -128,6 +128,15 @@ export function Stats() {
     [],
   );
 
+  const cells = data ? heatCells(data.days) : [];
+  const trend = data ? weekTrend(data) : null;
+  const genres = topValues(
+    all.map((g) => g.genre ?? ""),
+    3,
+  ).filter((g) => g.value.length > 1);
+  const padShare = all.length ? Math.round((all.filter((g) => (g.controller ?? g.pad ?? 0) >= 2).length / all.length) * 100) : 0;
+  const launched = data && data.library ? Math.round((data.played / data.library) * 100) : 0;
+
   const cards: { value: string; label: string; icon: keyof typeof ICONS; accent?: boolean }[] = data
     ? [
         { value: hours(data.playtime), label: t("heures de jeu"), icon: "clock", accent: true },
@@ -154,6 +163,44 @@ export function Stats() {
                 <i>{c.label}</i>
               </div>
             ))}
+          </div>
+          <div className="stWeek">
+            <div className="stPanel">
+              <h3>{t("Ton activité sur 12 mois")}</h3>
+              <div className="stHeat">
+                {cells.map((c) => (
+                  <i key={c.date} className={`l${c.level}`} style={{ gridColumn: c.col + 1, gridRow: c.row + 1 }} title={`${c.date} · ${span(c.seconds)}`} />
+                ))}
+              </div>
+              <div className="stHeatLegend">
+                <span>{t("moins")}</span>
+                {[0, 1, 2, 3, 4].map((l) => (
+                  <i key={l} className={`l${l}`} />
+                ))}
+                <span>{t("plus")}</span>
+              </div>
+            </div>
+            <div className="stPanel">
+              <h3>{t("Cette semaine")}</h3>
+              <b className="stBig">{span(data.week_seconds)}</b>
+              <p className="stDelta">
+                {trend === null ? t("pas de semaine précédente") : t("{n} % vs la semaine dernière", { n: `${trend > 0 ? "+" : ""}${trend}` })}
+              </p>
+              <div className="stMini">
+                <div>
+                  <b>{span(data.avg_play)}</b>
+                  <i>{t("moyenne par session")}</i>
+                </div>
+                <div>
+                  <b>{span(data.longest_play)}</b>
+                  <i>{t("plus longue session")}</i>
+                </div>
+                <div>
+                  <b>{data.plays.toLocaleString(locale())}</b>
+                  <i>{t("sessions")}</i>
+                </div>
+              </div>
+            </div>
           </div>
           <div className="stRows">
             <div className="stPanel">
@@ -211,6 +258,17 @@ export function Stats() {
               </div>
             </div>
           </div>
+          <p className="stProfile">
+            <span>
+              {t("Genres")} : {genres.length ? genres.map((g) => g.value).join(", ") : "—"}
+            </span>
+            <span>
+              {t("Manette")} : {padShare} %
+            </span>
+            <span>
+              {t("Lancés")} : {launched} %
+            </span>
+          </p>
           <p className="stFoot">
             {t("{i} jeux installés sur {n} · {w} lancés cette semaine", {
               i: data.installed.toLocaleString(locale()),

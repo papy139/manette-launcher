@@ -1,5 +1,8 @@
 import { SUPABASE_ANON, SUPABASE_URL } from "./config";
-import { readDay, readUsage, usageEnabled } from "./telemetry";
+import { gfxLevel } from "./gfx";
+import { gpuFamily, osLabel, perf, sampleFps, webviewVersion } from "./perf";
+import { useStore } from "./store";
+import { activeDays, firstRunDays, readDay, readUsage, usageEnabled } from "./telemetry";
 
 const INSTALL_KEY = "launcher-install-id";
 const SENT_KEY = "launcher-telemetry-supabase";
@@ -38,17 +41,6 @@ const installId = (): string => {
   return id;
 };
 
-const osName = (): string => {
-  const ua = navigator.userAgent;
-  if (/Windows/i.test(ua)) return "Windows";
-  if (/Macintosh|Mac OS/i.test(ua)) return "macOS";
-  if (/Linux/i.test(ua)) return "Linux";
-  return "autre";
-};
-
-/** Temps approximatif de démarrage (ms depuis le début de la page). */
-const bootMs = (): number | null => (typeof performance !== "undefined" ? Math.round(performance.timeOrigin ? performance.now() : 0) : null);
-
 /** Message nettoyé : aucune trace de chemin local, longueur bornée. */
 export const sanitize = (msg: string): string =>
   msg
@@ -85,14 +77,27 @@ const post = async (table: string, row: Record<string, unknown>): Promise<boolea
 
 export const lastSupabaseSend = (): string => read<{ day?: string }>(SENT_KEY, {}).day ?? "";
 
-/** Envoie le résumé du jour + les erreurs récentes, au plus une fois par jour. */
+/** Envoie le résumé du jour (usage + technique) et les erreurs récentes, au plus une fois par jour. */
 export async function sendReports(version: string): Promise<boolean> {
   if (!usageEnabled() || !supabaseReady()) return false;
   const day = new Date().toISOString().slice(0, 10);
   if (read<{ day?: string }>(SENT_KEY, {}).day === day) return false;
   const d = readDay();
   const u = readUsage();
-  const base = { day, app_version: version, os: osName(), install_id: installId() };
+  const st = useStore.getState();
+  const s = st.settings;
+  const all = st.allGames;
+  // FPS médian : une courte mesure, seulement si la fenêtre est visible sur l'accueil.
+  if (!document.hidden && st.screen === "home" && !perf.fps) perf.fps = await sampleFps();
+  const stores = new Set(
+    all.flatMap((g) =>
+      g.stores
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ).size;
+  const base = { day, app_version: version, os: osLabel(), install_id: installId() };
   const ok = await post("reports", {
     ...base,
     screens: d.screens.slice(0, 20),
@@ -100,7 +105,20 @@ export async function sendReports(version: string): Promise<boolean> {
     launched: d.launched,
     errors: d.errors,
     sessions: u.sessions,
-    boot_ms: bootMs(),
+    boot_ms: perf.bootMs,
+    webview: webviewVersion(),
+    gpu: gpuFamily(),
+    gfx: gfxLevel(),
+    ui_scale: s.uiScale,
+    lang: s.lang,
+    theme: s.theme,
+    games: all.length,
+    stores,
+    lib_load_ms: perf.libLoadMs,
+    fps: perf.fps,
+    device_days: activeDays(),
+    first_run_days: firstRunDays(),
+    app_minutes: Math.round(performance.now() / 60000),
   });
   const errs = read<string[]>(ERRORS_KEY, []);
   for (const message of errs) await post("logs", { ...base, level: "error", message });

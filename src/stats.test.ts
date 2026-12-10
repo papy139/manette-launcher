@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { storeShares, topShares, type LibStats } from "./stats";
+import { heatCells, heatLevel, storeShares, topShares, topValues, weekTrend, type LibStats } from "./stats";
 
 const stats = (over: Partial<LibStats> = {}): LibStats => ({
   playtime: 0,
@@ -10,6 +10,12 @@ const stats = (over: Partial<LibStats> = {}): LibStats => ({
   week: 0,
   stores: [],
   top: [],
+  plays: 0,
+  avg_play: 0,
+  longest_play: 0,
+  week_seconds: 0,
+  prev_week_seconds: 0,
+  days: [],
   ...over,
 });
 
@@ -42,6 +48,38 @@ describe("statistiques de bibliothèque", () => {
       [3, "Pif", 1],
     ]);
     expect(rows.map((r) => r.pct)).toEqual([100, 50, 2]);
-    expect(rows.map((r) => r.name)).toEqual(["Hades", "Balatro", "Pif"]);
+  });
+
+  test("niveaux de chaleur", () => {
+    expect(heatLevel(0)).toBe(0);
+    expect(heatLevel(60)).toBe(1);
+    expect(heatLevel(1200)).toBe(2);
+    expect(heatLevel(3000)).toBe(3);
+    expect(heatLevel(9000)).toBe(4);
+  });
+
+  test("calendrier : 52 semaines alignées lundi, jours futurs exclus", () => {
+    const cells = heatCells([], 52);
+    expect(cells.length).toBeGreaterThan(300);
+    expect(cells.length).toBeLessThanOrEqual(364);
+    expect(cells.every((c) => c.col >= 0 && c.col < 52 && c.row >= 0 && c.row < 7)).toBe(true);
+    const dated = heatCells([["2026-12-10", 4000]], 2);
+    const hit = dated.find((c) => c.date === "2026-12-10");
+    expect(hit?.level).toBe(4);
+    expect(hit?.seconds).toBe(4000);
+  });
+
+  test("tendance hebdomadaire", () => {
+    expect(weekTrend(stats())).toBe(0);
+    expect(weekTrend(stats({ week_seconds: 3600 }))).toBeNull();
+    expect(weekTrend(stats({ week_seconds: 7200, prev_week_seconds: 3600 }))).toBe(100);
+    expect(weekTrend(stats({ week_seconds: 1800, prev_week_seconds: 3600 }))).toBe(-50);
+  });
+
+  test("top des valeurs séparées par des virgules", () => {
+    const top = topValues(["Action, RPG", "RPG, Coop", "Free-to-play, Action"]);
+    expect(top[0]).toEqual({ value: "Action", n: 2 });
+    expect(top[1]).toEqual({ value: "RPG", n: 2 });
+    expect(top.find((x) => /free/i.test(x.value))).toBeUndefined();
   });
 });

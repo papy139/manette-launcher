@@ -18,7 +18,7 @@ Idées validées, à faire dans l'ordre qu'on veut. Chaque ligne est un chantier
 - N'importe quelle touche / manette ramène instantanément (sans changer d'écran).
 - Doit respecter « réduire les animations » et se couper en jeu.
 
-## 3. Heatmap d'activité
+## 3. Heatmap d'activité — **livré** (sessions datées en base)
 
 - Nouvelle table `sessions(game_id, store, started_at, seconds)` alimentée par le tracker.
 - Écran Stats : calendrier de chaleur sur 12 mois, temps par semaine et par mois.
@@ -29,7 +29,7 @@ Idées validées, à faire dans l'ordre qu'on veut. Chaque ligne est un chantier
 - Afficher « Joue à <jeu> » sur Discord.
 - Nécessite une application Discord (ID) créée à la main → friction, à faire en dernier.
 
-## 5. Télémétrie d'usage (anonyme) — **livré**
+## 5. Télémétrie d'usage (anonyme) — **livré** (usage + technique : WARP, WebView2, fps, parc, rétention)
 
 - **Local d'abord** : compteurs persistés (lancements, écrans visités, fonctions utilisées, erreurs, version, OS), consultables et exportables dans un écran « Diagnostics ».
 - **Aucune donnée personnelle** : pas de nom, pas de pseudo, pas de chemins de fichiers, pas de titres de jeux.
@@ -38,7 +38,7 @@ Idées validées, à faire dans l'ordre qu'on veut. Chaque ligne est un chantier
 - Rapport : `bun tools/telemetry-report.mjs [jours]` affiche les compteurs (actifs, lancements, écrans, actions, version).
 - Réglage : Paramètres › Graphique › « Statistiques d'usage (anonymes) » ; détail dans Paramètres › Avancé › Diagnostics.
 
-## Backlog mineur
+## Profil de joueur — **livré** (genres, part manette, progression, records)
 
 - Rail « Mises à jour disponibles » (le flag `needsUpdate` existe déjà).
 - Notification des nouveaux jeux gratuits.
