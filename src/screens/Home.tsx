@@ -137,7 +137,7 @@ export function Home() {
       });
     if (!showEpicFree || !items.length) return base;
     const at = base.findIndex((r) => r.id === "tonight");
-    base.splice(at < 0 ? base.length : at + 1, 0, { id: "free", title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
+    base.splice(at < 0 ? base.length : at, 0, { id: "free", title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
     return base;
   }, [games, showRecent, showEpicFree, free, freeHidden, roll, today]);
 
