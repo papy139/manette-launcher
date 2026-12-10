@@ -41,7 +41,7 @@ export function Legend() {
                 ["x", "Rechercher"],
                 ["menu", "Paramètres"],
               ];
-  if (device === "mouse" && !qmOpen && !confirm && screen !== "page" && screen !== "rand")
+  if (device === "mouse" && !qmOpen && !confirm && screen !== "page" && screen !== "rand" && screen !== "stats")
     items = [
       ["a", "Fiche"],
       ["b", "Retour"],

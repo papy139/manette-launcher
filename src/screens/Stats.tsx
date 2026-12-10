@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { gameArt } from "../art";
-import { Glyph } from "../components/Glyph";
 import { LABELS, LOGOS } from "../components/Stores";
 import { ICONS } from "../icons";
-import { onAction, type Action } from "../input";
+import { currentDevice, onAction, type Action } from "../input";
 import { locale, t } from "../i18n";
+import { launchGame } from "../launch";
+import { moveInRow } from "../nav";
 import { SFX } from "../sfx";
 import { storeShares, topShares, type LibStats } from "../stats";
 import { overlayOpen, useStore } from "../store";
@@ -14,6 +15,7 @@ import type { Game } from "../types";
 const hours = (sec: number) => Math.round(sec / 3600).toLocaleString(locale());
 const minutes = (sec: number) => Math.round(sec / 60).toLocaleString(locale());
 const span = (sec: number) => (sec >= 3600 ? `${hours(sec)} h` : `${minutes(sec)} min`);
+const pct = (p: number) => (p > 0 ? `${p} %` : "< 1 %");
 const hueOf = (name: string) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
 
 /** Icône de magasin : logo officiel, à défaut un pictogramme plutôt qu'une initiale. */
@@ -38,7 +40,7 @@ function Thumb({ game, name }: { game: Game; name: string }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [src]);
   return (
-    <div className="stThumb" style={{ "--h": hueOf(game.name) } as CSSProperties}>
+    <div className="stThumb" style={{ "--h": hueOf(name) } as CSSProperties}>
       {src && !broken ? (
         <img alt="" src={src} loading="lazy" decoding="async" onError={() => setBroken(true)} />
       ) : (
@@ -52,6 +54,7 @@ export function Stats() {
   const visible = useStore((s) => s.screen === "stats");
   const all = useStore((s) => s.allGames);
   const [data, setData] = useState<LibStats | null>(null);
+  const [hi, setHi] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -66,29 +69,48 @@ export function Stats() {
     };
   }, [visible]);
 
+  const shares = data ? storeShares(data.stores).filter((s) => s.time >= 60) : [];
+  const top = data ? topShares(data.top) : [];
+  const game = (id: number) => all.find((g) => g.id === id);
+  const pick = (i: number) => {
+    const row = listRef.current?.querySelectorAll<HTMLElement>(".stTop")[i];
+    row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    setHi(i);
+  };
+  const latest = useRef({ hi, top, pick });
+  latest.current = { hi, top, pick };
+
+  useEffect(() => {
+    if (data) setHi(0);
+  }, [data]);
+
   useEffect(
     () =>
       onAction((a: Action) => {
         const s = useStore.getState();
         if (s.screen !== "stats" || overlayOpen(s)) return;
+        const { hi, top, pick } = latest.current;
+        const sel = top[hi];
         if (a === "up" || a === "down") {
-          const el = listRef.current;
-          if (!el) return;
-          const before = el.scrollTop;
-          el.scrollBy({ top: a === "up" ? -120 : 120, behavior: "smooth" });
-          if (el.scrollTop === before) SFX.edge();
-          else SFX.move();
+          const n = moveInRow(hi, top.length, a === "up" ? -1 : 1);
+          if (n === null) return SFX.edge();
+          SFX.move();
+          return pick(n);
+        }
+        if (!sel) return;
+        if (a === "a") {
+          const full = useStore.getState().allGames.find((g) => g.id === sel.id);
+          if (!full) return SFX.edge();
+          return launchGame(full);
+        }
+        if (a === "y") {
+          SFX.ok();
+          s.openPage(sel.id, "stats");
         }
       }),
     [],
   );
 
-  const allShares = data ? storeShares(data.stores) : [];
-  const head = allShares.filter((s) => s.pct >= 1);
-  const tail = allShares.filter((s) => s.pct < 1);
-  const shares = tail.length ? [...head, { store: "Autres", time: tail.reduce((n, s) => n + s.time, 0), pct: tail.reduce((n, s) => n + s.pct, 0) }] : head;
-  const top = data ? topShares(data.top) : [];
-  const game = (id: number) => all.find((g) => g.id === id);
   const cards: { value: string; label: string; icon: keyof typeof ICONS; accent?: boolean }[] = data
     ? [
         { value: hours(data.playtime), label: t("heures de jeu"), icon: "clock", accent: true },
@@ -127,10 +149,10 @@ export function Stats() {
                       <StoreIcon store={s.store} />
                       <span>{t(LABELS[s.store] ?? s.store)}</span>
                       <div className="stBar">
-                        <u style={{ width: `${s.pct}%` }} />
+                        <u style={{ width: `${Math.max(s.pct, 1)}%` }} />
                       </div>
                       <em>{span(s.time)}</em>
-                      <b>{s.pct} %</b>
+                      <b>{pct(s.pct)}</b>
                     </div>
                   ))
                 ) : (
@@ -145,7 +167,17 @@ export function Stats() {
                   top.map((g, i) => {
                     const full = game(g.id);
                     return (
-                      <div key={g.id} className={`stTop${i < 3 ? " podium" : ""}`}>
+                      <div
+                        key={g.id}
+                        className={`stTop${i < 3 ? " podium" : ""}${i === hi ? " sel" : ""}`}
+                        onMouseEnter={() => {
+                          if (currentDevice() === "mouse" && i !== hi) setHi(i);
+                        }}
+                        onClick={() => {
+                          SFX.ok();
+                          useStore.getState().openPage(g.id, "stats");
+                        }}
+                      >
                         <b>{i + 1}</b>
                         {full ? <Thumb game={full} name={g.name} /> : null}
                         <span>{g.name}</span>
@@ -163,7 +195,6 @@ export function Stats() {
             </div>
           </div>
           <p className="stFoot">
-            <Glyph a="a" />{" "}
             {t("{i} jeux installés sur {n} · {w} touchés cette semaine", {
               i: data.installed.toLocaleString(locale()),
               n: data.library.toLocaleString(locale()),
