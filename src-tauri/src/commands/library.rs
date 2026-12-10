@@ -334,6 +334,11 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
             rusqlite::params![std::path::Path::new(&path).is_file(), row],
         );
     }
+    match scan::prune_missing(conn) {
+        Ok(n) if n > 0 => println!("Jeux retirés (plus sur le disque) : {n}"),
+        Err(e) => eprintln!("Nettoyage des jeux disparus impossible : {e}"),
+        Ok(_) => {}
+    }
     match scan::sync_played(conn, &s.played, &s.names) {
         Ok(added) => println!("Jeux Steam déjà lancés : {} ({added} nouveaux)", s.played.len()),
         Err(e) => eprintln!("Lecture du temps de jeu Steam impossible : {e}"),

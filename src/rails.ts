@@ -69,8 +69,14 @@ function rating(g: Game): number {
   return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / (1 + (z * z) / n);
 }
 
-export const isAdult = (g: Game): boolean =>
-  g.descriptors ? /\b[34]\b/.test(g.descriptors) : /nudit|sexuel|nsfw|hentai|erotique/.test(fold(g.steamTags || g.tags));
+const ADULT_NAME = /hentai|nsfw|porn|\berotic|\beroge|\becchi|\blewd\b|\bxxx\b|\badult\b|\bnude|\bnaked\b|\bsex/;
+
+export const isAdult = (g: Game): boolean => {
+  if (g.descriptors) return /\b[34]\b/.test(g.descriptors);
+  if (/nudit|sexuel|nsfw|hentai|erotique/.test(fold(g.steamTags || g.tags))) return true;
+  // Un jeu trouvé sur le disque ou ajouté à la main n'a pas de métadonnées : son nom suffit.
+  return ADULT_NAME.test(fold(g.name));
+};
 
 const GENRES: Record<string, string> = {
   "Monde ouvert": "Open World",

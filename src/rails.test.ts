@@ -190,6 +190,15 @@ describe("filtres 0.6", () => {
     expect(isAdult(game(8, { descriptors: "", steamTags: "", tags: "Hentai" } as Partial<Game>))).toBe(true);
   });
 
+  test("jeu sans métadonnées (disque ou ajouté à la main) : le nom suffit pour repérer un jeu adulte", () => {
+    expect(isAdult(game(10, { name: "Hentai Girl" } as Partial<Game>))).toBe(true);
+    expect(isAdult(game(11, { name: "NSFW Simulator" } as Partial<Game>))).toBe(true);
+    expect(isAdult(game(12, { name: "Sexplosion" } as Partial<Game>))).toBe(true);
+    expect(isAdult(game(13, { name: "Leisure Suit Larry" } as Partial<Game>))).toBe(false);
+    expect(isAdult(game(14, { name: "Hollow Knight" } as Partial<Game>))).toBe(false);
+    expect(isAdult(game(15, { name: "Cookie Clicker" } as Partial<Game>))).toBe(false);
+  });
+
   test("genres, modes et durée se cumulent ; seuls les genres présents sont comptés", () => {
     const mix = [
       game(1, { steamTags: "Horreur,Survie", steamModes: "SO", modes: null }),

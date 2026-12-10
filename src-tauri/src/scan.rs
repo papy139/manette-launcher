@@ -673,6 +673,34 @@ fn dir_key(dir: &str) -> String {
     dir.replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
+/// Vrai si le disque du chemin est monté. Un jeu sur une clé USB débranchée n'est pas « disparu ».
+fn drive_online(path: &str) -> bool {
+    match path.as_bytes().get(1) {
+        Some(b':') => Path::new(&format!("{}:\\", &path[..1])).exists(),
+        _ => true,
+    }
+}
+
+/// Retire les jeux trouvés sur le disque ou ajoutés à la main qui ne sont plus présents :
+/// ils quittent la bibliothèque, les favoris et la liste des jeux masqués.
+pub fn prune_missing(conn: &mut Connection) -> rusqlite::Result<usize> {
+    let tx = conn.transaction()?;
+    let stale: Vec<i64> = tx
+        .prepare("SELECT rowid, coalesce(dir, store_id) FROM game_sources WHERE store IN ('Dossier', 'Manuel') AND installed = 0")?
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+        .filter_map(Result::ok)
+        .filter(|(_, path)| drive_online(path))
+        .map(|(row, _)| row)
+        .collect();
+    let mut removed = 0;
+    for row in stale {
+        removed += tx.execute("DELETE FROM game_sources WHERE rowid = ?1", [row])?;
+    }
+    tx.execute("DELETE FROM games WHERE NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id = games.id)", [])?;
+    tx.commit()?;
+    Ok(removed)
+}
+
 pub type Names = HashMap<u32, (String, String)>;
 pub type Owned = (Vec<Played>, Names);
 
@@ -1055,6 +1083,33 @@ mod tests {
         assert_eq!(installed(&c, "Dossier", "D:\\Jeux\\Moto\\moto.exe"), None);
         let k: String = c.query_row("SELECT k FROM settings WHERE k LIKE 'removed_dir:%'", [], |r| r.get(0)).unwrap();
         assert_eq!(k, "removed_dir:D:\\Jeux\\Moto\\moto.exe");
+    }
+
+    #[test]
+    fn missing_disk_games_are_pruned_but_offline_drives_are_kept() {
+        let mut c = mem();
+        c.execute(
+            "INSERT INTO games (id, name, norm, hidden) VALUES (1, 'Disparu', 'disparu', 1), (2, 'Hors ligne', 'horsligne', 0), (3, 'Present', 'present', 0), (4, 'Manuel', 'manuel', 0)",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions, dir) VALUES
+                (1, 'Dossier', 'C:\\Nowhere\\disparu.exe', 0, 0, 0, 'C:\\Nowhere'),
+                (2, 'Dossier', 'Q:\\Jeux\\horsligne.exe', 0, 0, 0, 'Q:\\Jeux'),
+                (3, 'Dossier', 'C:\\Jeux\\present.exe', 1, 0, 0, 'C:\\Jeux'),
+                (4, 'Manuel', 'C:\\Nowhere\\manuel.exe', 0, 0, 0, NULL)",
+            [],
+        )
+        .unwrap();
+        assert_eq!(prune_missing(&mut c).unwrap(), 2);
+        let left: Vec<i64> = {
+            let mut st = c.prepare("SELECT id FROM games ORDER BY id").unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().filter_map(Result::ok).collect()
+        };
+        assert_eq!(left, vec![2, 3], "un jeu masqué disparu ne doit plus rester");
+        let hidden: i64 = c.query_row("SELECT count(*) FROM games WHERE hidden = 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(hidden, 0);
     }
 
     #[test]
