@@ -86,12 +86,12 @@ body.s-lib #frame { top: 0; right: 0; width: 66vw; height: 62vh; visibility: hid
 .avCell .av.add svg { width: 55%; height: 55%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .avCell.on { opacity: 1; box-shadow: 0 0 0 2px var(--ink); }
 .avCell.sel { opacity: 1; transform: scale(1.1); box-shadow: 0 0 0 3px var(--accent), 0 0 1.2rem -.2rem var(--accent); z-index: 1; }
-#sections { position: absolute; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 1.5rem; white-space: nowrap; }
-#sections b { font-family: var(--f-display); font-weight: 700; font-size: .95rem; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-3); padding: .35rem 0; border-bottom: 3px solid transparent; cursor: pointer;
+#sections { position: absolute; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: min(1.5rem, 1.32vw); white-space: nowrap; }
+#sections b { font-family: var(--f-display); font-weight: 700; font-size: min(.95rem, 1.02vw); text-transform: uppercase; letter-spacing: .03em; color: var(--ink-3); padding: .35rem 0; border-bottom: 3px solid transparent; cursor: pointer;
   transition: color var(--t-focus) var(--ease), border-color var(--t-focus) var(--ease); }
 #sections b.on { color: var(--ink); border-color: var(--accent); }
 body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
-#sections .lbrb { color: var(--ink-3); font-size: .9rem; }
+#sections .lbrb { color: var(--ink-3); font-size: min(.9rem, .95vw); }
 #status { margin-left: auto; display: flex; align-items: center; gap: 1.3rem; white-space: nowrap; font-size: .95rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
 #status svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
 #padState { display: inline-flex; align-items: center; gap: .45em; color: #f87171; transition: color var(--t); }
@@ -170,8 +170,8 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 .bump-up { --dy: .5rem; animation: bump 160ms var(--ease); }
 .bump-down { --dy: -.5rem; animation: bump 160ms var(--ease); }
 
-#home { display: flex; flex-direction: column; padding-top: calc(var(--safe-y) + 4.2rem); }
-#spot { flex: 1; min-height: 0; overflow: hidden; margin: 0 0 2.6vh var(--safe-x); width: 42vw; display: flex; flex-direction: column; justify-content: flex-end; gap: 1.1rem; text-shadow: 0 1px 14px rgba(0,0,0,.6); }
+#home { display: flex; flex-direction: column; padding-top: calc(var(--safe-y) + 3.4rem); }
+#spot { flex: 1; min-height: 0; overflow: hidden; margin: 0 0 2.6vh var(--safe-x); width: 42vw; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.1rem / var(--ui, 1)); text-shadow: 0 1px 14px rgba(0,0,0,.6); }
 .label { display: flex; align-items: center; gap: .8rem; font-size: .8rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
 .label::before { content: ""; width: 1.6rem; height: 3px; background: var(--accent); flex: none; }
 .ident { display: flex; align-items: center; }
@@ -194,7 +194,7 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 #spot.swap > :nth-child(4) { animation-delay: 75ms; }
 @keyframes rise { from { opacity: 0; transform: translateY(.5rem); } }
 
-#rows { flex: none; position: relative; margin-bottom: calc(var(--safe-y) + 1rem); height: calc(var(--rh) * 1.72 + 4.2rem + 2.2vh + 1.2rem); overflow: hidden; }
+#rows { flex: none; position: relative; margin-bottom: calc(var(--safe-y) + 1rem); height: calc(var(--rh) * 1.72 + 2.2vh + calc(5.4rem / var(--ui, 1))); overflow: hidden; }
 #rowsIn { display: flex; flex-direction: column; gap: 2.2vh; padding-top: 1.2rem; transition: transform var(--t) var(--ease); will-change: transform; }
 #rowsIn .row { position: relative; z-index: 1; transition: opacity var(--t-focus) var(--ease); }
 #rowsIn .row.on { z-index: 0; }
@@ -223,6 +223,9 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
   border-left: 3px solid var(--accent); }
 
 .facts { display: flex; flex-wrap: wrap; gap: .6rem 1.6rem; }
+#spot .fact { font-size: calc(.95rem / var(--ui, 1)); }
+#spot .label { font-size: calc(.8rem / var(--ui, 1)); }
+#spot .btn { font-size: calc(1rem / var(--ui, 1)); }
 .fact { display: inline-flex; align-items: center; gap: .5em; font-size: .95rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 .fact svg, .qi svg { width: 1.3em; height: 1.3em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .fact.hl { color: var(--accent); }

@@ -258,7 +258,7 @@ export function Library({ fav = false }: { fav?: boolean }) {
         }
         if (zone === "filter") {
           if (a === "left" || a === "right") {
-            const n = moveInRow(filter, FILTERS.length, a === "left" ? -1 : 1, loopOn());
+            const n = moveInRow(filter, FILTERS.length, a === "left" ? -1 : 1);
             if (n === null && a === "right") {
               SFX.move();
               return setZone("sort");
