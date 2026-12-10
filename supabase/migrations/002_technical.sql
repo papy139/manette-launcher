@@ -19,7 +19,7 @@ select day,
        count(*) as rapports,
        round(avg(boot_ms)) as boot_moyen_ms,
        round(avg(lib_load_ms)) as librairie_moyenne_ms,
-       round(avg(fps)) filter (where fps > 0) as fps_median,
+       round(avg(fps) filter (where fps > 0)) as fps_median,
        count(*) filter (where gpu = 'logiciel') as rendu_logiciel
 from public.reports
 group by day
