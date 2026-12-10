@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { useStore } from "../store";
 import { getVersion } from "@tauri-apps/api/app";
 import { lastSent, readDay, readUsage, resetUsage, sendUsage, usageText } from "../telemetry";
-import { lastSupabaseSend, supabaseReady } from "../supabase";
+import { lastSupabaseSend, sendReports, supabaseReady } from "../supabase";
 
 /** Écran Diagnostics : tout ce qui est collecté, rien de plus. */
 export function Diagnostics() {
@@ -20,9 +20,10 @@ export function Diagnostics() {
     SFX.ok();
     setSending(true);
     void getVersion()
-      .then((v) => sendUsage(v))
-      .then((n) => {
-        useStore.getState().showToast(t(n ? "{n} signaux envoyés" : "Rien à envoyer aujourd''hui", { n }));
+      .then((v) => Promise.all([sendUsage(v), sendReports(v)]))
+      .then(([n, sb]) => {
+        const msg = sb ? t("Envoyé sur Supabase") : n ? t("{n} signaux envoyés", { n }) : t("Rien à envoyer aujourd''hui");
+        useStore.getState().showToast(msg);
         setText(usageText());
       })
       .finally(() => setSending(false));
