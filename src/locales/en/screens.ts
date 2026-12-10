@@ -16,7 +16,7 @@ export const SCREENS: Record<string, string> = {
   DLC: "DLC",
   "Jusqu'au {d}": "Until {d}",
   "Jusqu'au {d} à {h}": "Until {d} at {h}",
-  "Marqué comme récupéré": "Marked as claimed",
+  "Récupère-le sur la page du magasin": "Claim it on the store page",
   "Disponible à partir du {d} à {h}": "Available from {d} at {h}",
   "Gratuit sur {store} à partir du {d} à {h}": "Free on {store} from {d} at {h}",
   "Dès le {d} à {h}": "From {d} at {h}",

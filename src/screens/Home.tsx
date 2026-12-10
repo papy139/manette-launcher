@@ -70,9 +70,7 @@ export const claim = (g: Game) => {
   SFX.ok();
   invoke<boolean>("open_free", { store: f.store, id: f.slug }).then(
     (wait) => {
-      const s = useStore.getState();
-      s.setOpt({ freeClaimed: [...new Set([...s.settings.freeClaimed, freeKey(f)])].slice(-80) });
-      toast(t(wait ? "Epic Games s'ouvre, patiente un instant…" : "Marqué comme récupéré"));
+      toast(t(wait ? "Epic Games s'ouvre, patiente un instant…" : "Récupère-le sur la page du magasin"));
     },
     () => toast(t("Impossible d'ouvrir la page du magasin")),
   );
@@ -101,7 +99,6 @@ export function Home() {
   const showRecent = useStore((s) => s.settings.showRecent);
   const showEpicFree = useStore((s) => s.settings.showEpicFree);
   const freeHidden = useStore((s) => s.settings.freeHidden);
-  const freeClaimed = useStore((s) => s.settings.freeClaimed);
   const [free, setFree] = useKept<FreeGame[]>("home.free", []);
   const [today, setToday] = useState(() => new Date().toDateString());
   const [now, setNow] = useState(() => Date.now());
@@ -116,6 +113,12 @@ export function Home() {
   useEffect(() => {
     if (showEpicFree) invoke<FreeGame[]>("free_games").then(setFree, () => {});
   }, [showEpicFree, today]);
+  // Rafraîchit la possession réelle (le jeu disparaît quand il est bien dans la bibliothèque).
+  useEffect(() => {
+    if (!showEpicFree || !visible) return;
+    const id = window.setInterval(() => invoke<FreeGame[]>("free_games").then(setFree, () => {}), 600_000);
+    return () => clearInterval(id);
+  }, [showEpicFree, visible]);
   const [roll, setRoll] = useState(0);
   const rows = useMemo(() => {
     const base = buildRows(games, daySeed(new Date()), Date.now() / 1000, roll)
@@ -128,9 +131,8 @@ export function Home() {
         if (g.steamAppId) owned.add(g.steamAppId);
       }
     const hidden = new Set(freeHidden);
-    const claimed = new Set(freeClaimed);
     const items = dedupeFree(
-      free.filter((f) => !hidden.has(freeKey(f)) && !claimed.has(freeKey(f))),
+      free.filter((f) => !hidden.has(freeKey(f))),
       now,
     )
       .map((f) => {
@@ -156,7 +158,7 @@ export function Home() {
     const at = base.findIndex((r) => r.id === "tonight");
     base.splice(at < 0 ? base.length : at, 0, { id: "free", title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
     return base;
-  }, [games, showRecent, showEpicFree, free, freeHidden, freeClaimed, roll, today, now]);
+  }, [games, showRecent, showEpicFree, free, freeHidden, roll, today, now]);
 
   const [hr, setHr] = useKept("home.hr", 0);
   const [hc, setHc] = useKept("home.hc", [0, 0, 0]);
