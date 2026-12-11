@@ -93,10 +93,10 @@ const action = (label: string, icon: IconName, value: string, run: () => void): 
 
 export const addGame = () => {
   SFX.ok();
-  track("action", "add_game");
   invoke<number | null>("add_game_exe").then(
     async (id) => {
       if (!id) return;
+      track("action", "add_game");
       await loadGames();
       const s = st();
       s.setQm(false);

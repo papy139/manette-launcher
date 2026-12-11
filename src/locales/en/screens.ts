@@ -209,4 +209,8 @@ export const SCREENS: Record<string, string> = {
   "Aucun temps de jeu enregistré": "No play time recorded yet",
   "Lance un jeu pour voir tes statistiques": "Launch a game to see your statistics",
   "{i} jeux installés sur {n} · {w} lancés cette semaine": "{i} games installed out of {n} · {w} launched this week",
+  "Aucune capture disponible": "No screenshots available",
+  "{store} s'ouvre…": "{store} is opening…",
+  "Page du magasin ouverte": "Store page opened",
+  Avis: "Reviews",
 };

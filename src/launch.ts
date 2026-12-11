@@ -2,16 +2,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask } from "./components/Ask";
 import { t } from "./i18n";
 import { otherRunning } from "./running";
+import { LABELS } from "./components/Stores";
 import { SFX } from "./sfx";
 import { useStore } from "./store";
 import type { Game } from "./types";
 
 export function openStorePage(g: Game, store?: string): void {
   const toast = useStore.getState().showToast;
+  const picked = store ?? g.stores.split(",").find(Boolean) ?? "";
+  const nom = t(LABELS[picked] ?? picked);
   SFX.ok();
   invoke<boolean>("open_store", { gameId: g.id, store }).then(
     (wait) => {
-      if (wait) toast(t("Epic Games s'ouvre, patiente un instant…"));
+      // Epic doit démarrer : message dédié. Sinon on annonce simplement le magasin ouvert.
+      toast(wait ? t("Epic Games s'ouvre, patiente un instant…") : nom ? t("{store} s'ouvre…", { store: nom }) : t("Page du magasin ouverte"));
     },
     () => toast(t("Impossible d'ouvrir la page du magasin")),
   );

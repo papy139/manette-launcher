@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { focusGame } from "../ambience";
 import { Achievements } from "../components/Achievements";
 import { useExeIcon } from "../components/DefaultArt";
@@ -17,7 +17,7 @@ import { launchGame, openStorePage } from "../launch";
 import { onTrailerEnd, replayTrailer, setFrameShot, setTrailerLoop, setVolumeTarget } from "../media";
 import { shortDate, t } from "../i18n";
 import { lineMove, moveInRow } from "../nav";
-import { knownTime, inLang, REVIEW, shortPath } from "../rails";
+import { knownTime, inLang, REVIEW } from "../rails";
 import { SFX } from "../sfx";
 import { getMeta, type SteamMeta } from "../steam";
 import { useStore, overlayOpen } from "../store";
@@ -123,6 +123,32 @@ export function Page() {
     const el = descRef.current;
     setLong(!!el && el.scrollHeight > el.clientHeight + 2);
   }, [desc, game?.id, visible]);
+
+  // La description prend tout l'espace vertical libre : si le jeu n'a ni captures ni tags,
+  // le texte s'affiche en entier au lieu d'être coupé à six lignes.
+  const mainRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    const el = descRef.current;
+    if (!main || !el) return;
+    const fit = () => {
+      if (!el.isConnected) return;
+      // On mesure les autres blocs : leurs hauteurs plus les espaces de la colonne. Ce qui reste
+      // revient à la description (la marge automatique des boutons absorbe simplement le surplus).
+      const kids = [...main.children].filter((c) => c !== el);
+      let fixed = 0;
+      for (const k of kids) fixed += k.getBoundingClientRect().height;
+      const gap = parseFloat(getComputedStyle(main).rowGap) || 0;
+      const avail = Math.max(0, Math.round(main.clientHeight - fixed - gap * kids.length));
+      el.style.maxHeight = `${avail}px`;
+      const overflow = el.scrollHeight > el.clientHeight + 2;
+      setLong((was) => (was === overflow ? was : overflow));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(main);
+    return () => ro.disconnect();
+  }, [desc, game?.id, visible, long, meta]);
 
   const shots = meta?.shots ?? [];
   useEffect(() => {
@@ -282,6 +308,15 @@ export function Page() {
   const dur = game.duration ? DUR_SHORT[game.duration] : undefined;
   const known = knownTime(game);
   const f = game.free;
+  const normal = !f && game.egg === undefined;
+  const NA = "—";
+  const stat = (value: ReactNode, label: string, hl = false): [ReactNode, string, boolean] => [value, label, hl];
+  const sizeValue = game.size
+    ? sizeLabel(game.size)
+    : !game.installed && (game.estSize || meta?.storage)
+      ? `~${sizeLabel((game.estSize || meta?.storage)!)}`
+      : NA;
+  const sizeName = sizeValue === NA ? "Taille" : game.installed ? "Sur le disque" : "À prévoir";
   const stats: [ReactNode, string, boolean][] = f
     ? [
         ...(f.now && f.until ? [[day(f.until), "Fin de l'offre", true] as [ReactNode, string, boolean]] : []),
@@ -294,32 +329,19 @@ export function Page() {
           ["?", "? ??", false],
         ]
       : [
-          ...(game.playtime > 0 || known
-            ? [
-                [
-                  game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : "0 h",
-                  game.playtime ? "Jouées" : "Jamais lancé",
-                  true,
-                ] as [ReactNode, string, boolean],
-              ]
-            : []),
-          ...(game.lastPlayed ? [[shortDate(game.lastPlayed), "Dernière partie", false] as [ReactNode, string, boolean]] : []),
-          ...(dur ? [[`${game.durGuess ? "~" : ""}${dur[0]}`, dur[1], false] as [ReactNode, string, boolean]] : []),
-          ...(game.size
-            ? [[sizeLabel(game.size), game.installed ? "Sur le disque" : "À prévoir", false] as [ReactNode, string, boolean]]
-            : !game.installed && (game.estSize || meta?.storage)
-              ? [[`~${sizeLabel((game.estSize || meta?.storage)!)}`, "À prévoir", false] as [ReactNode, string, boolean]]
-              : []),
+          // Layout universel : ces cases existent pour toutes les fiches, avec « — » quand l'info manque.
+          stat(
+            game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : known ? "0 h" : NA,
+            game.playtime ? "Jouées" : "Jamais lancé",
+            true,
+          ),
+          stat(game.lastPlayed ? shortDate(game.lastPlayed) : NA, "Dernière partie"),
+          stat(sizeValue, sizeName),
+          ...(dur ? [stat(`${game.durGuess ? "~" : ""}${dur[0]}`, dur[1])] : []),
           ...(game.installed && game.needsUpdate
-            ? [
-                [game.updateSize ? sizeLabel(game.updateSize) : ICONS.down, game.updateSize ? "Mise à jour" : "Mise à jour à faire", false] as [
-                  ReactNode,
-                  string,
-                  boolean,
-                ],
-              ]
+            ? [stat(game.updateSize ? sizeLabel(game.updateSize) : ICONS.down, game.updateSize ? "Mise à jour" : "Mise à jour à faire")]
             : []),
-          ...(!game.revScore && meta?.metacritic ? [[String(meta.metacritic), "Metacritic", false] as [ReactNode, string, boolean]] : []),
+          ...(!game.revScore && meta?.metacritic ? [stat(String(meta.metacritic), "Metacritic")] : []),
         ];
   const review = game.revScore && game.revPct !== null ? game : null;
   const LABEL: Record<Btn, string> = {
@@ -340,8 +362,8 @@ export function Page() {
   };
 
   return (
-    <section id="page" className={`screen${visible ? "" : " off"}`}>
-      <div id="pMain">
+    <section id="page" className={`screen${visible ? "" : " off"}${shots.length ? "" : " noShots"}`}>
+      <div id="pMain" ref={mainRef}>
         <Ident game={game} id="pIdent" />
         {credit && <div id="pCredit">{credit}</div>}
         <>
@@ -370,10 +392,10 @@ export function Page() {
         {game.exe && (
           <div id="pPath" title={game.exe}>
             <span>{t("Emplacement")}</span>
-            {shortPath(game.exe)}
+            {game.exe}
           </div>
         )}
-        <div id="pActions" className={keys.length > 4 || isOn ? "many" : ""}>
+        <div id="pActions">
           {keys.map((k, i) => (
             <span
               key={i}
@@ -382,9 +404,6 @@ export function Page() {
               onMouseEnter={() => hover("btn", i)}
               onClick={() => act(i, game)}
             >
-              <span className="gl">
-                <Glyph a="a" />
-              </span>
               {k === "dice" && ICONS.dice}
               {k === "fav" && (
                 <span className="heart" key={pop}>
@@ -415,24 +434,32 @@ export function Page() {
           <img className="exeIco" alt="" src={exeIcon} />
         </div>
       )}
-      <aside id="pStats" className={stats.length + (review ? 1 : 0) >= 5 ? "many" : ""}>
-        {review && (
+      <aside id="pStats" className={stats.length + 1 >= 5 ? "many" : ""}>
+        {review ? (
           <div className={`stat rev r${review.revScore}`} title={t("{n} avis Steam", { n: count(review.revCount ?? 0) })}>
             <b>{review.revPct} %</b>
             <span>{t(REVIEW[review.revScore!]!)}</span>
           </div>
-        )}
+        ) : normal ? (
+          <div className="stat rev na">
+            <b>{NA}</b>
+            <span>{t("Avis")}</span>
+          </div>
+        ) : null}
         {stats.map(([v, l, hl]) => (
-          <div key={l} className={`stat${hl ? " hl" : ""}${l === "À prévoir" ? " dim" : ""}${l.startsWith("Mise à jour") ? " warn" : ""}`}>
+          <div
+            key={l}
+            className={`stat${hl ? " hl" : ""}${v === NA ? " na" : ""}${l === "À prévoir" ? " dim" : ""}${l.startsWith("Mise à jour") ? " warn" : ""}`}
+          >
             <b>{v}</b>
             <span>{t(l)}</span>
           </div>
         ))}
         <Achievements appid={game.steamAppId} />
       </aside>
-      {shots.length > 0 && (
-        <div id="pShots">
-          <div className="label">{t("Captures")}</div>
+      <div id="pShots">
+        <div className="label">{t("Captures")}</div>
+        {shots.length > 0 ? (
           <div id="pShotsRow">
             {shots.map((u, i) => (
               <div
@@ -443,8 +470,10 @@ export function Page() {
               />
             ))}
           </div>
-        </div>
-      )}
+        ) : (
+          <p id="pShotsNone">{t("Aucune capture disponible")}</p>
+        )}
+      </div>
       {reader && (
         <div
           id="reader"

@@ -182,33 +182,85 @@ const screens = [
 
 console.log("\n=== Affichage ===");
 let problems = 0;
-for (const ui of [0.9, 1, 1.15]) {
-  await ev(`document.documentElement.style.setProperty("--ui", "${ui}")`);
-  await ev(`document.querySelector("#qmDim")?.click()`);
-  await new Promise((r) => setTimeout(r, 300));
-  const results = [];
-  for (const [name, keys, back] of screens) {
-    for (const k of keys) await key(k);
-    const r = await ev(OVERFLOW);
-    // Un texte tronqué n'est pas toujours un défaut (sous-titres de cartes, par exemple) :
-    // il est signalé mais ne fait pas échouer le contrôle.
-    if (r && (r.total > 0 || (r.boites?.length ?? 0) > 0 || (r.tronques?.length ?? 0) > 0)) {
-      problems += r.total + (r.boites?.length ?? 0);
-      results.push({ name, ...r });
+// Mêmes contrôles pour chaque taille de fenêtre : minimum, plein écran 1080p, puis fenêtre réelle.
+const sizes = [
+  { name: "1024×576", width: 1024, height: 576 },
+  { name: "1920×1080", width: 1920, height: 1080 },
+  { name: "maximisée", width: 0, height: 0 },
+];
+for (const size of sizes) {
+  if (size.width) await send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
+  else await send("Emulation.clearDeviceMetricsOverride", {});
+  await new Promise((r) => setTimeout(r, 350));
+  for (const ui of [0.9, 1, 1.15]) {
+    await ev(`document.documentElement.style.setProperty("--ui", "${ui}")`);
+    await ev(`document.querySelector("#qmDim")?.click()`);
+    await new Promise((r) => setTimeout(r, 300));
+    const results = [];
+    for (const [name, keys, back] of screens) {
+      for (const k of keys) await key(k);
+      const r = await ev(OVERFLOW);
+      // Un texte tronqué n'est pas toujours un défaut (sous-titres de cartes, par exemple) :
+      // il est signalé mais ne fait pas échouer le contrôle.
+      if (r && (r.total > 0 || (r.boites?.length ?? 0) > 0 || (r.tronques?.length ?? 0) > 0)) {
+        problems += r.total + (r.boites?.length ?? 0);
+        results.push({ name, ...r });
+      }
+      for (const _ of keys) await key(back);
     }
-    for (const _ of keys) await key(back);
+    await key("Escape");
+    const label = `${size.name} · ${Math.round(ui * 100)} %`;
+    if (results.length === 0) console.log(`${label} : aucun débordement`);
+    else
+      for (const r of results) {
+        console.log(`${label} · ${r.name} : ${r.total} élément(s) hors écran${r.boites?.length ? `, ${r.boites.length} rangée(s) trop large(s)` : ""}`);
+        for (const d of r.debordements) console.log(`    ${d.el}  (droite +${d.right} / gauche +${d.left} / bas +${d.bottom}) « ${d.texte} »`);
+        for (const b of r.boites ?? []) console.log(`    ${b.el}  dépasse de ${b.over} px dans son cadre`);
+        for (const tr of r.tronques ?? []) console.log(`    ${tr.el}  texte tronqué « ${tr.texte} »`);
+      }
   }
-  await key("Escape");
-  const label = `${Math.round(ui * 100)} %`;
-  if (results.length === 0) console.log(`${label} : aucun débordement`);
-  else
-    for (const r of results) {
-      console.log(`${label} · ${r.name} : ${r.total} élément(s) hors écran${r.boites?.length ? `, ${r.boites.length} rangée(s) trop large(s)` : ""}`);
-      for (const d of r.debordements) console.log(`    ${d.el}  (droite +${d.right} / gauche +${d.left} / bas +${d.bottom}) « ${d.texte} »`);
-      for (const b of r.boites ?? []) console.log(`    ${b.el}  dépasse de ${b.over} px dans son cadre`);
-      for (const tr of r.tronques ?? []) console.log(`    ${tr.el}  texte tronqué « ${tr.texte} »`);
-    }
 }
+// Fiche : le bloc Captures et les quatre chiffres universels doivent toujours être là.
+// On l'ouvre via la recherche (chemin fiable quel que soit l'état de départ).
+await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false }).catch(() => {});
+await ev(`document.documentElement.style.setProperty("--ui", "1")`);
+await key("Escape");
+await key("Escape");
+await ev(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }))`);
+await new Promise((r) => setTimeout(r, 400));
+const saisie = await ev(`(() => {
+  const inp = document.querySelector("#srBar input, #search input");
+  if (!inp) return false;
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+  set.call(inp, "");
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  set.call(inp, "e");
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+})()`);
+let ouvert = false;
+if (saisie) {
+  await new Promise((r) => setTimeout(r, 700));
+  for (let i = 0; i < 6; i++) await key("ArrowDown");
+  await key("Enter");
+  await new Promise((r) => setTimeout(r, 1200));
+  ouvert = (await ev(`document.querySelector(".screen:not(.off)")?.id`)) === "page";
+}
+const fiche = ouvert
+  ? await ev(`(() => ({
+      stats: document.querySelectorAll("#pStats .stat").length,
+      shots: !!document.querySelector("#pShots"),
+      vide: !!document.querySelector("#pShotsNone"),
+    }))()`)
+  : null;
+if (!fiche) {
+  console.log("fiche : ouverture automatique impossible, contrôle de structure ignoré (vérifier à la main)");
+} else if (fiche.stats < 4 || !fiche.shots) {
+  problems++;
+  console.log(`fiche : structure incomplète ${JSON.stringify(fiche)}`);
+} else console.log(`fiche : bloc Captures présent, ${fiche.stats} cases de chiffres${fiche.vide ? ", état vide affiché" : ""}`);
+await key("Escape");
+await send("Emulation.clearDeviceMetricsOverride", {}).catch(() => {});
 
 // Réglages de l'utilisateur : on remet exactement l'état observé au départ.
 const restore = async (session, settings) => {

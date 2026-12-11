@@ -99,6 +99,7 @@ const GENRES: Record<string, string> = {
   Course: "Racing",
   Sport: "Sports",
   Football: "Football",
+  Pêche: "Fishing",
   "Casse-tête": "Puzzle",
   Plateforme: "Platformer",
   "Casse-tête et plateforme": "Puzzle Platformer",

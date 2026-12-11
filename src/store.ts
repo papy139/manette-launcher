@@ -277,6 +277,7 @@ export const useStore = create<State>((set) => ({
         : {}),
     })),
   setScreen: (screen) => {
+    if (useStore.getState().screen === screen) return;
     track("screen", screen);
     set({ screen, searchBack: false });
   },

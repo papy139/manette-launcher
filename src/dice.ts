@@ -20,10 +20,12 @@ export function randomList(games: Game[], poolIdx: number, moodIdx: number): Gam
 }
 
 export function rollDice(): void {
-  track("action", "dice");
   const s = useStore.getState();
   const list = randomList(s.games, s.settings.randPool, s.settings.randMood);
   if (s.wheel || !list.length) return;
+  // Compté seulement quand un tirage a réellement lieu (roulette libre et jeux disponibles).
+  track("action", "dice");
+
   const pick = () => list[Math.floor(Math.random() * list.length)]!;
   const win = 90 + Math.floor(Math.random() * 10);
   const strip = Array.from({ length: win + 6 }, pick);

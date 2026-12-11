@@ -318,10 +318,8 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #pDesc { flex: 0 1 auto; min-height: 0; font-size: 1rem; line-height: 1.5; color: var(--ink-2); overflow: hidden; max-height: 6em; }
 #pDesc.long { -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent); mask-image: linear-gradient(180deg, #000 45%, transparent); }
 #pActions { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: auto; padding-top: .4rem; flex: none; }
-#pActions .btn { white-space: nowrap; padding-right: 1.2em; }
-#pActions.many, body[data-input="pad"] #pActions:has(> .btn:nth-child(4)) { flex-wrap: nowrap; gap: .5rem; font-size: .8em; }
-#pActions.many .btn, body[data-input="pad"] #pActions:has(> .btn:nth-child(4)) .btn { padding-left: .8em; padding-right: .9em; letter-spacing: .04em; }
-#pActions .heartBtn { padding: .75em 1em; }
+#pActions .btn { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 1em; padding-right: 1em; }
+#pActions .heartBtn { flex: 0 0 auto; padding: .75em 1em; }
 #pActions .heartBtn .heart svg { width: 1.3em; height: 1.3em; }
 #pActions .btn.sel { background: var(--accent); color: var(--on-accent); }
 #pStats { position: absolute; right: var(--safe-x); width: 46vw; top: calc(12vh + 46vw * 9 / 16 + 1.8rem); display: flex; flex-wrap: nowrap; justify-content: space-between; gap: min(2.6rem, 2.2vw); text-shadow: 0 1px 14px rgba(0,0,0,.55); }
@@ -340,6 +338,11 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 .stat b svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.4; vertical-align: -.1em; }
 .stat.warn b { color: #facc15; }
 .newTag { position: absolute; left: .4rem; top: .4rem; z-index: 2; padding: .15rem .45rem; font: 900 .62rem var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: #06060a; background: var(--accent); pointer-events: none; }
+/* Sans captures : le bloc reste affiché (état vide compact), mais la colonne de texte
+   récupère la place des vignettes. Les boutons descendent donc un peu sur ces fiches. */
+#page.noShots #pMain { bottom: calc(var(--safe-y) + 4.8rem); }
+#page.noShots #pShots { display: flex; align-items: baseline; gap: .9rem; }
+#page.noShots #pShots .label { margin-bottom: 0; }
 #pShots { position: absolute; left: var(--safe-x); right: var(--safe-x); bottom: calc(var(--safe-y) + 3rem); }
 #pShots .label { margin-bottom: .9rem; }
 #pShotsRow { display: flex; gap: clamp(8px, 1vw, 24px); }
@@ -351,6 +354,9 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #pStats:has(.statAch) { gap: min(1.5rem, .95vw); }
 #pStats:has(.statAch) .stat b { font-size: min(1.15rem, 1.42vw); }
 #pStats:has(.statAch) .stat span { font-size: min(.66rem, .8vw); }
+#pStats .stat.na b,
+#pStats .stat.na span { color: var(--ink-3); text-shadow: none; }
+#pShotsNone { color: var(--ink-3); font-size: .85rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
 
 #page > * { opacity: 0; translate: 0 1.2rem; transition: opacity var(--t) linear, translate var(--t) var(--ease-in); }
 body.s-page #page > * { opacity: 1; translate: none; }
@@ -776,5 +782,12 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .stMini i { font-style: normal; font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
 .stProfile { display: flex; flex-wrap: wrap; gap: 1.4rem; color: var(--ink-2); font-size: .8rem; font-weight: 600; }
 .stProfile span { display: inline-flex; gap: .4rem; }
+
+
+
+
+
+
+
 
 
