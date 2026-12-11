@@ -221,8 +221,8 @@ pub(crate) async fn pick_image(app: tauri::AppHandle) -> Result<tauri::ipc::Resp
         return Ok(tauri::ipc::Response::new(Vec::new()));
     };
     let path = file.into_path().map_err(|e| e.to_string())?;
-    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > 32 << 20 {
-        return Err("image trop lourde (32 Mo max)".into());
+    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > 8 << 20 {
+        return Err("image trop lourde (8 Mo max)".into());
     }
     std::fs::read(path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
@@ -231,7 +231,7 @@ pub(crate) async fn pick_image(app: tauri::AppHandle) -> Result<tauri::ipc::Resp
 pub(crate) fn set_game_extra(db: State<Db>, game_id: i64, art: Option<String>, note: Option<String>) -> Result<(), String> {
     let conn = db.conn();
     if let Some(art) = art {
-        if !(art.is_empty() || art.starts_with("data:image/")) {
+        if !(art.is_empty() || art.starts_with("data:image/")) || art.len() > 12_000_000 {
             return Err("image refusée".into());
         }
         conn.execute("UPDATE games SET custom_art = NULLIF(?1, '') WHERE id = ?2", rusqlite::params![art, game_id])

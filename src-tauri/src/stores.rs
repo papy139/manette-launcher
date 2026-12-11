@@ -188,8 +188,15 @@ pub fn gog_product(exe: &str) -> Option<String> {
     })
 }
 
+/// Schémas d'URI que l'app est autorisée à ouvrir.
+const SCHEMES: [&str; 10] =
+    ["http", "https", "steam", "uplay", "amazon-games", "heroic", "com.epicgames.launcher", "ms-windows-store", "goggalaxy", "origin2"];
+
 pub fn scheme_ok(uri: &str) -> bool {
     let scheme = uri.split(':').next().unwrap_or_default();
+    if !SCHEMES.contains(&scheme) {
+        return false;
+    }
     scheme == "http"
         || scheme == "https"
         || RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT).open_subkey(scheme).is_ok_and(|k| k.get_raw_value("URL Protocol").is_ok())
@@ -712,6 +719,16 @@ pub fn installed(failed: &mut Vec<&'static str>) -> Vec<Found> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn schemes_autorises() {
+        for ok in ["https://store.steampowered.com", "steam://rungameid/620", "com.epicgames.launcher://apps/x", "uplay://launch/1/0"] {
+            assert!(scheme_ok(ok), "{ok}");
+        }
+        for bad in ["javascript:alert(1)", "file:///C:/Windows", "ms-msdt:/id", ""] {
+            assert!(!scheme_ok(bad), "{bad}");
+        }
+    }
+
     use super::*;
 
     fn e(key: &str, name: &str, publisher: &str, icon: &str, uninstall: &str) -> Entry {

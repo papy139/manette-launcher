@@ -14,11 +14,10 @@ const conf = JSON.parse(readFileSync(confPath, "utf8"));
 const host = (process.env.VITE_USAGE_URL ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 const csp = conf.app?.security?.csp ?? "";
 const extra = host ? ` https://${host}` : "";
-const CONNECT = "connect-src 'self' ipc: http://ipc.localhost https://video.akamai.steamstatic.com;";
-if (extra && !csp.includes(CONNECT)) throw new Error("connect-src inattendu dans le CSP");
+if (extra && !csp.includes("connect-src")) throw new Error("connect-src absent du CSP");
 const merged = {
   ...conf,
-  app: { ...conf.app, security: { ...conf.app.security, csp: csp.replace(CONNECT, CONNECT.replace(";", `${extra};`)) } },
+  app: { ...conf.app, security: { ...conf.app.security, csp: csp.replace(/connect-src ([^;]+);/, (_, v) => `connect-src ${v}${extra};`) } },
 };
 const outDir = resolve(root, "_private");
 mkdirSync(outDir, { recursive: true });

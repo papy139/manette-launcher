@@ -204,7 +204,10 @@ pub fn translate(text: &str, to: &str) -> Option<String> {
 }
 
 fn get_items(appids: &[String], request: &str) -> Option<String> {
-    let ids: Vec<String> = appids.iter().map(|a| format!(r#"{{"appid":{a}}}"#)).collect();
+    let ids: Vec<String> = appids.iter().filter_map(|a| a.parse::<u32>().ok()).map(|a| format!(r#"{{"appid":{a}}}"#)).collect();
+    if ids.is_empty() {
+        return None;
+    }
     let input = format!(r#"{{"ids":[{}],"context":{{"language":"french","country_code":"FR"}},"data_request":{request}}}"#, ids.join(","));
     fetch_plain(&format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&input)))
 }
