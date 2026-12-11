@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { focusGame } from "../ambience";
+import { Achievements } from "../components/Achievements";
 import { useExeIcon } from "../components/DefaultArt";
 import { GameEdit } from "../components/GameEdit";
 import { Scan } from "../components/Scan";
@@ -427,6 +428,7 @@ export function Page() {
             <span>{t(l)}</span>
           </div>
         ))}
+        <Achievements appid={game.steamAppId} />
       </aside>
       {shots.length > 0 && (
         <div id="pShots">

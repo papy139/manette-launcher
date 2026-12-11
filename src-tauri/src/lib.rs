@@ -1,3 +1,4 @@
+mod achievements;
 mod commands;
 mod db;
 mod launch;
@@ -150,7 +151,11 @@ pub fn run() {
             commands::library::sizes_batch,
             commands::play::free_games,
             commands::play::open_free,
-            commands::art::xbox_meta_batch
+            commands::art::xbox_meta_batch,
+            achievements::ach_game,
+            achievements::ach_state,
+            achievements::ach_sync,
+            achievements::ach_stale
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

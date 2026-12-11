@@ -147,6 +147,8 @@ export const SCREENS: Record<string, string> = {
   "À prévoir": "Space needed",
   "Mise à jour": "Update",
   Captures: "Screenshots",
+  Succès: "Achievements",
+  "Succès secret": "Secret achievement",
   "fermer · haut / bas pour défiler": "close · up / down to scroll",
   "Jamais lancés": "Never played",
   "Aucun jeu dans cette sélection": "No games in this selection",

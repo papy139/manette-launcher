@@ -94,6 +94,30 @@ CREATE TABLE IF NOT EXISTS play_sessions (
 );
 CREATE INDEX IF NOT EXISTS gs_game ON game_sources(game_id);
 CREATE INDEX IF NOT EXISTS ps_start ON play_sessions(started_at);
+
+CREATE TABLE IF NOT EXISTS ach_game (
+    appid     TEXT PRIMARY KEY,
+    total     INTEGER NOT NULL DEFAULT 0,
+    unlocked  INTEGER NOT NULL DEFAULT 0,
+    synced_at INTEGER NOT NULL DEFAULT 0,
+    ok        INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS ach_item (
+    appid  TEXT NOT NULL,
+    api    TEXT NOT NULL,
+    name   TEXT NOT NULL DEFAULT '',
+    descr  TEXT NOT NULL DEFAULT '',
+    icon   TEXT NOT NULL DEFAULT '',
+    gray   TEXT NOT NULL DEFAULT '',
+    hidden INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (appid, api)
+);
+CREATE TABLE IF NOT EXISTS ach_unlocked (
+    appid TEXT NOT NULL,
+    api   TEXT NOT NULL,
+    at    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (appid, api)
+);
 ";
 
 pub fn normalize(name: &str) -> String {

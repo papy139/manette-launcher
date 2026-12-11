@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Fragment, useEffect, useRef } from "react";
 import { setTheme } from "./accent";
+import { syncAchievements } from "./achievements";
 import { t } from "./i18n";
 import { initAmbience } from "./ambience";
 import { Legend } from "./components/Legend";
@@ -117,8 +118,11 @@ export default function App() {
       );
     }
     loadGames().then(
-      () =>
-        invoke<number | null>("steam_sync")
+      () => {
+        // Succès Steam : synchro d'arrière-plan lancée tout de suite, indépendamment des
+        // mises à jour de métadonnées et d'images qui peuvent durer plusieurs minutes.
+        void syncAchievements();
+        return invoke<number | null>("steam_sync")
           .then(
             (n) => {
               if (n !== null) void loadGames();
@@ -130,7 +134,8 @@ export default function App() {
             void findXbox();
           })
           .then(findInfo)
-          .then(findArt),
+          .then(findArt);
+      },
       () => showToast(t("Impossible de lire la bibliothèque")),
     );
     window.setTimeout(() => {
