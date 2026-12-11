@@ -125,7 +125,8 @@ export function Confirm() {
   if (!game) return null;
   return (
     <div
-      id="confirm"
+      id="confirmLayerConfirm"
+      className="confirmLayer"
       onClick={(e) => {
         if (e.target === e.currentTarget) run({ store: null, label: "" });
       }}

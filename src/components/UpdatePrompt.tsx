@@ -89,8 +89,8 @@ export function UpdatePrompt() {
   if (!open || !version) return null;
   return (
     <div
-      id="confirm"
-      className="upd"
+      id="updatePrompt"
+      className="upd confirmLayer"
       onClick={(e) => {
         if (e.target === e.currentTarget && latest.current.pct === null) close();
       }}

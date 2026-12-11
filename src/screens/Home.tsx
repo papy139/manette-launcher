@@ -11,7 +11,7 @@ import { currentDevice, onAction, type Action } from "../input";
 import { launchGame } from "../launch";
 import { moveInRow } from "../nav";
 import { locale, shortDate, t } from "../i18n";
-import { buildRows, daySeed, normName, REVIEW } from "../rails";
+import { buildRows, daySeed, normName, type Item, REVIEW } from "../rails";
 import { dedupeFree, freeCore, freeLive } from "../free";
 import { useKept } from "../kept";
 import { SFX } from "../sfx";
@@ -120,18 +120,17 @@ export function Home() {
     return () => clearInterval(id);
   }, [showEpicFree, visible]);
   const [roll, setRoll] = useState(0);
-  const rows = useMemo(() => {
-    const base = buildRows(games, daySeed(new Date()), Date.now() / 1000, roll)
-      .filter((r) => showRecent || r.id !== "recent")
-      .map((r) => (r.more ? { ...r, items: [...r.items, { game: null, why: "" }] } : r));
+  // Les jeux gratuits dépendent de l'heure (date de fin) ; les rangées non : on sépare les deux
+  // pour ne pas reconstruire tout l'accueil toutes les 30 secondes.
+  const freeItems = useMemo<Item[]>(() => {
+    if (!showEpicFree || !free.length) return [];
     const owned = new Set<string>();
-    if (free.length)
-      for (const g of games) {
-        owned.add(g.norm);
-        if (g.steamAppId) owned.add(g.steamAppId);
-      }
+    for (const g of games) {
+      owned.add(g.norm);
+      if (g.steamAppId) owned.add(g.steamAppId);
+    }
     const hidden = new Set(freeHidden);
-    const items = dedupeFree(
+    return dedupeFree(
       free.filter((f) => !hidden.has(freeKey(f))),
       now,
     )
@@ -154,11 +153,22 @@ export function Home() {
       })
       .filter((x) => x.keep)
       .map(({ f, why, tag }, i) => ({ game: asGame({ ...f, owned: false }, i), why, tag }));
-    if (!showEpicFree || !items.length) return base;
+  }, [games, showEpicFree, free, freeHidden, now]);
+
+  const rows = useMemo(() => {
+    const base = buildRows(games, daySeed(new Date()), Date.now() / 1000, roll)
+      .filter((r) => showRecent || r.id !== "recent")
+      .map((r) => (r.more ? { ...r, items: [...r.items, { game: null, why: "" }] } : r));
+    if (!freeItems.length) return base;
     const at = base.findIndex((r) => r.id === "tonight");
-    base.splice(at < 0 ? base.length : at, 0, { id: "free", title: "Jeux gratuits", sub: "Offerts pour un temps limité sur Epic Games et Steam", items });
+    base.splice(at < 0 ? base.length : at, 0, {
+      id: "free",
+      title: "Jeux gratuits",
+      sub: "Offerts pour un temps limité sur Epic Games et Steam",
+      items: freeItems,
+    });
     return base;
-  }, [games, showRecent, showEpicFree, free, freeHidden, roll, today, now]);
+  }, [games, showRecent, freeItems, roll]);
 
   const [hr, setHr] = useKept("home.hr", 0);
   const [hc, setHc] = useKept("home.hc", [0, 0, 0]);

@@ -33,6 +33,17 @@ function metrics(w: number, h: number) {
   return { cardH, cardW, gapX, content, rowH: cardH + gapY, cols, fullRows, rowsVisible: Math.max(1, Math.ceil(h / (cardH + gapY))) };
 }
 
+type Counts = { stores: ReturnType<typeof storeCounts>; kinds: ReturnType<typeof countBy>; modes: ReturnType<typeof countBy> };
+const countsCache = new WeakMap<Game[], Counts>();
+const countsOf = (games: Game[]): Counts => {
+  let c = countsCache.get(games);
+  if (!c) {
+    c = { stores: storeCounts(games), kinds: countBy(games, KINDS), modes: countBy(games, PLAY_MODES) };
+    countsCache.set(games, c);
+  }
+  return c;
+};
+
 export function Library({ fav = false }: { fav?: boolean }) {
   const me = fav ? "fav" : "lib";
   const all = useStore((s) => s.games);
@@ -58,10 +69,15 @@ export function Library({ fav = false }: { fav?: boolean }) {
     () => (visible ? (shown.current = libraryList(games, filter, { sort, desc, stores, kinds, modes, length, pad })) : shown.current),
     [visible, games, filter, sort, desc, stores, kinds, modes, length, pad],
   );
-  const counts = useMemo(
-    () => (sortOpen ? { stores: storeCounts(games), kinds: countBy(games, KINDS), modes: countBy(games, PLAY_MODES) } : null),
-    [sortOpen, games],
-  );
+  const counts = useMemo(() => (sortOpen ? countsOf(games) : null), [sortOpen, games]);
+  // Préchauffage en tâche de fond : la première ouverture du menu est déjà instantanée.
+  useEffect(() => {
+    if (!games.length) return;
+    const warm = () => void countsOf(games);
+    const idle = window.requestIdleCallback;
+    const id = idle ? idle(warm, { timeout: 4000 }) : window.setTimeout(warm, 1500);
+    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : clearTimeout(id));
+  }, [games]);
   const choice = `${sort}|${desc}|${stores.join(",")}|${kinds.join(",")}|${modes.join(",")}|${length}|${pad}`;
   const [picked, setPicked] = useKept(`${me}.picked`, choice);
   useEffect(() => {

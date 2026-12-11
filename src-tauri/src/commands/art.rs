@@ -163,6 +163,13 @@ pub(crate) fn open_sgdb_page(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub(crate) async fn store_matches(db: State<'_, Db>, name: String, lang: Option<String>) -> Result<Vec<(String, String, String)>, String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Ok(vec![]);
+    }
+    if name.chars().count() > 200 {
+        return Err("nom de jeu trop long".into());
+    }
     let en = lang.as_deref() == Some("en");
     let keys = igdb_keys(&db);
     tauri::async_runtime::spawn_blocking(move || {
@@ -345,7 +352,9 @@ pub(crate) async fn meta_batch(db: State<'_, Db>) -> Result<usize, String> {
 #[tauri::command]
 pub(crate) async fn art_fallback(db: State<'_, Db>, game_id: i64, kind: String) -> Result<Option<String>, String> {
     let Some(key) = sgdb_key(&db) else { return Ok(None) };
-    let name: String = db.conn().query_row("SELECT name FROM games WHERE id = ?1", [game_id], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let Ok(name) = db.conn().query_row("SELECT name FROM games WHERE id = ?1", [game_id], |r| r.get::<_, String>(0)) else {
+        return Ok(None);
+    };
     let Some((_, art)) = tauri::async_runtime::spawn_blocking(move || sgdb::art(&key, &name)).await.map_err(|e| e.to_string())? else {
         return Ok(None);
     };

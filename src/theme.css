@@ -104,7 +104,7 @@ body[data-input="mouse"] #sections b:not(.on):hover { color: var(--ink-2); }
 #clock b { color: var(--ink); font-weight: 700; margin-left: .6em; }
 
 .screen { position: fixed; inset: 0; z-index: 3; }
-.screen.off { pointer-events: none; visibility: hidden; }
+.screen.off { pointer-events: none; visibility: hidden; content-visibility: hidden; }
 
 .card { position: relative; flex: 0 0 auto; aspect-ratio: 2 / 3; background: linear-gradient(160deg, #1b1b22, #0c0c10); cursor: pointer;
   transition: transform var(--t-focus) var(--ease), opacity 160ms linear; }
@@ -524,7 +524,7 @@ body.qm #qm { translate: 0 0; }
 
 @media (prefers-reduced-motion: reduce) { #splash * { animation-duration: 1ms !important; animation-delay: 0ms !important; } }
 
-#confirm { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(4,4,6,.84);
+#confirm, .confirmLayer { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(4,4,6,.84);
   animation: fade 160ms linear both; }
 .cfBox { display: flex; gap: 2rem; align-items: stretch; width: min(46rem, 86vw); padding: 1.8rem; --cut: 1.1rem;
   background: color-mix(in oklab, var(--tint) 88%, transparent); border-left: 4px solid var(--accent);
@@ -633,7 +633,7 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .srRes { display: flex; gap: 1rem; min-height: 23vh; align-items: center; justify-content: center; flex-wrap: nowrap; }
 .srRes .card { height: 21vh; }
 .srRes .card:not(.focus) { --dim: .25; }
-.srNone { color: var(--ink-2); font-weight: 600; }
+.srNone { color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; max-width: 100%; }
 .srHint { margin-top: auto; color: var(--ink-3); font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
 
 #pMore { display: inline-flex; align-items: center; gap: .5rem; align-self: flex-start; cursor: pointer; font-size: .8rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
@@ -776,3 +776,5 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .stMini i { font-style: normal; font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
 .stProfile { display: flex; flex-wrap: wrap; gap: 1.4rem; color: var(--ink-2); font-size: .8rem; font-weight: 600; }
 .stProfile span { display: inline-flex; gap: .4rem; }
+
+

@@ -35,7 +35,7 @@ import { Stats } from "./screens/Stats";
 import { Page } from "./screens/Page";
 import { startMusic } from "./music";
 import { SFX, unlockAudio } from "./sfx";
-import { loadGames, overlayOpen, QM_PARENT, useStore } from "./store";
+import { loadGames, overlayOpen, QM_PARENT, reloadGamesLater, useStore } from "./store";
 
 let lastScan = Date.now();
 const rescan = async () => {
@@ -125,7 +125,7 @@ export default function App() {
         return invoke<number | null>("steam_sync")
           .then(
             (n) => {
-              if (n !== null) void loadGames();
+              if (n !== null) reloadGamesLater();
             },
             (e: unknown) => console.warn("Steam :", e),
           )

@@ -47,16 +47,18 @@ function mulberry32(seed: number): () => number {
 const has = (g: Game, mode: string) => (g.modes ?? "").includes(mode);
 export const padLevel = (g: Game) => g.controller || (g.pad ?? g.controller);
 const padReady = (g: Game) => padLevel(g) === 3;
-const tagText = new Map<number, [string, string]>();
-const tag = (re: RegExp) => (g: Game) => {
-  const raw = `${g.steamTags},${g.tags},${g.genre ?? ""}`;
-  let t = tagText.get(g.id);
-  if (t?.[0] !== raw) {
-    t = [raw, fold(raw)];
-    tagText.set(g.id, t);
+// Texte de tags replié, calculé une fois par objet de jeu (les listes sont recréées à chaque
+// chargement, d'où la WeakMap : aucune fuite et aucun recalcul pendant les compteurs de filtres).
+const tagText = new WeakMap<Game, string>();
+const tagTextOf = (g: Game): string => {
+  let t = tagText.get(g);
+  if (t === undefined) {
+    t = fold(`${g.steamTags},${g.tags},${g.genre ?? ""}`);
+    tagText.set(g, t);
   }
-  return re.test(t[1]);
+  return t;
 };
+const tag = (re: RegExp) => (g: Game) => re.test(tagTextOf(g));
 const byName = new Intl.Collator("fr", { sensitivity: "base" });
 
 const DAY = 86400;
@@ -253,18 +255,29 @@ function guessDuration(tags: string[], modes: string): Game["duration"] {
 }
 
 /** Spacewar (appid 480) : banc d'essai Steamworks, traité comme un jeu à part. */
+const derivedCache = new Map<number, [string, Pick<Game, "genre" | "modes" | "duration" | "durGuess">]>();
+const derivedSig = (g: Game) => `${g.name}|${g.steamTags}|${g.steamModes}|${g.storeGenre}|${g.genre}|${g.modes}|${g.duration}|${g.durGuess}`;
 export function complete(g: Game): Game {
   if (isSpacewar(g)) g = { ...g, name: "Spacewar!" };
   if (g.genre && g.modes && g.duration) return g;
-  const tags = g.steamTags ? g.steamTags.split(",") : [];
-  const duration = g.duration ?? guessDuration(tags, g.steamModes);
-  return {
-    ...g,
-    genre: g.genre ?? steamGenre(tags) ?? g.storeGenre ?? null,
-    modes: g.modes ?? (g.steamModes || null),
-    duration,
-    durGuess: g.durGuess ?? (!g.duration && !!duration),
-  };
+  const sig = derivedSig(g);
+  let hit = derivedCache.get(g.id);
+  if (!hit || hit[0] !== sig) {
+    const tags = g.steamTags ? g.steamTags.split(",") : [];
+    const duration = g.duration ?? guessDuration(tags, g.steamModes);
+    const derived = {
+      genre: g.genre ?? steamGenre(tags) ?? g.storeGenre ?? null,
+      modes: g.modes ?? (g.steamModes || null),
+      duration,
+      durGuess: g.durGuess ?? (!g.duration && !!duration),
+    };
+    hit = [sig, derived];
+    derivedCache.set(g.id, hit);
+  }
+  const d = hit[1];
+  // Identité conservée quand le jeu porte déjà les champs calculés : les cartes ne sont pas re-rendues.
+  if (g.genre === d.genre && g.modes === d.modes && g.duration === d.duration && g.durGuess === d.durGuess) return g;
+  return { ...g, ...d };
 }
 
 export const genreLabel = (genre: string): string => (getLang() === "en" ? (GENRES[genre] ?? BROAD[genre] ?? genre) : genre);
@@ -509,14 +522,24 @@ export const normName = (s: string): string =>
     .replace(/[^\p{L}\p{N}]/gu, "")
     .toLowerCase();
 
+// Mots du titre repliés, calculés une fois par objet de jeu : la frappe ne re-découpe plus 19 700 noms.
+const searchWords = new WeakMap<Game, string[]>();
+const wordsOf = (g: Game): string[] => {
+  let w = searchWords.get(g);
+  if (!w) {
+    w = g.name
+      .split(/[^\p{L}\p{N}]+/u)
+      .map(normName)
+      .filter(Boolean);
+    searchWords.set(g, w);
+  }
+  return w;
+};
+
 const match = (g: Game, n: string) => {
   if (g.norm === n) return 3;
   if (g.norm.startsWith(n)) return 2;
-  const words = g.name
-    .split(/[^\p{L}\p{N}]+/u)
-    .map(normName)
-    .filter(Boolean);
-  return words.some((_, i) => words.slice(i).join("").startsWith(n)) ? 1 : 0;
+  return wordsOf(g).some((w) => w.startsWith(n)) ? 1 : 0;
 };
 
 export function search(games: Game[], q: string): Game[] {

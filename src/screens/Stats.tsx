@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { gameArt } from "../art";
 import { LABELS, LOGOS } from "../components/Stores";
 import { ICONS } from "../icons";
@@ -133,11 +133,15 @@ export function Stats() {
 
   const cells = data ? heatCells(data.days) : [];
   const trend = data ? weekTrend(data) : null;
-  const genres = topValues(
-    all.map((g) => g.genre ?? ""),
-    3,
-  ).filter((g) => g.value.length > 1);
-  const padShare = all.length ? Math.round((all.filter((g) => (g.controller ?? g.pad ?? 0) >= 2).length / all.length) * 100) : 0;
+  const genres = useMemo(
+    () =>
+      topValues(
+        all.map((g) => g.genre ?? ""),
+        3,
+      ).filter((g) => g.value.length > 1),
+    [all],
+  );
+  const padShare = useMemo(() => (all.length ? Math.round((all.filter((g) => (g.controller ?? g.pad ?? 0) >= 2).length / all.length) * 100) : 0), [all]);
   const launched = data && data.library ? Math.round((data.played / data.library) * 100) : 0;
 
   const cards: { value: string; label: string; icon: keyof typeof ICONS; accent?: boolean }[] = data

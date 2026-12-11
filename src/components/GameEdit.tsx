@@ -241,7 +241,8 @@ export function GameEdit({ game, fresh, onClose }: { game: Game; fresh: boolean;
 
   return (
     <div
-      id="confirm"
+      id="gameEdit"
+      className="confirmLayer"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           SFX.back();

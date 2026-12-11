@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getLang } from "./i18n";
 import { CDN } from "./media";
-import { loadGames } from "./store";
+import { reloadGamesLater } from "./store";
 import type { Game } from "./types";
 
 export type ArtKind = "library_capsule" | "header" | "library_hero";
@@ -68,10 +68,10 @@ export const findInfo = async () => {
   try {
     for (let n = 1, k = 0; n > 0 && k < 500; k++) {
       n = await invoke<number>("steam_info_batch");
-      if (n && k % 10 === 9) await loadGames();
+      if (n && k % 10 === 9) reloadGamesLater();
     }
     for (let n = 1, k = 0; n > 0 && k < 500; k++) n = await invoke<number>("est_size_batch");
-    await loadGames();
+    reloadGamesLater(0);
   } catch (e) {
     console.warn("Infos Steam :", e);
   } finally {
@@ -86,14 +86,14 @@ export const findArt = async () => {
     let any = false;
     for (let left = 1, k = 0; left > 0 && k < 500; k++) {
       const [found, rest] = await invoke<[number, number]>("art_batch");
-      if (found) await loadGames();
+      if (found) reloadGamesLater();
       any ||= found > 0;
       left = rest;
     }
     // Fiches manquantes : descriptions Epic réduites au titre et jeux sans aucune info, via IGDB.
     for (let n = 1, k = 0; n > 0 && k < 300; k++) {
       n = await invoke<number>("meta_batch");
-      if (n && k % 5 === 4) await loadGames();
+      if (n && k % 5 === 4) reloadGamesLater();
     }
     if (any) void findInfo();
   } catch (e) {
@@ -106,14 +106,14 @@ export const findArt = async () => {
 export const findXbox = () =>
   invoke<number>("xbox_meta_batch", { lang: getLang() }).then(
     (n) => {
-      if (n) void loadGames();
+      if (n) reloadGamesLater();
     },
     (e: unknown) => console.warn("Xbox :", e),
   );
 export const findSizes = () =>
   invoke<number>("sizes_batch").then(
     (n) => {
-      if (n) void loadGames();
+      if (n) reloadGamesLater();
     },
     (e: unknown) => console.warn("Tailles :", e),
   );

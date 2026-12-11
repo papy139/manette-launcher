@@ -22,7 +22,15 @@ export function Random() {
   const moodIdx = useStore((s) => s.settings.randMood);
   const history = useStore((s) => s.settings.randHistory);
   const list = useMemo(() => randomList(games, poolIdx, moodIdx), [games, poolIdx, moodIdx]);
-  const recent = useMemo(() => history.map((id) => games.find((g) => g.id === id)).filter((g): g is Game => !!g), [history, games]);
+  const byId = useMemo(() => new Map(games.map((g) => [g.id, g] as const)), [games]);
+  const recent = useMemo(
+    () =>
+      history
+        .slice(0, 8)
+        .map((id) => byId.get(id))
+        .filter((g): g is Game => !!g),
+    [history, byId],
+  );
   const parade = useMemo(() => {
     const withArt = list.filter((g) => g.steamAppId || g.epicTall);
     const src = withArt.length >= 8 ? withArt : list;

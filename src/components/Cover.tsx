@@ -49,7 +49,7 @@ export const Cover = memo(
   function Cover({ game, focused, style, onHover, onClick }: Props) {
     return (
       <div className={`card${focused ? " focus" : ""}`} style={style} onMouseEnter={onHover} onClick={onClick}>
-        <GameArt key={game.id} game={game} kind="library_capsule" cors />
+        <GameArt key={game.id} game={game} kind="library_capsule" />
         <Stores game={game} />
       </div>
     );

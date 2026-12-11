@@ -178,11 +178,11 @@ export function Search() {
             }}
             onClick={() => openGame(g)}
           >
-            <GameArt game={g} kind="library_capsule" cors />
+            <GameArt game={g} kind="library_capsule" />
             <Stores game={g} />
           </div>
         ))}
-        {q && !results.length && <p className="srNone">{t("Aucun jeu ne correspond à « {q} »", { q })}</p>}
+        {q && !results.length && <p className="srNone">{t("Aucun jeu ne correspond à « {q} »", { q: q.slice(0, 40) })}</p>}
       </div>
       <p className="srHint">
         <Glyph a="a" /> {t("taper")} · <Glyph a="x" /> {t("effacer")} · <Glyph a="y" /> {t("espace")} · <Glyph a="b" /> {t("fermer")}

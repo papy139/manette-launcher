@@ -150,10 +150,21 @@ function loadSettings(): Settings {
     const s: Settings = { ...DEFAULTS, onboarded: saved !== null, ...JSON.parse(saved ?? "{}") };
     if (!(s.optsV >= 1)) s.showRecent = true;
     if (!(s.optsV >= 2)) Object.assign(s, { libSort: 0, libDesc: false, libStores: [], libKinds: [], libModes: [], libLength: 0, libPad: 0, optsV: 2 });
-    for (const k of ["libStores", "libKinds", "libModes"] as const) if (!Array.isArray(s[k])) s[k] = [];
+    // Tout ce qui vient du localStorage est borné : un état corrompu ne doit jamais figer l'app.
+    for (const k of ["libStores", "libKinds", "libModes"] as const)
+      s[k] = Array.isArray(s[k]) ? s[k].filter((x): x is string => typeof x === "string").slice(0, 20) : [];
     if ((s.splash as string) === "neon" || (s.splash as string) === "blocs") s.splash = "jaquettes";
-    if (!Array.isArray(s.randHistory)) s.randHistory = [];
-    if (!Array.isArray(s.freeHidden)) s.freeHidden = [];
+    s.randHistory = Array.isArray(s.randHistory) ? s.randHistory.filter((x): x is number => typeof x === "number" && Number.isFinite(x)).slice(0, 8) : [];
+    s.freeHidden = Array.isArray(s.freeHidden) ? s.freeHidden.filter((x): x is string => typeof x === "string").slice(0, 200) : [];
+    s.uiScale = Math.min(1.3, Math.max(0.8, Number(s.uiScale) || 1));
+    s.volume = Math.min(1, Math.max(0, Number(s.volume) || 0));
+    s.lang = s.lang === "en" ? "en" : "fr";
+    // Réécrit les réglages nettoyés : un état corrompu est réparé une fois pour toutes.
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    } catch {
+      // quota dépassé : on continue avec les valeurs nettoyées en mémoire
+    }
     setLang(s.lang);
     return s;
   } catch {
@@ -339,6 +350,16 @@ export const overlayOpen = (s: State): boolean => !!(s.qmOpen || s.confirm || s.
 
 let loading: Promise<void> | null = null;
 let queued: Promise<void> | null = null;
+let reloadTimer = 0;
+/** Regroupe les rechargements déclenchés par les synchros d'arrière-plan (images, métadonnées, succès). */
+export const reloadGamesLater = (delay = 1200): void => {
+  if (reloadTimer) clearTimeout(reloadTimer);
+  reloadTimer = window.setTimeout(() => {
+    reloadTimer = 0;
+    void loadGames();
+  }, delay);
+};
+
 export const loadGames = (): Promise<void> => {
   if (queued) return queued;
   if (loading) {

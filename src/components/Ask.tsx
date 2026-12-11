@@ -54,7 +54,8 @@ export function Ask() {
   if (!req) return null;
   return (
     <div
-      id="confirm"
+      id="ask"
+      className="confirmLayer"
       onClick={(e) => {
         if (e.target === e.currentTarget) done(false);
       }}
