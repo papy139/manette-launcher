@@ -24,6 +24,7 @@ dist-ssr
 *.db
 *.db-journal
 .env*
+!.env.example
 config.json
 
 seed/

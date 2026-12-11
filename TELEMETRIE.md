@@ -16,11 +16,12 @@ Aucune donnée personnelle : pas de pseudo, pas de chemin de fichier (nettoyés)
 1. supabase.com → **New project** (nom `manette-launcher`, région Paris/Francfort, plan gratuit).
 2. **SQL Editor** → coller le contenu de `supabase/schema.sql` → **Run**.
 3. **Settings › API** → copier **Project URL** et la clé **anon public**.
-4. Renseigner `src/config.ts` :
-   ```ts
-   export const SUPABASE_URL = "https://xxxx.supabase.co";
-   export const SUPABASE_ANON = "eyJhbGciOi...";
+4. Créer un fichier `.env.local` à la racine (ignoré par git, voir `.env.example`) :
    ```
+   VITE_SUPABASE_URL=https://xxxx.supabase.co
+   VITE_SUPABASE_ANON=cle-publique
+   ```
+   Ces valeurs ne sont **pas** dans le dépôt : sans elles, aucune donnée n'est envoyée.
 5. Ajouter le domaine au CSP dans `src-tauri/tauri.conf.json` (`connect-src … https://xxxx.supabase.co;`).
 6. Rebuild + publier.
 

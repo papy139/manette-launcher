@@ -1,7 +1,11 @@
 /**
- * Configuration Supabase du projet (télémétrie d'usage anonyme).
- * L'URL et la clé « publishable » sont publiques par conception : le RLS de la base
- * n'autorise que l'insertion, jamais la lecture.
+ * Paramètres du service de collecte de statistiques.
+ *
+ * Les valeurs ne sont pas versionnées : elles sont fournies au build via un
+ * fichier `.env.local` (ignoré par git) ou des variables d'environnement.
+ * Voir `.env.example`.
  */
-export const SUPABASE_URL = "https://hvszosbukobscouvicpu.supabase.co";
-export const SUPABASE_ANON = "sb_publishable_H3VlDPTWMuQfZvpc9z3_Fg_f6HaoLsO";
+const env = import.meta.env;
+
+export const SUPABASE_URL = env.VITE_SUPABASE_URL ?? "";
+export const SUPABASE_ANON = env.VITE_SUPABASE_ANON ?? "";
