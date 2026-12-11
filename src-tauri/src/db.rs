@@ -321,9 +321,7 @@ pub fn set_favorite(conn: &Connection, game_id: i64, favorite: bool) -> rusqlite
     Ok(())
 }
 
-pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
-    let mut stmt = conn.prepare(
-        "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, coalesce(si.rev_pct, em.rev_pct), coalesce(si.rev_count, em.rev_count), si.rev_score, coalesce(si.descriptors, ''), x.upd, coalesce(si.modes, ''), em.genre,
+const ALL_GAMES_SQL: &str = "SELECT x.*, em.tall, em.wide, em.about, coalesce(si.tags, ''), si.controller, coalesce(si.rev_pct, em.rev_pct), coalesce(si.rev_count, em.rev_count), si.rev_score, coalesce(si.descriptors, ''), x.upd, coalesce(si.modes, ''), em.genre,
            (SELECT t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store IN ('Manuel', 'Dossier') LIMIT 1),
            (SELECT custom_art FROM games WHERE id = x.id), (SELECT note FROM games WHERE id = x.id), (SELECT pick FROM games WHERE id = x.id), nullif(si.est_size, 0) FROM (
            SELECT g.id, g.name, g.norm, g.tags, g.pad, g.genre, g.modes, g.duration, g.pitch,
@@ -340,8 +338,12 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
              (SELECT e.app FROM game_sources t JOIN epic_meta e ON e.app = 'xbox:' || t.store_id WHERE t.game_id = x.id AND t.store = 'Xbox' AND (e.tall IS NOT NULL OR e.wide IS NOT NULL) LIMIT 1),
              (SELECT pick FROM games WHERE id = x.id), x.epic, (SELECT 'game:' || x.id),
              (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
-         LEFT JOIN steam_info si ON si.appid = x.steam",
-    )?;
+         LEFT JOIN steam_info si ON si.appid = x.steam";
+
+// Lecture complète (référence pour les tests) ; la commande get_games utilise le format compact.
+#[allow(dead_code)]
+pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
+    let mut stmt = conn.prepare(ALL_GAMES_SQL)?;
     let rows = stmt.query_map([], |r| {
         Ok(GameRow {
             id: r.get(0)?,
@@ -391,6 +393,127 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     Ok(games.into_iter().zip(keep).filter_map(|(g, k)| k.then_some(g)).collect())
 }
 
+/// Charge la bibliothèque en format compact : une liste de clés et des lignes positionnelles.
+/// Cela retire les noms de champs du JSON (la moitié du poids sur 19 700 jeux).
+/// Clés de la charge utile compacte, dans l'ordre de `all_games_compact` (mêmes noms que `GameRow`).
+const GAME_KEYS: [&str; 37] = [
+    "id",
+    "name",
+    "norm",
+    "tags",
+    "pad",
+    "genre",
+    "modes",
+    "duration",
+    "pitch",
+    "stores",
+    "installed",
+    "playtime",
+    "steamAppId",
+    "epicAppName",
+    "lastPlayed",
+    "favorite",
+    "epicTall",
+    "epicWide",
+    "epicDesc",
+    "steamTags",
+    "controller",
+    "hidden",
+    "recent",
+    "size",
+    "needsUpdate",
+    "revPct",
+    "revCount",
+    "revScore",
+    "descriptors",
+    "updateSize",
+    "steamModes",
+    "storeGenre",
+    "exe",
+    "customArt",
+    "note",
+    "pick",
+    "estSize",
+];
+
+fn cell(r: &rusqlite::Row<'_>, i: usize) -> serde_json::Value {
+    use rusqlite::types::ValueRef;
+    match r.get_ref(i) {
+        Ok(ValueRef::Null) | Err(_) => serde_json::Value::Null,
+        Ok(ValueRef::Integer(n)) => serde_json::Value::from(n),
+        Ok(ValueRef::Real(f)) => serde_json::Value::from(f),
+        Ok(ValueRef::Text(t)) => serde_json::Value::from(String::from_utf8_lossy(t).into_owned()),
+        Ok(ValueRef::Blob(_)) => serde_json::Value::Null,
+    }
+}
+
+fn cell_bool(r: &rusqlite::Row<'_>, i: usize) -> serde_json::Value {
+    serde_json::Value::from(r.get::<_, bool>(i).unwrap_or(false))
+}
+
+fn cell_opt_num(v: Option<i64>) -> serde_json::Value {
+    v.map_or(serde_json::Value::Null, serde_json::Value::from)
+}
+
+/// Charge la bibliothèque en format compact : une liste de clés et des lignes positionnelles.
+/// On lit directement les colonnes (sans repasser par `GameRow`) pour éviter une double sérialisation.
+pub fn all_games_compact(conn: &Connection) -> rusqlite::Result<(Vec<&'static str>, Vec<Vec<serde_json::Value>>)> {
+    let mut stmt = conn.prepare(ALL_GAMES_SQL)?;
+    let rows = stmt.query_map([], |r| {
+        let rev_pct: Option<i64> = r.get(26).ok();
+        let rev_count: Option<i64> = r.get(27).ok();
+        let rev_score = r.get::<_, Option<i64>>(28).ok().flatten().or_else(|| match (rev_pct, rev_count) {
+            (Some(p), Some(c)) => crate::meta::review_score(p, c),
+            _ => None,
+        });
+        Ok(vec![
+            cell(r, 0),
+            cell(r, 1),
+            cell(r, 2),
+            cell(r, 3),
+            cell(r, 4),
+            cell(r, 5),
+            cell(r, 6),
+            cell(r, 7),
+            cell(r, 8),
+            cell(r, 9),
+            cell_bool(r, 10),
+            cell(r, 11),
+            cell(r, 12),
+            cell(r, 13),
+            cell(r, 14),
+            cell_bool(r, 15),
+            cell(r, 21),
+            cell(r, 22),
+            cell(r, 23),
+            cell(r, 24),
+            cell(r, 25),
+            cell_bool(r, 16),
+            cell_opt_num(r.get::<_, Option<i64>>(17).ok().flatten().filter(|&t| t > 0)),
+            cell(r, 18),
+            cell_bool(r, 19),
+            cell_opt_num(rev_pct),
+            cell_opt_num(rev_count),
+            cell_opt_num(rev_score),
+            cell(r, 29),
+            cell(r, 30),
+            cell(r, 31),
+            cell(r, 32),
+            cell(r, 33),
+            cell(r, 34),
+            cell(r, 35),
+            cell(r, 36),
+            cell(r, 37),
+        ])
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok((GAME_KEYS.to_vec(), out))
+}
+
+#[allow(dead_code)]
 fn trial_of(norm: &str) -> Option<&str> {
     ["freetrial", "trial", "demo"].iter().find_map(|s| norm.strip_suffix(s)).filter(|b| b.len() >= 3)
 }
@@ -398,6 +521,29 @@ fn trial_of(norm: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charge_utile_compacte_aligne_cles_et_lignes() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        c.execute("INSERT INTO games (id, name, norm, tags, genre) VALUES (1, 'Half-Life', 'halflife', 'Action', 'Action')", []).unwrap();
+        c.execute(
+            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES (1, 'Steam', '70', 1, 3600, 2)",
+            [],
+        )
+        .unwrap();
+        let (keys, rows) = all_games_compact(&c).unwrap();
+        assert_eq!(keys.len(), GAME_KEYS.len());
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].len(), keys.len());
+        let get = |k: &str| rows[0][keys.iter().position(|x| *x == k).unwrap()].clone();
+        assert_eq!(get("name"), serde_json::json!("Half-Life"));
+        assert_eq!(get("installed"), serde_json::json!(true));
+        assert_eq!(get("playtime"), serde_json::json!(3600));
+        assert_eq!(get("steamAppId"), serde_json::json!("70"));
+        assert_eq!(get("epicTall"), serde_json::Value::Null);
+        assert_eq!(get("favorite"), serde_json::json!(false));
+    }
 
     #[test]
     fn catalogue_epic_ne_remplace_pas_une_meilleure_description() {

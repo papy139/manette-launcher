@@ -1,9 +1,10 @@
 use crate::*;
 
 #[tauri::command(async)]
-pub(crate) fn get_games(db: State<Db>) -> Result<Vec<db::GameRow>, String> {
+pub(crate) fn get_games(db: State<Db>) -> Result<serde_json::Value, String> {
     let conn = db.conn();
-    db::all_games(&conn).map_err(|e| e.to_string())
+    let (keys, rows) = db::all_games_compact(&conn).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "v": 1, "keys": keys, "rows": rows }))
 }
 
 #[derive(serde::Serialize)]

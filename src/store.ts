@@ -4,6 +4,7 @@ import { track } from "./telemetry";
 import type { Device } from "./input";
 import { defaultLang, setLang, type Lang } from "./i18n";
 import { complete, isAdult } from "./rails";
+import { gamesFromPayload, type GamesPayload } from "./gamePayload";
 import type { Game } from "./types";
 
 export type Section = "home" | "lib" | "fav" | "rand" | "stats";
@@ -370,8 +371,8 @@ export const loadGames = (): Promise<void> => {
     };
     return (queued = loading.then(next, next));
   }
-  loading = invoke<Game[]>("get_games")
-    .then((games) => useStore.getState().setGames(games))
+  loading = invoke<GamesPayload>("get_games")
+    .then((payload) => useStore.getState().setGames(gamesFromPayload(payload)))
     .finally(() => {
       loading = null;
     });
