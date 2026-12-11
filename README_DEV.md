@@ -13,6 +13,15 @@ bun run tauri dev               # lance l'app en mode développement
 bun test                        # tests de l'interface
 cd src-tauri && cargo test      # tests Rust
 bun run clean                   # nettoie les caches de build (target/debug, vieux installeurs)
+bun run check                   # contrôle traduction et affichage (90 / 100 / 115 %)
+```
+
+`bun run check` lit les textes de l'interface, signale ceux qui n'ont pas de traduction anglaise,
+puis vérifie à l'écran les débordements sur les cinq écrans principaux aux trois échelles
+d'interface. Il a besoin que l'application soit lancée avec le port de débogage :
+
+```sh
+WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 "./Manette Launcher.exe"
 ```
 
 La base est créée dans `%APPDATA%\dev.local.manettelauncher\library.db`.

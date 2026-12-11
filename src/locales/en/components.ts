@@ -264,4 +264,13 @@ export const COMPONENTS: Record<string, string> = {
   "Rétro 8 bits": "Retro 8-bit",
   Cristal: "Crystal",
   Bulles: "Bubbles",
+  "Clé SteamGridDB enregistrée": "SteamGridDB key saved",
+  "Retirer la clé SteamGridDB ?": "Remove the SteamGridDB key?",
+  "Votre clé SteamGridDB est enregistrée : elle complète les jaquettes manquantes.": "Your SteamGridDB key is saved: it fills in missing covers.",
+  "Facultatif : une clé SteamGridDB gratuite complète les jaquettes des jeux absentes de Steam.":
+    "Optional: a free SteamGridDB key fills in covers for games Steam doesn't have.",
+  "Créez un compte sur SteamGridDB, puis ouvrez vos préférences API.": "Create a SteamGridDB account, then open your API preferences.",
+  "Ouvrir la page SteamGridDB": "Open the SteamGridDB page",
+  "Copiez la clé générée et collez-la ici :": "Copy the generated key and paste it here:",
+  "Clé API": "API key",
 };
