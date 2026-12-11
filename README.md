@@ -59,6 +59,13 @@ Les jeux rangés dans un dossier « Jeux » ou « Games » de tes disques sont t
 | 🔄 **Toujours à jour** | Une nouvelle version ? L'app te montre ses nouveautés et s'installe en un clic. |
 | 🌙 **Veille et arrêt** | Mets le PC en veille ou éteins-le sans quitter le canapé. |
 
+## 🏆 Succès Steam
+
+Chaque jeu Steam affiche sa progression dans ses chiffres, à côté du temps de jeu et de la note.
+Ça suit ton compte tout seul : la clé Steam déjà utilisée pour la bibliothèque suffit, rien à configurer.
+
+<p align="center"><img src="docs/screenshots/succes.jpg" alt="La progression des succès Steam sur la fiche de Brotato" width="900" /></p>
+
 ## 📸 En images
 
 | La bibliothèque : tous tes magasins réunis | La fiche d'un jeu : avis, temps de jeu, durée, bande-annonce |
