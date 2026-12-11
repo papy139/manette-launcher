@@ -12,6 +12,7 @@ bun install
 bun run tauri dev               # lance l'app en mode développement
 bun test                        # tests de l'interface
 cd src-tauri && cargo test      # tests Rust
+bun run clean                   # nettoie les caches de build (target/debug, vieux installeurs)
 ```
 
 La base est créée dans `%APPDATA%\dev.local.manettelauncher\library.db`.
