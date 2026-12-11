@@ -44,3 +44,11 @@ link("Diagnostics", "diagnostics", "spark"),
 
 - La clé anon est **publique par conception** : le RLS n'autorise que l'`INSERT` sur `reports` et `logs`, jamais la lecture.
 - Risque résiduel assumé : quelqu'un pourrait insérer des lignes bidon (bruit), pas lire ni modifier les données.
+
+## Tableau de bord local
+
+``bash
+bun tools/supabase-dashboard.mjs
+``
+
+Lit les tables via la clé de service (dans `.env.local`, jamais versionnée), écrit `dashboard.html` (ignoré par git) et l'ouvre : installations, actifs, lancements, erreurs, rendu logiciel, FPS, temps de démarrage, répartitions (GPU, versions, langue, UI), écrans et actions, parc et rétention, erreurs récentes.
