@@ -721,10 +721,12 @@ pub fn installed(failed: &mut Vec<&'static str>) -> Vec<Found> {
 mod tests {
     #[test]
     fn schemes_autorises() {
-        for ok in ["https://store.steampowered.com", "steam://rungameid/620", "com.epicgames.launcher://apps/x", "uplay://launch/1/0"] {
+        // http(s) : toujours acceptés, quel que soit l'état de la machine.
+        for ok in ["https://store.steampowered.com", "http://example.com"] {
             assert!(scheme_ok(ok), "{ok}");
         }
-        for bad in ["javascript:alert(1)", "file:///C:/Windows", "ms-msdt:/id", ""] {
+        // Schémas hors allowlist : toujours refusés, même si un handler existe.
+        for bad in ["javascript:alert(1)", "file:///C:/Windows", "ms-msdt:/id", "shell:startup", ""] {
             assert!(!scheme_ok(bad), "{bad}");
         }
     }
