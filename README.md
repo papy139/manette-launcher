@@ -64,19 +64,22 @@ Les jeux rangés dans un dossier « Jeux » ou « Games » de tes disques sont t
 Chaque jeu Steam affiche sa progression dans ses chiffres, à côté du temps de jeu et de la note.
 Ça suit ton compte tout seul : la clé Steam déjà utilisée pour la bibliothèque suffit, rien à configurer.
 
-<p align="center"><img src="docs/screenshots/succes.jpg" alt="La progression des succès Steam sur la fiche de Brotato" width="900" /></p>
-
 ## 📸 En images
 
-| La bibliothèque : tous tes magasins réunis | La fiche d'un jeu : avis, temps de jeu, durée, bande-annonce |
-|---|---|
-| <img src="docs/screenshots/bibliotheque.jpg" alt="La bibliothèque" /> | <img src="docs/screenshots/fiche.jpg" alt="La fiche d'un jeu" /> |
-| **Pour ce soir** : des idées choisies pour toi | **Jeux gratuits** du moment sur Epic Games et Steam |
-| <img src="docs/screenshots/pourcesoir.jpg" alt="La rangée Pour ce soir" /> | <img src="docs/screenshots/gratuits.jpg" alt="Les jeux gratuits" /> |
-| **Recherche** avec le clavier à la manette | **Paramètres** à portée de bouton |
-| <img src="docs/screenshots/recherche.jpg" alt="La recherche" /> | <img src="docs/screenshots/parametres.jpg" alt="Les paramètres" /> |
+| | |
+|:--|:--|
+| **La bibliothèque** — tous tes magasins réunis | **La fiche d'un jeu** — bande-annonce, avis, succès |
+| <img src="docs/screenshots/bibliotheque.jpg" alt="La bibliothèque de Manette Launcher" width="100%" /> | <img src="docs/screenshots/fiche.jpg" alt="La fiche d'un jeu" width="100%" /> |
+| **Les succès Steam** — progression et dernier succès | **Les statistiques** — heures par magasin, activité sur 12 mois |
+| <img src="docs/screenshots/succes.jpg" alt="La progression des succès Steam" width="100%" /> | <img src="docs/screenshots/stats.jpg" alt="La page des statistiques" width="100%" /> |
+| **Les jeux gratuits** — les offres du moment | **Pour ce soir** — des idées choisies pour toi |
+| <img src="docs/screenshots/gratuits.jpg" alt="Les jeux gratuits du moment" width="100%" /> | <img src="docs/screenshots/pourcesoir.jpg" alt="La rangée Pour ce soir" width="100%" /> |
+| **La recherche** — au clavier à la manette | **Les paramètres** — à portée de bouton |
+| <img src="docs/screenshots/recherche.jpg" alt="La recherche avec le clavier à la manette" width="100%" /> | <img src="docs/screenshots/parametres.jpg" alt="Le panneau des paramètres" width="100%" /> |
 
-<p align="center"><b>Random</b> : la roulette choisit ton prochain jeu<br/><img src="docs/screenshots/random.jpg" alt="La roulette de l'onglet Random" width="900" /></p>
+**Random** : la roulette choisit ton prochain jeu — horreur, coop, une soirée, ou parfois un jeu doré.
+
+<p align="center"><img src="docs/screenshots/random.jpg" alt="La roulette de l'onglet Random" width="900" /></p>
 
 ## 🕹️ Commandes
 
