@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { pauseFx } from "../fx";
@@ -39,6 +40,11 @@ export function QuickMenu() {
   const [hasIgdb, setHasIgdb] = useState(false);
   const [hasSgdb, setHasSgdb] = useState(false);
   const [full, setFull] = useState(false);
+  const [version, setVersion] = useState("");
+
+  useEffect(() => {
+    getVersion().then(setVersion, () => {});
+  }, []);
 
   useEffect(() => {
     document.body.classList.toggle("qm", open);
@@ -83,6 +89,7 @@ export function QuickMenu() {
         <p id="qmHint">
           <Glyph a="b" /> {t(sub ? "pour revenir" : "pour fermer")} · <Glyph a="sound" /> {t("coupe le son à tout moment")}
         </p>
+        <p id="qmVersion">{version ? `v${version}` : ""}</p>
       </aside>
     </>
   );

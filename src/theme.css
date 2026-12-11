@@ -428,6 +428,7 @@ body.qm #qm { translate: 0 0; }
 .qmMsg { margin-top: .6rem; font-size: .85rem; font-weight: 600; color: var(--accent); }
 .qmMsg.err { color: #ff8a7a; }
 #qmHint { margin-top: .4rem; font-size: .8rem; line-height: 1.5; color: var(--ink-3); text-transform: uppercase; letter-spacing: .08em; }
+#qmVersion { order: 2; margin-top: .2rem; font-size: .75rem; font-weight: 500; letter-spacing: .06em; color: var(--ink-3); opacity: .75; }
 
 #legend { position: fixed; right: var(--safe-x); bottom: var(--safe-y); z-index: 8; display: flex; gap: 1.6em; font-size: .85rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); }
 #legend span { display: inline-flex; align-items: center; gap: .55em; }
