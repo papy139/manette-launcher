@@ -1,6 +1,7 @@
 mod achievements;
 mod commands;
 mod db;
+mod itch;
 mod launch;
 mod meta;
 mod owner;
@@ -113,6 +114,11 @@ pub fn run() {
             commands::steam::steam_key_status,
             commands::steam::steam_sync,
             commands::steam::open_steam_key_page,
+            commands::itch::itch_key_status,
+            commands::itch::itch_key_set,
+            commands::itch::itch_key_clear,
+            commands::itch::itch_sync,
+            commands::itch::open_itch_key_page,
             commands::art::art_batch,
             commands::art::art_fallback,
             commands::art::meta_batch,

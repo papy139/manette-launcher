@@ -336,7 +336,7 @@ const ALL_GAMES_SQL: &str = "SELECT x.*, em.tall, em.wide, em.about, coalesce(si
          ) x LEFT JOIN epic_meta em ON em.app = coalesce(
              (SELECT app FROM epic_meta WHERE app = x.epic AND (tall IS NOT NULL OR wide IS NOT NULL)),
              (SELECT e.app FROM game_sources t JOIN epic_meta e ON e.app = 'xbox:' || t.store_id WHERE t.game_id = x.id AND t.store = 'Xbox' AND (e.tall IS NOT NULL OR e.wide IS NOT NULL) LIMIT 1),
-             (SELECT pick FROM games WHERE id = x.id), x.epic, (SELECT 'game:' || x.id),
+             (SELECT pick FROM games WHERE id = x.id), x.epic, (SELECT 'itch:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'itch.io' LIMIT 1), (SELECT 'game:' || x.id),
              (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
          LEFT JOIN steam_info si ON si.appid = x.steam";
 

@@ -114,7 +114,9 @@ pub(crate) async fn igdb_key_set(db: State<'_, Db>, id: String, secret: String) 
 #[tauri::command(async)]
 pub(crate) fn igdb_key_clear(db: State<Db>) -> Result<(), String> {
     let conn = db.conn();
-    conn.execute("DELETE FROM settings WHERE k IN ('igdb_id', 'igdb_secret')", []).map(|_| ()).map_err(|e| e.to_string())
+    conn.execute("DELETE FROM settings WHERE k IN ('igdb_id', 'igdb_secret')", []).map(|_| ()).map_err(|e| e.to_string())?;
+    meta::igdb_forget_token();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -134,8 +136,8 @@ pub(crate) fn sgdb_key(db: &Db) -> Option<String> {
 #[tauri::command]
 pub(crate) async fn sgdb_key_set(db: State<'_, Db>, key: String) -> Result<(), String> {
     let key = key.trim().to_string();
-    if key.len() < 16 {
-        return Err("clé trop courte".into());
+    if !sgdb::valid_key(&key) {
+        return Err("Clé SteamGridDB invalide (32 caractères hexadécimaux attendus)".into());
     }
     let k = key.clone();
     if !tauri::async_runtime::spawn_blocking(move || sgdb::check(&k)).await.map_err(|e| e.to_string())? {

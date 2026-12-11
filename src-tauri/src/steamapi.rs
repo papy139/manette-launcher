@@ -193,6 +193,45 @@ mod tests {
         assert_eq!(reveal("dpapi:zz".into()), None);
     }
 
+    fn mem() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(crate::db::SCHEMA).unwrap();
+        c
+    }
+
+    #[test]
+    fn secrets_relus_et_effaces() {
+        let c = mem();
+        assert_eq!(get_secret(&c, "inconnu"), None);
+        set_secret(&c, "cle", "valeur secrète").unwrap();
+        let raw: String = c.query_row("SELECT v FROM settings WHERE k = 'cle'", [], |r| r.get(0)).unwrap();
+        assert!(raw.starts_with("dpapi:"));
+        assert!(!raw.contains("valeur"));
+        assert_eq!(get_secret(&c, "cle").as_deref(), Some("valeur secrète"));
+        set_secret(&c, "cle", "autre valeur").unwrap();
+        assert_eq!(get_secret(&c, "cle").as_deref(), Some("autre valeur"));
+        c.execute("DELETE FROM settings WHERE k = 'cle'", []).unwrap();
+        assert_eq!(get_secret(&c, "cle"), None);
+    }
+
+    #[test]
+    fn migration_d_un_secret_en_clair() {
+        let c = mem();
+        let plain = "0123456789ABCDEF0123456789abcdef";
+        c.execute("INSERT INTO settings (k, v) VALUES ('steam_api_key', ?1)", [plain]).unwrap();
+        assert_eq!(get_key(&c).as_deref(), Some(plain));
+        let raw: String = c.query_row("SELECT v FROM settings WHERE k = 'steam_api_key'", [], |r| r.get(0)).unwrap();
+        assert!(raw.starts_with("dpapi:"));
+        assert_ne!(raw, plain);
+        assert_eq!(get_key(&c).as_deref(), Some(plain));
+        set_key(&c, plain).unwrap();
+        assert!(get_key(&c).is_some());
+        clear_key(&c).unwrap();
+        assert!(get_key(&c).is_none());
+        let left: i64 = c.query_row("SELECT count(*) FROM settings WHERE k = 'steam_api_key'", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0);
+    }
+
     #[test]
     fn key_format() {
         assert!(valid_key("0123456789ABCDEF0123456789abcdef"));

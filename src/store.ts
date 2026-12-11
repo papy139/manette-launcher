@@ -69,9 +69,11 @@ export type QmSub =
   | "sounds"
   | "vibration"
   | "advanced"
+  | "keys"
   | "steam"
   | "igdb"
   | "sgdb"
+  | "itch"
   | "options"
   | "power"
   | "hidden";
@@ -81,9 +83,11 @@ export const QM_PARENT: Partial<Record<NonNullable<QmSub>, QmSub>> = {
   vibration: "sound",
   graphics: "display",
   options: "display",
-  steam: "advanced",
-  igdb: "advanced",
-  sgdb: "advanced",
+  steam: "keys",
+  igdb: "keys",
+  sgdb: "keys",
+  itch: "keys",
+  keys: "advanced",
   hidden: "advanced",
 };
 

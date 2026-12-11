@@ -122,6 +122,12 @@ export default function App() {
         // Succès Steam : synchro d'arrière-plan lancée tout de suite, indépendamment des
         // mises à jour de métadonnées et d'images qui peuvent durer plusieurs minutes.
         void syncAchievements();
+        // Bibliothèque itch.io : synchronisation silencieuse si une clé est enregistrée.
+        void invoke<number>("itch_sync")
+          .then((n) => {
+            if (n) reloadGamesLater();
+          })
+          .catch(() => {});
         return invoke<number | null>("steam_sync")
           .then(
             (n) => {

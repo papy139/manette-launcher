@@ -706,6 +706,13 @@ pub fn igdb_check(id: &str, secret: &str) -> bool {
     ok
 }
 
+/// Oublie le jeton IGDB en cache (après effacement des clés).
+pub fn igdb_forget_token() {
+    if let Ok(mut t) = IGDB_TOKEN.lock() {
+        *t = None;
+    }
+}
+
 fn igdb(id: &str, secret: &str, query: &str) -> Option<serde_json::Value> {
     for _ in 0..2 {
         let token = {

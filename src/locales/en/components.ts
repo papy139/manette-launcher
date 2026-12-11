@@ -273,4 +273,6 @@ export const COMPONENTS: Record<string, string> = {
   "Ouvrir la page SteamGridDB": "Open the SteamGridDB page",
   "Copiez la clé générée et collez-la ici :": "Copy the generated key and paste it here:",
   "Clé API": "API key",
+  "SteamGridDB a refusé cette clé": "SteamGridDB refused this key",
+  "Clé SteamGridDB invalide (32 caractères hexadécimaux attendus)": "Invalid SteamGridDB key (32 hexadecimal characters expected)",
 };

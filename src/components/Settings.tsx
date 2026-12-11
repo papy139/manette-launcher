@@ -360,10 +360,17 @@ const testPerf = () => {
     });
 };
 
-export const advancedRows = (hasKey: boolean, hasIgdb: boolean, hasSgdb: boolean, hidden: number): Row[] => [
-  link("Steam API", "steam", "key", () => (hasKey ? "Activé" : "Non")),
-  link("IGDB API", "igdb", "key", () => (hasIgdb ? "Activé" : "Non")),
-  link("SteamGridDB", "sgdb", "key", () => (hasSgdb ? "Activé" : "Non")),
+const keyState = (ok: boolean) => (ok ? "Activé" : "Non");
+
+export const keysRows = (hasKey: boolean, hasIgdb: boolean, hasSgdb: boolean, hasItch: boolean): Row[] => [
+  link("Steam API", "steam", "key", () => keyState(hasKey)),
+  link("IGDB API", "igdb", "key", () => keyState(hasIgdb)),
+  link("SteamGridDB", "sgdb", "key", () => keyState(hasSgdb)),
+  link("itch.io", "itch", "key", () => keyState(hasItch)),
+];
+
+export const advancedRows = (hasKey: boolean, hasIgdb: boolean, hasSgdb: boolean, hasItch: boolean, hidden: number): Row[] => [
+  link("Clés API", "keys", "key", () => [hasKey, hasIgdb, hasSgdb, hasItch].filter(Boolean).length + "/4"),
   autostart,
   link("Jeux masqués", "hidden", "search", () => (hidden ? String(hidden) : "")),
   action("Ajouter un jeu (.exe)", "play", "Choisir ›", addGame),

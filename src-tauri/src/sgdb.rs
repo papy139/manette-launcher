@@ -30,6 +30,11 @@ fn first_url(url: &str, key: &str) -> Option<String> {
     v["data"].as_array()?.iter().find_map(|i| i["url"].as_str().filter(|u| u.starts_with("https://")).map(str::to_string))
 }
 
+/// Une clé SteamGridDB : 32 caractères hexadécimaux.
+pub fn valid_key(key: &str) -> bool {
+    key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Vérifie que SteamGridDB accepte la clé.
 pub fn check(key: &str) -> bool {
     api(&format!("{API}/search/autocomplete/portal"), key).is_some_and(|v| v["success"].as_bool() == Some(true))
@@ -59,6 +64,15 @@ mod tests {
         let hero = serde_json::json!({"success": true, "data": [{"url": "https://cdn2.steamgriddb.com/hero/c.jpg"}]});
         assert_eq!(grid["data"].as_array().unwrap()[0]["url"].as_str(), Some("https://cdn2.steamgriddb.com/grid/a.jpg"));
         assert_eq!(hero["data"].as_array().unwrap()[0]["url"].as_str(), Some("https://cdn2.steamgriddb.com/hero/c.jpg"));
+    }
+
+    #[test]
+    fn cles_sgdb_valides() {
+        assert!(valid_key("0123456789abcdef0123456789ABCDEF"));
+        assert!(!valid_key("0123456789abcdef"));
+        assert!(!valid_key("0123456789abcdef0123456789abcde"));
+        assert!(!valid_key("0123456789abcdef0123456789abcdeg"));
+        assert!(!valid_key("0123456789abcdef0123 456789abcde"));
     }
 
     #[test]
