@@ -71,7 +71,7 @@ body.s-lib #frame { top: 0; right: 0; width: 66vw; height: 62vh; visibility: hid
 
 #top { position: fixed; top: var(--safe-y); left: var(--safe-x); right: var(--safe-x); z-index: 8; display: flex; align-items: center; gap: 1rem; }
 #brand { display: flex; align-items: center; gap: .65rem; font-family: var(--f-display); font-weight: 900; font-size: 1rem; text-transform: uppercase; letter-spacing: .03em; }
-#brand { cursor: pointer; flex: 0 1 auto; max-width: calc(45vw - 21.6rem); min-width: 0; overflow: hidden; white-space: nowrap; }
+#brand { cursor: pointer; flex: 0 1 auto; max-width: calc(45vw - 20.4rem); min-width: 0; overflow: hidden; white-space: nowrap; }
 #brand .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .av { flex: none; width: 2.1rem; height: 2.1rem; object-fit: cover; object-position: 50% 22%; clip-path: polygon(0 0, 100% 0, 100% calc(100% - .45rem), calc(100% - .45rem) 100%, 0 100%);
   display: grid; place-items: center; font: 900 1rem var(--f-display); font-style: normal; color: var(--on-accent); background: var(--accent); }
@@ -324,7 +324,7 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 #pActions .heartBtn { padding: .75em 1em; }
 #pActions .heartBtn .heart svg { width: 1.3em; height: 1.3em; }
 #pActions .btn.sel { background: var(--accent); color: var(--on-accent); }
-#pStats { position: absolute; right: var(--safe-x); width: 46vw; top: calc(12vh + 46vw * 9 / 16 + 1.8rem); display: flex; flex-wrap: nowrap; gap: 2.6rem; text-shadow: 0 1px 14px rgba(0,0,0,.55); }
+#pStats { position: absolute; right: var(--safe-x); width: 46vw; top: calc(12vh + 46vw * 9 / 16 + 1.8rem); display: flex; flex-wrap: nowrap; justify-content: space-between; gap: min(2.6rem, 2.2vw); text-shadow: 0 1px 14px rgba(0,0,0,.55); }
 .stat b { display: block; font-family: var(--f-display); font-weight: 900; font-size: min(1.6rem, 1.9vw); line-height: 1; font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; }
 .stat span { display: block; margin-top: .45em; font-size: min(.78rem, .95vw); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .stat.hl b { color: var(--accent); }

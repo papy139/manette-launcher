@@ -142,7 +142,22 @@ const OVERFLOW = `(() => {
     const over = Math.round(el.scrollWidth - el.clientWidth);
     if (over > 2) boxes.push({ el: sel, over });
   }
-  return { debordements: out.slice(0, 8), total: out.length, boites: boxes, page: document.documentElement.scrollWidth - w };
+  // textes coupés (ellipsis) : visibles mais tronqués, souvent le signe d'un manque de place
+  const tronques = [];
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.children.length > 0) continue;
+    const txt = (el.textContent ?? "").trim();
+    if (txt.length < 4) continue;
+    if (el.closest(".off, #qm:not(.on), #reader")) continue;
+    const st = getComputedStyle(el);
+    if (st.visibility === "hidden" || st.display === "none") continue;
+    if (st.textOverflow !== "ellipsis" && st.overflowX !== "hidden") continue;
+    if (el.scrollWidth > el.clientWidth + 2) {
+      const id = el.id ? "#" + el.id : el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : el.tagName.toLowerCase();
+      tronques.push({ el: id, texte: txt.slice(0, 24) });
+    }
+  }
+  return { debordements: out.slice(0, 8), total: out.length, boites: boxes, tronques: tronques.slice(0, 6), page: document.documentElement.scrollWidth - w };
 })()`;
 
 const cdp = await connect();
@@ -155,14 +170,14 @@ if (!cdp) {
 const { ev, key, send, close } = cdp;
 const settings = await ev(`localStorage.getItem("launcher-settings")`);
 const savedSettings = typeof settings === "string" ? settings : null;
-const savedUi = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--ui").trim()`);
 
 const screens = [
-  ["accueil", []],
-  ["bibliothèque", ["e"]],
-  ["stats", ["e", "e", "e"]],
-  ["fiche", ["f"]],
-  ["paramètres", ["m"]],
+  ["accueil", [], "Escape"],
+  ["bibliothèque", ["e"], "q"],
+  ["stats", ["e", "e", "e"], "q"],
+  ["fiche", ["f"], "Escape"],
+  // Les paramètres s'ouvrent et se referment sans toucher aux réglages : jamais de gauche/droite ici.
+  ["paramètres", ["m"], "Escape"],
 ];
 
 console.log("\n=== Affichage ===");
@@ -172,14 +187,16 @@ for (const ui of [0.9, 1, 1.15]) {
   await ev(`document.querySelector("#qmDim")?.click()`);
   await new Promise((r) => setTimeout(r, 300));
   const results = [];
-  for (const [name, keys] of screens) {
+  for (const [name, keys, back] of screens) {
     for (const k of keys) await key(k);
     const r = await ev(OVERFLOW);
-    if (r && (r.total > 0 || (r.boites?.length ?? 0) > 0)) {
+    // Un texte tronqué n'est pas toujours un défaut (sous-titres de cartes, par exemple) :
+    // il est signalé mais ne fait pas échouer le contrôle.
+    if (r && (r.total > 0 || (r.boites?.length ?? 0) > 0 || (r.tronques?.length ?? 0) > 0)) {
       problems += r.total + (r.boites?.length ?? 0);
       results.push({ name, ...r });
     }
-    for (const _ of keys) await key("q");
+    for (const _ of keys) await key(back);
   }
   await key("Escape");
   const label = `${Math.round(ui * 100)} %`;
@@ -189,10 +206,16 @@ for (const ui of [0.9, 1, 1.15]) {
       console.log(`${label} · ${r.name} : ${r.total} élément(s) hors écran${r.boites?.length ? `, ${r.boites.length} rangée(s) trop large(s)` : ""}`);
       for (const d of r.debordements) console.log(`    ${d.el}  (droite +${d.right} / gauche +${d.left} / bas +${d.bottom}) « ${d.texte} »`);
       for (const b of r.boites ?? []) console.log(`    ${b.el}  dépasse de ${b.over} px dans son cadre`);
+      for (const tr of r.tronques ?? []) console.log(`    ${tr.el}  texte tronqué « ${tr.texte} »`);
     }
 }
 
-await ev(`document.documentElement.style.setProperty("--ui", "${savedUi || 1}")`);
+// Réglages de l'utilisateur : on remet exactement l'état observé au départ.
+const restore = async (session, settings) => {
+  if (settings) await session.ev(`localStorage.setItem("launcher-settings", ${JSON.stringify(settings)})`);
+  const scale = settings ? (JSON.parse(settings).uiScale ?? 1) : 1;
+  await session.ev(`document.documentElement.style.setProperty("--ui", "${scale}")`);
+};
 
 // Anglais : on bascule le réglage persisté, on recharge, on relit les textes visibles.
 if (savedSettings) {
@@ -220,12 +243,27 @@ if (savedSettings) {
         console.log(`${suspects.length} texte(s) français en mode anglais :`);
         for (const s of suspects) console.log(`  « ${s} »`);
       }
-      await again.ev(`localStorage.setItem("launcher-settings", ${JSON.stringify(savedSettings)})`);
+      await restore(again, savedSettings);
       await again.send("Page.reload", { ignoreCache: false }).catch(() => {});
       again.close();
     }
   }
 }
+
+// Filet de sécurité : l'application est rechargée avec les réglages d'origine.
 close();
+await new Promise((r) => setTimeout(r, 300));
+const final = await connect();
+if (final) {
+  const now = await final.ev(`localStorage.getItem("launcher-settings")`);
+  const changed = now !== savedSettings;
+  await restore(final, savedSettings);
+  await final.send("Page.reload", { ignoreCache: false }).catch(() => {});
+  final.close();
+  if (changed) {
+    problems++;
+    console.log("\nRéglages modifiés pendant le contrôle : ils ont été remis en état.");
+  }
+}
 console.log(problems === 0 && missing.size === 0 ? "\nTout est bon." : `\n${problems + missing.size} point(s) à corriger.`);
 process.exit(problems === 0 && missing.size === 0 ? 0 : 1);
