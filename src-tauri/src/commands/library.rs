@@ -280,7 +280,12 @@ pub(crate) fn collect_scan() -> ScanResult {
     });
     let skip: std::collections::HashSet<String> =
         found.iter().filter_map(|f| f.dir.as_ref()).map(|d| d.replace('/', "\\").trim_end_matches('\\').to_lowercase()).collect();
-    found.extend(stores::disk_games(&skip));
+    let (disque, complet) = stores::disk_games(&skip);
+    found.extend(disque);
+    if !complet {
+        // Scan interrompu (budget) : on ne conclura pas que les jeux « Dossier » ont disparu.
+        failed.push("Dossier");
+    }
     let steam_ids: Vec<u32> = found.iter().filter(|f| f.store == "Steam").filter_map(|f| f.id.parse().ok()).collect();
     let (played, names) = scan::steam_played(&steam_ids);
     found.retain(|f| {
@@ -334,7 +339,13 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
             rusqlite::params![std::path::Path::new(&path).is_file(), row],
         );
     }
-    match scan::prune_missing(conn) {
+    let prune = if s.failed.contains(&"Dossier") {
+        println!("Scan des dossiers interrompu : nettoyage des jeux disparus ignoré");
+        Ok(0)
+    } else {
+        scan::prune_missing(conn)
+    };
+    match prune {
         Ok(n) if n > 0 => println!("Jeux retirés (plus sur le disque) : {n}"),
         Err(e) => eprintln!("Nettoyage des jeux disparus impossible : {e}"),
         Ok(_) => {}

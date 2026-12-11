@@ -35,17 +35,23 @@ pub struct Entry {
     pub location: String,
 }
 
-const LAUNCHERS: [&str; 10] = [
+const LAUNCHERS: &[&str] = &[
     "ea app",
     "origin",
     "ea desktop",
     "battle.net",
+    "blizzard battle.net",
     "rockstar games launcher",
     "rockstar games sdk",
     "rockstar games social club",
     "riot client",
     "ubisoft connect",
     "legacy games launcher",
+    "gog galaxy",
+    "amazon games",
+    "amazon app",
+    "amazon music",
+    "kindle",
 ];
 
 pub fn exe_of(icon: &str) -> Option<String> {
@@ -72,7 +78,7 @@ pub fn classify(e: &Entry) -> Option<Found> {
     if name.is_empty() || e.key.starts_with("Steam App ") || LAUNCHERS.contains(&name.to_lowercase().as_str()) {
         return None;
     }
-    let found = |store: &'static str, id: String| {
+    let mk_found = |store: &'static str, id: String| {
         let dir = Some(e.location.trim().trim_matches('"').to_string()).filter(|d| !d.is_empty()).or_else(|| {
             Path::new(id.split('|').next().unwrap_or(""))
                 .parent()
@@ -82,28 +88,45 @@ pub fn classify(e: &Entry) -> Option<Found> {
         Some(Found { store, id, name: name.to_string(), dir, ..Default::default() })
     };
     if let Some(id) = e.key.strip_prefix("Uplay Install ") {
-        return if id.bytes().all(|b| b.is_ascii_digit()) && !id.is_empty() { found("Ubisoft Connect", id.to_string()) } else { None };
+        return if id.bytes().all(|b| b.is_ascii_digit()) && !id.is_empty() { mk_found("Ubisoft Connect", id.to_string()) } else { None };
     }
     if e.key.starts_with("Riot Game ") {
-        return found("Riot", riot(&e.uninstall)?);
+        return mk_found("Riot", riot(&e.uninstall)?);
     }
     let uninstall = e.uninstall.to_ascii_lowercase();
-    let store = match e.publisher.trim() {
-        _ if uninstall.contains("eainstaller") => "EA app",
-        _ if uninstall.contains("blizzard uninstaller") || uninstall.contains("battle.net") => "Battle.net",
-        "Electronic Arts" => "EA app",
-        "Blizzard Entertainment" => "Battle.net",
-        "Rockstar Games" => "Rockstar",
-        "Legacy Games" => "Legacy Games",
-        _ => return None,
-    };
+    let store = publisher_store(&e.publisher)
+        .or_else(|| uninstall.contains("eainstaller").then_some("EA app"))
+        .or_else(|| (uninstall.contains("blizzard uninstaller") || uninstall.contains("battle.net")).then_some("Battle.net"))
+        .or_else(|| (uninstall.contains("goggalaxy") || uninstall.contains("gog.exe")).then_some("GOG"))?;
     let location = e.location.trim().trim_matches('"');
     let want = norm(&clean_name(name));
     let exe = exe_of(&e.icon)
         .map(|x| expand_env(&x))
         .filter(|x| named(Path::new(x), &want) || !bad_exe(Path::new(x)))
         .or_else(|| Some(location).filter(|l| !l.is_empty()).and_then(|l| best_exe(Path::new(l))))?;
-    found(store, exe)
+    let own_dir = Path::new(&exe).parent().filter(|p| p.is_dir()).map(Path::to_path_buf);
+    let dir = if location.is_empty() { own_dir } else { Some(PathBuf::from(location)) };
+    // Pour GOG, le fichier `goggame-<id>.info` donne le vrai nom du jeu, plus fiable que l'entrée Windows.
+    let name = if store == "GOG" { dir.as_deref().and_then(gog_info_name).unwrap_or_else(|| name.to_string()) } else { name.to_string() };
+    let mut out = found(store, exe, &name, dir.as_deref().unwrap_or(Path::new("")));
+    if out.dir.as_deref() == Some("") {
+        out.dir = None;
+    }
+    Some(out)
+}
+
+/// Éditeur Windows → magasin. Une seule table, testée, plutôt qu'une cascade de conditions.
+fn publisher_store(publisher: &str) -> Option<&'static str> {
+    match publisher.trim() {
+        "Electronic Arts" | "EA Swiss Sàrl" => Some("EA app"),
+        "Blizzard Entertainment" | "Blizzard Entertainment, Inc." => Some("Battle.net"),
+        "Rockstar Games" => Some("Rockstar"),
+        "Legacy Games" => Some("Legacy Games"),
+        "GOG.com" | "GOG sp. z o.o." | "GOG" => Some("GOG"),
+        // Amazon n'est pas mappé par éditeur : ses jeux ont un identifiant produit
+        // (`amzn1...`) qui ne se lance qu'en URI, jamais par un chemin d'exécutable.
+        _ => None,
+    }
 }
 
 fn expand_env(s: &str) -> String {
@@ -140,6 +163,8 @@ const BAD: &[&str] = &[
     "oalinst",
     "subprocess",
     "bssndrpt",
+    "galaxyclient",
+    "amazongames",
 ];
 
 fn bad_exe(p: &Path) -> bool {
@@ -231,12 +256,273 @@ fn amazon() -> Option<Vec<Found>> {
     if !db.is_file() {
         return Some(vec![]);
     }
-    let conn = rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-    let mut stmt = conn.prepare("SELECT Id, ProductTitle, InstallDirectory FROM DbSet WHERE Installed = 1").ok()?;
-    let rows = stmt
-        .query_map([], |r| Ok(Found { store: "Amazon Games", id: r.get(0)?, name: r.get(1)?, dir: r.get(2).ok(), ..Default::default() }))
-        .ok()?;
-    rows.collect::<rusqlite::Result<_>>().ok()
+    let read = |conn: &rusqlite::Connection| -> Option<Vec<Found>> {
+        let mut stmt = conn.prepare("SELECT Id, ProductTitle, InstallDirectory FROM DbSet WHERE Installed = 1").ok()?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(Found { store: "Amazon Games", id: r.get(0)?, name: r.get(1)?, dir: r.get(2).ok(), ..Default::default() })
+            })
+            .ok()?;
+        rows.collect::<rusqlite::Result<_>>().ok()
+    };
+    // Amazon met à jour sa base pendant les téléchargements : on patiente, puis on lit une copie.
+    read_db(&db, read)
+}
+
+/// Lit `goggame-<id>.info` : identifiant GOG et nom du jeu.
+pub fn parse_gog_info(json: &str) -> Option<(String, String)> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let id = match v.get("gameId")? {
+        Value::Number(n) => n.to_string(),
+        Value::String(s) if !s.trim().is_empty() => s.trim().to_string(),
+        _ => return None,
+    };
+    let name = v.get("name").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    Some((id, name))
+}
+
+/// Nom du jeu depuis le fichier `goggame-*.info` du dossier d'installation.
+fn gog_info_name(dir: &Path) -> Option<String> {
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !(name.starts_with("goggame-") && name.ends_with(".info")) {
+            continue;
+        }
+        if entry.metadata().map(|m| m.len()).unwrap_or(0) > 256 * 1024 {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(entry.path()) else { continue };
+        if let Some((_, jeu)) = parse_gog_info(&raw).filter(|(_, n)| !n.is_empty()) {
+            return Some(jeu);
+        }
+    }
+    None
+}
+
+/// Racine des métadonnées Riot (`...\Riot Games\Metadata`).
+fn riot_metadata_root() -> Option<PathBuf> {
+    let base = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+    let root = base.join(r"Riot Games\Metadata");
+    root.is_dir().then_some(root)
+}
+
+/// Lit une fiche de métadonnées Riot : (produit, patchline, dossier installé).
+/// Le nom du dossier sert de repli quand le JSON ne donne pas le produit.
+pub fn parse_riot_metadata(dir_name: &str, json: &str) -> Option<(String, String, String)> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let (mut product, mut patch) = (text("product"), text("patchline"));
+    if (product.is_none() || patch.is_none())
+        && let Some((p, l)) = dir_name.split_once('.')
+    {
+        product.get_or_insert_with(|| p.to_string());
+        patch.get_or_insert_with(|| l.to_string());
+    }
+    let product = product?.to_ascii_lowercase();
+    let patch = patch.unwrap_or_else(|| "live".into()).to_ascii_lowercase();
+    let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    if !ok(&product) || !ok(&patch) {
+        return None;
+    }
+    let dir = text("product_install_full_path").or_else(|| text("product_install_root")).or_else(|| text("patchline_install_full_path"))?;
+    // Le dossier doit être un chemin local absolu : jamais un relatif, jamais un partage réseau.
+    let path = Path::new(&dir);
+    if !path.is_absolute() || dir.starts_with(r"\\") {
+        return None;
+    }
+    Some((product, patch, dir))
+}
+
+/// `RiotClientServices.exe` se trouve dans le dossier voisin « Riot Client ».
+fn riot_client(install: &Path) -> Option<PathBuf> {
+    let mut dir = install.parent()?;
+    for _ in 0..5 {
+        let candidate = dir.join(r"Riot Client\RiotClientServices.exe");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        dir = dir.parent()?;
+    }
+    None
+}
+
+fn riot_name(product: &str) -> Option<String> {
+    let name = match product.to_ascii_lowercase().as_str() {
+        "riot_client" => return None,
+        "valorant" => "VALORANT",
+        "league_of_legends" => "League of Legends",
+        "teamfight_tactics" => "Teamfight Tactics",
+        "bacon" => "Legends of Runeterra",
+        _ => return Some(clean_name(product)),
+    };
+    Some(name.to_string())
+}
+
+fn riot_metadata_games() -> Vec<Found> {
+    let Some(root) = riot_metadata_root() else { return vec![] };
+    let mut out = vec![];
+    for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+        let dir_name = entry.file_name().to_string_lossy().to_string();
+        for f in std::fs::read_dir(entry.path()).into_iter().flatten().flatten() {
+            if f.path().extension().is_none_or(|e| e != "json") {
+                continue;
+            }
+            if f.metadata().map(|m| m.len()).unwrap_or(0) > 512 * 1024 {
+                continue;
+            }
+            let Ok(raw) = std::fs::read_to_string(f.path()) else { continue };
+            let Some((product, patch, dir)) = parse_riot_metadata(&dir_name, &raw) else { continue };
+            let install = Path::new(&dir);
+            let Some(name) = riot_name(&product) else { continue };
+            if !install.is_dir() {
+                continue;
+            }
+            // Sans le client Riot, l'identifiant ne serait pas lançable : on n'ajoute rien.
+            let Some(exe) = riot_client(install) else { continue };
+            out.push(found("Riot", format!("{}|{product}|{patch}", exe.display()), &name, install));
+        }
+    }
+    out
+}
+
+/// Sous-clés de `Blizzard Entertainment` qui ne sont pas des jeux.
+fn blizzard_key_ignored(name: &str) -> bool {
+    matches!(name.to_ascii_lowercase().as_str(), "battle.net" | "agent" | "blizzard browser" | "blizzard error" | "blizzard entertainment")
+}
+
+/// Identifiants de contenu EA lus dans `__Installer\installerdata.xml`.
+pub fn parse_ea_content_ids(xml: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut rest = xml;
+    while let Some(at) = rest.find("<contentID>") {
+        let start = at + "<contentID>".len();
+        let Some(end) = rest[start..].find("</contentID>") else { break };
+        let id = rest[start..start + end].trim();
+        if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            out.push(id.to_string());
+        }
+        rest = &rest[start + end..];
+    }
+    out
+}
+
+/// Jeux EA app installés : dossiers `EA Games\<jeu>\__Installer\installerdata.xml`.
+/// L'entrée de désinstallation ne suffit pas : l'EA app en crée de moins en moins.
+fn ea_games() -> Vec<Found> {
+    let mut bases: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(|p| PathBuf::from(p).join("EA Games"))
+        .filter(|p| p.is_dir())
+        .collect();
+    bases.sort();
+    bases.dedup();
+    let mut out = vec![];
+    for base in bases {
+        for entry in std::fs::read_dir(base).into_iter().flatten().flatten() {
+            let dir = entry.path();
+            let manifest = dir.join(r"__Installer\installerdata.xml");
+            if !dir.is_dir() {
+                continue;
+            }
+            // Un vrai jeu EA porte au moins un identifiant de contenu dans son manifeste.
+            let Ok(xml) = std::fs::read_to_string(&manifest) else { continue };
+            if parse_ea_content_ids(&xml).is_empty() {
+                continue;
+            }
+            let Some(exe) = best_exe(&dir) else { continue };
+            let name = clean_name(&entry.file_name().to_string_lossy());
+            if name.is_empty() {
+                continue;
+            }
+            out.push(found("EA app", exe, &name, &dir));
+        }
+    }
+    out
+}
+
+/// Délai maximal du scan des disques : un disque réseau lent ne doit pas bloquer le démarrage.
+static SCAN_DEADLINE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+static SCAN_TRUNCATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn scan_begin(secs: u64) {
+    if let Ok(mut d) = SCAN_DEADLINE.lock() {
+        *d = Some(std::time::Instant::now() + std::time::Duration::from_secs(secs));
+    }
+    SCAN_TRUNCATED.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn scan_clear() {
+    if let Ok(mut d) = SCAN_DEADLINE.lock() {
+        *d = None;
+    }
+    SCAN_TRUNCATED.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn scan_truncated() -> bool {
+    SCAN_TRUNCATED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn scan_expired() -> bool {
+    SCAN_DEADLINE.lock().ok().and_then(|d| *d).is_some_and(|t| std::time::Instant::now() > t)
+}
+
+/// Lit une base SQLite d'un client qui peut l'écrire en même temps : on patiente (`busy_timeout`),
+/// puis on lit une copie si la base reste verrouillée. La copie temporaire est toujours supprimée.
+fn read_db<R>(db: &Path, read: impl Fn(&rusqlite::Connection) -> Option<R>) -> Option<R> {
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+    if let Ok(conn) = rusqlite::Connection::open_with_flags(db, flags)
+        && let Ok(_) = conn.busy_timeout(std::time::Duration::from_secs(2))
+        && let Some(out) = read(&conn)
+    {
+        return Some(out);
+    }
+    let name = db.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "base.db".into());
+    let tmp = std::env::temp_dir().join(format!("manette-{}-{name}", std::process::id()));
+    if std::fs::copy(db, &tmp).is_err() {
+        return None;
+    }
+    // Une base en mode WAL n'est lisible qu'avec ses fichiers annexes.
+    for suffix in ["-wal", "-shm"] {
+        let src = PathBuf::from(format!("{}{suffix}", db.display()));
+        if src.is_file() {
+            let _ = std::fs::copy(&src, PathBuf::from(format!("{}{suffix}", tmp.display())));
+        }
+    }
+    let out = (|| {
+        let conn = rusqlite::Connection::open_with_flags(&tmp, flags).ok()?;
+        let _ = conn.busy_timeout(std::time::Duration::from_secs(2));
+        read(&conn)
+    })();
+    for path in [tmp.clone(), PathBuf::from(format!("{}-wal", tmp.display())), PathBuf::from(format!("{}-shm", tmp.display()))] {
+        let _ = std::fs::remove_file(path);
+    }
+    out
+}
+
+/// Jeux Battle.net installés, repérés par le registre Blizzard (complète les entrées de désinstallation).
+fn blizzard() -> Vec<Found> {
+    let mut out = vec![];
+    for path in [r"SOFTWARE\WOW6432Node\Blizzard Entertainment", r"SOFTWARE\Blizzard Entertainment"] {
+        let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(path) else { continue };
+        for name in root.enum_keys().filter_map(Result::ok) {
+            if blizzard_key_ignored(&name) {
+                continue;
+            }
+            let Ok(k) = root.open_subkey(&name) else { continue };
+            let dir = ["InstallPath", "GamePath", "InstallLocation"]
+                .iter()
+                .filter_map(|v| k.get_value::<String, _>(*v).ok())
+                .map(|d| d.trim().trim_matches('"').to_string())
+                .find(|d| !d.is_empty() && Path::new(d).is_dir());
+            let Some(dir) = dir else { continue };
+            let path = Path::new(&dir);
+            if let Some(exe) = best_exe(path) {
+                out.push(found("Battle.net", exe, &name, path));
+            }
+        }
+    }
+    out
 }
 
 fn between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str> {
@@ -469,17 +755,20 @@ fn itch_from(db: &Path) -> Option<Vec<Found>> {
     if !db.is_file() {
         return Some(vec![]);
     }
-    let conn = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT coalesce(g.title, ''), l.path, c.install_folder_name, coalesce(c.verdict, '') FROM caves c
-         JOIN install_locations l ON l.id = c.install_location_id LEFT JOIN games g ON g.id = c.game_id",
-        )
-        .ok()?;
-    let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))
-        .ok()?;
-    let rows: Vec<_> = rows.collect::<rusqlite::Result<_>>().ok()?;
+    let read = |conn: &rusqlite::Connection| -> Option<Vec<(String, String, String, String)>> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT coalesce(g.title, ''), l.path, c.install_folder_name, coalesce(c.verdict, '') FROM caves c
+             JOIN install_locations l ON l.id = c.install_location_id LEFT JOIN games g ON g.id = c.game_id",
+            )
+            .ok()?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))
+            .ok()?;
+        rows.collect::<rusqlite::Result<_>>().ok()
+    };
+    // itch.io verrouille sa base quand l'app tourne : on patiente, puis on lit une copie.
+    let rows = read_db(db, read)?;
     Some(
         rows.into_iter()
             .filter_map(|(title, root, folder, verdict)| {
@@ -580,7 +869,9 @@ fn humble_from(v: &Value) -> Vec<Found> {
     out
 }
 
-pub fn disk_games(skip: &HashSet<String>) -> Vec<Found> {
+pub fn disk_games(skip: &HashSet<String>) -> (Vec<Found>, bool) {
+    // Budget global : au-delà, on rend ce qu'on a trouvé et on signale la troncature.
+    scan_begin(8);
     let mut roots: Vec<PathBuf> = local_drives()
         .into_iter()
         .map(|l| PathBuf::from(format!("{l}:\\")))
@@ -590,7 +881,13 @@ pub fn disk_games(skip: &HashSet<String>) -> Vec<Found> {
     if let Some(home) = std::env::var_os("USERPROFILE") {
         roots.push(Path::new(&home).join("Games"));
     }
-    roots.iter().filter(|r| r.is_dir()).flat_map(|r| games_in(r, skip, 0)).collect()
+    let mut found = vec![];
+    for root in roots.iter().filter(|r| r.is_dir()) {
+        found.extend(games_in(root, skip, 0));
+    }
+    let complete = !scan_truncated();
+    scan_clear();
+    (found, complete)
 }
 
 fn games_root(name: &str) -> bool {
@@ -600,6 +897,10 @@ fn games_root(name: &str) -> bool {
 }
 
 fn games_in(root: &Path, skip: &HashSet<String>, depth: u8) -> Vec<Found> {
+    if scan_expired() {
+        SCAN_TRUNCATED.store(true, std::sync::atomic::Ordering::Relaxed);
+        return vec![];
+    }
     const NOT_GAMES: [&str; 26] = [
         "steam",
         "steamlibrary",
@@ -699,8 +1000,13 @@ fn is_container(d: &Path) -> bool {
 
 pub fn installed(failed: &mut Vec<&'static str>) -> Vec<Found> {
     let mut found: Vec<Found> = uninstall_entries().iter().filter_map(classify).collect();
+    // Le registre Blizzard complète les entrées de désinstallation : on n'ajoute pas un jeu déjà connu.
+    let mut seen: HashSet<(String, String)> = found.iter().map(|f| (f.store.to_string(), norm(&f.name))).collect();
     found.extend(gog());
     found.extend(xbox());
+    found.extend(blizzard().into_iter().filter(|f| seen.insert((f.store.to_string(), norm(&f.name)))));
+    found.extend(riot_metadata_games());
+    found.extend(ea_games());
     for (store, list) in [("Amazon Games", amazon()), ("itch.io", itch()), ("Heroic", heroic()), ("Humble", humble())] {
         match list {
             Some(l) => found.extend(l),
@@ -712,9 +1018,43 @@ pub fn installed(failed: &mut Vec<&'static str>) -> Vec<Found> {
             }
         }
     }
-    found.sort_by(|a, b| (a.store, &a.id).cmp(&(b.store, &b.id)));
-    found.dedup_by(|a, b| a.store == b.store && a.id == b.id);
-    found
+    dedupe_installed(found)
+}
+
+/// Clé de comparaison d'un identifiant : insensible à la casse et aux séparateurs de chemin,
+/// et pour Riot au format `exe|produit|patchline`.
+fn id_key(store: &str, id: &str) -> String {
+    if store == "Riot" {
+        return id.split('|').map(|p| p.to_ascii_lowercase().replace('/', "\\")).collect::<Vec<_>>().join("|");
+    }
+    if id.contains('\\') || id.contains('/') {
+        return id.trim_start_matches(r"\\?\").replace('/', "\\").to_ascii_lowercase();
+    }
+    id.to_ascii_lowercase()
+}
+
+/// Fusione les doublons d'un même magasin (deux sources pour le même jeu) en gardant le plus d'infos.
+pub fn dedupe_installed(mut found: Vec<Found>) -> Vec<Found> {
+    found.sort_by(|a, b| (a.store, id_key(a.store, &a.id)).cmp(&(b.store, id_key(b.store, &b.id))));
+    let mut out: Vec<Found> = Vec::with_capacity(found.len());
+    for f in found {
+        let same = out.last().is_some_and(|p| p.store == f.store && id_key(p.store, &p.id) == id_key(f.store, &f.id));
+        if same {
+            let prev = out.last_mut().expect("élément présent");
+            if prev.dir.as_deref().is_none_or(str::is_empty) && f.dir.as_deref().is_some_and(|d| !d.is_empty()) {
+                prev.dir = f.dir;
+            }
+            if prev.size.is_none() {
+                prev.size = f.size;
+            }
+            if prev.update_size.is_none() {
+                prev.update_size = f.update_size;
+            }
+            continue;
+        }
+        out.push(f);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -732,6 +1072,109 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn editeurs_mappes_aux_magasins() {
+        assert_eq!(publisher_store("Electronic Arts"), Some("EA app"));
+        assert_eq!(publisher_store("EA Swiss Sàrl"), Some("EA app"));
+        assert_eq!(publisher_store("Blizzard Entertainment"), Some("Battle.net"));
+        assert_eq!(publisher_store("Rockstar Games"), Some("Rockstar"));
+        assert_eq!(publisher_store("Legacy Games"), Some("Legacy Games"));
+        assert_eq!(publisher_store("GOG.com"), Some("GOG"));
+        assert_eq!(publisher_store("GOG sp. z o.o."), Some("GOG"));
+        // Amazon n'est pas mappé par éditeur : ses jeux se lancent par identifiant produit.
+        assert_eq!(publisher_store("Amazon Games"), None);
+        assert_eq!(publisher_store("Amazon.com Services LLC"), None);
+        assert_eq!(publisher_store("Microsoft Corporation"), None);
+        assert_eq!(publisher_store(""), None);
+    }
+
+    #[test]
+    fn gog_info_lu() {
+        let (id, nom) = parse_gog_info(r#"{"gameId":"1207664643","name":"The Witcher 3"}"#).unwrap();
+        assert_eq!((id.as_str(), nom.as_str()), ("1207664643", "The Witcher 3"));
+        assert_eq!(parse_gog_info(r#"{"gameId":42,"name":"X"}"#).unwrap().0, "42");
+        assert_eq!(parse_gog_info(r#"{"gameId":"1"}"#).unwrap().1, "");
+        assert!(parse_gog_info(r#"{"name":"sans id"}"#).is_none());
+        assert!(parse_gog_info("pas du json").is_none());
+    }
+
+    #[test]
+    fn metadonnees_riot_lues() {
+        let json = r#"{"product":"valorant","patchline":"live","product_install_full_path":"D:\\Riot Games\\VALORANT\\live"}"#;
+        assert_eq!(parse_riot_metadata("ignored", json), Some(("valorant".into(), "live".into(), r"D:\Riot Games\VALORANT\live".into())));
+        // repli sur le nom de dossier, patchline par défaut
+        let json = r#"{"product_install_full_path":"C:\\Riot Games\\LoL\\Game"}"#;
+        assert_eq!(
+            parse_riot_metadata("league_of_legends.live", json),
+            Some(("league_of_legends".into(), "live".into(), r"C:\Riot Games\LoL\Game".into()))
+        );
+        // produit douteux, ou dossier d'installation absent
+        assert!(parse_riot_metadata("x", r#"{"product":"a b","patchline":"live","product_install_full_path":"C:\\"}"#).is_none());
+        assert!(parse_riot_metadata("x", r#"{"product":"ok","product_install_full_path":"C:\\"}"#).is_some());
+        assert!(parse_riot_metadata("x", r#"{"product":"ok","patchline":"live"}"#).is_none());
+        assert!(parse_riot_metadata("x", "pas du json").is_none());
+        // chemins refusés : relatif, partage réseau
+        assert!(parse_riot_metadata("x", r#"{"product":"ok","product_install_full_path":"relatif\\dossier"}"#).is_none());
+        assert!(parse_riot_metadata("x", r#"{"product":"ok","product_install_full_path":"\\\\serveur\\partage"}"#).is_none());
+        // produit et patchline normalisés en minuscules (mêmes identifiants que le registre)
+        let (produit, patch, _) = parse_riot_metadata(
+            "x",
+            r#"{"product":"VALORANT","patchline":"LIVE","product_install_full_path":"C:\\Riot Games\\VALORANT\\live"}"#,
+        )
+        .unwrap();
+        assert_eq!((produit.as_str(), patch.as_str()), ("valorant", "live"));
+    }
+
+    #[test]
+    fn sous_cles_blizzard() {
+        assert!(blizzard_key_ignored("Battle.net"));
+        assert!(blizzard_key_ignored("Agent"));
+        assert!(blizzard_key_ignored("Blizzard Browser"));
+        assert!(!blizzard_key_ignored("World of Warcraft"));
+        assert!(!blizzard_key_ignored("Diablo IV"));
+    }
+
+    #[test]
+    fn identifiants_ea_lus() {
+        let xml = r#"<DiPManifest><contentIDs><contentID>194908</contentID><contentID> 1025874 </contentID></contentIDs></DiPManifest>"#;
+        assert_eq!(parse_ea_content_ids(xml), vec!["194908".to_string(), "1025874".to_string()]);
+        assert!(parse_ea_content_ids("<contentIDs></contentIDs>").is_empty());
+        assert!(parse_ea_content_ids("<contentID>a b</contentID>").is_empty());
+        assert!(parse_ea_content_ids("<contentID>123").is_empty(), "balise non fermée : ignorée");
+        assert!(parse_ea_content_ids("").is_empty());
+    }
+
+    #[test]
+    fn doublons_detectes_et_fusionnes() {
+        let f = |id: &str, dir: Option<&str>| Found {
+            store: "GOG",
+            id: id.into(),
+            name: "Jeu".into(),
+            dir: dir.map(str::to_string),
+            ..Default::default()
+        };
+        let out = dedupe_installed(vec![
+            f(r"C:\Games\Jeu\jeu.exe", None),
+            f(r"c:/games/jeu/JEU.EXE", Some(r"C:\Games\Jeu")),
+            f(r"D:\Autre\autre.exe", None),
+        ]);
+        assert_eq!(out.len(), 2);
+        let jeu = out.iter().find(|x| x.id.to_ascii_lowercase().contains("jeu.exe")).unwrap();
+        assert_eq!(jeu.dir.as_deref(), Some(r"C:\Games\Jeu"), "le dossier connu est conservé");
+    }
+
+    #[test]
+    fn magasins_sans_identifiant_de_jeu() {
+        // Amazon : identifiant produit (amzn1…), jamais un chemin d'exécutable
+        assert!(classify(&e("Uninstall", "Amazon Games", "Amazon Games", r"C:\x\amazon.exe", "")).is_none());
+        assert!(classify(&e("Uninstall", "Kindle", "Amazon.com", r"C:\x\kindle.exe", "")).is_none());
+        // GOG Galaxy est un launcher, pas un jeu
+        assert!(classify(&e("Uninstall", "GOG GALAXY", "GOG.com", r"C:\x\GalaxyClient.exe", "")).is_none());
+        // Un vrai jeu GOG reste détecté
+        let jeu = classify(&e("Uninstall", "The Witcher 3", "GOG.com", r"C:\GOG\Witcher3\witcher3.exe", "")).unwrap();
+        assert_eq!((jeu.store, jeu.id.as_str()), ("GOG", r"C:\GOG\Witcher3\witcher3.exe"));
+    }
 
     fn e(key: &str, name: &str, publisher: &str, icon: &str, uninstall: &str) -> Entry {
         Entry {

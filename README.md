@@ -16,7 +16,7 @@
 
 ## 🎮 Tes plateformes, réunies
 
-L'app trouve **toute seule** tes jeux installés et ceux que tu possèdes :
+L'app trouve **toute seule** tes jeux installés, et ceux que tu possèdes grâce à ta clé Steam gratuite ou aux caches de tes launchers :
 
 ![Steam](https://img.shields.io/badge/Steam-171a21?style=for-the-badge&logo=steam&logoColor=white)
 ![Epic Games](https://img.shields.io/badge/Epic%20Games-313131?style=for-the-badge&logo=epicgames&logoColor=white)
@@ -51,7 +51,7 @@ Les jeux rangés dans un dossier « Jeux » ou « Games » de tes disques sont t
 | ⭐ **Avis des joueurs** | La note Steam de chaque jeu, jusque sur l'accueil, et une rangée « Pépites » de jeux très bien notés à relancer quand tu veux. |
 | 🎁 **Jeux gratuits** | Les jeux offerts en ce moment sur Epic Games et Steam, à récupérer en un appui, directement dans leur appli. |
 | ⏱️ **Temps de jeu** | Combien d'heures tu as passé sur chaque jeu et quand tu y as joué, même lancé hors de l'app. « Reprendre » te ramène à ton dernier jeu. |
-| 🏆 **Succès Steam** | La progression des succès de chaque jeu Steam, affichée avec ses autres chiffres. Rien à configurer, elle suit ton compte tout seul. |
+| 🏆 **Succès Steam** | La progression des succès de chaque jeu Steam, affichée avec ses autres chiffres. La clé Steam gratuite déjà utilisée pour la bibliothèque suffit. |
 | 💾 **Place sur le disque** | La taille de chaque jeu, même avant de l'installer (approximative, avec un « ~ », hors Steam). |
 | 🙈 **Masquer** | Un jeu t'encombre ? Il disparaît. Une option masque aussi les jeux pour adultes. |
 | ⚡ **Fluide sur tous les PC** | L'app choisit la qualité graphique selon ton PC (Éco, Moyenne ou Ultra au choix) et se met en pause quand tu ne la regardes pas. |
@@ -62,7 +62,7 @@ Les jeux rangés dans un dossier « Jeux » ou « Games » de tes disques sont t
 ## 🏆 Succès Steam
 
 Chaque jeu Steam affiche sa progression dans ses chiffres, à côté du temps de jeu et de la note.
-Ça suit ton compte tout seul : la clé Steam déjà utilisée pour la bibliothèque suffit, rien à configurer.
+Ça suit ton compte tout seul : la clé Steam gratuite, déjà utilisée pour la bibliothèque, suffit.
 
 ## 📸 En images
 
@@ -98,3 +98,4 @@ Chaque jeu Steam affiche sa progression dans ses chiffres, à côté du temps de
 <sub>In English: Manette Launcher puts all your PC games (Steam, Epic, Xbox / Game Pass, Ubisoft, GOG, EA, Battle.net, Rockstar, Amazon, Riot) on one controller-friendly screen, plus itch.io, Heroic, Humble App, Legacy Games and the game folders on your drives. The app is available in English (Settings › Language & region).</sub>
 
 <sub>Développeurs : voir [README_DEV.md](README_DEV.md) · Licence [MIT](LICENSE)</sub>
+
