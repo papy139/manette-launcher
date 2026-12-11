@@ -1,39 +1,96 @@
-logs
+# ---------------------------------------------------------------------------
+# Système d'exploitation
+# ---------------------------------------------------------------------------
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ---------------------------------------------------------------------------
+# Éditeurs et outils locaux (jamais nécessaires pour compiler ou lancer l'app)
+# ---------------------------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.iml
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.claude/
+.superpowers/
+.cursor/
+.continue/
+.windsurf/
+.aider*
+
+# ---------------------------------------------------------------------------
+# Dépendances et sorties de compilation
+# ---------------------------------------------------------------------------
+node_modules/
+dist/
+dist-ssr/
+build/
+out/
+coverage/
+.playwright/
+test-results/
+*.tsbuildinfo
+.eslintcache
+src-tauri/target/
+src-tauri/gen/
+.cache/
+.turbo/
+
+# ---------------------------------------------------------------------------
+# Installeurs, binaires et signatures produits localement
+# ---------------------------------------------------------------------------
+*.exe
+*.msi
+*.msix
+*.sig
+*.pdb
+*.dmp
+latest.json
+*.zip
+
+# ---------------------------------------------------------------------------
+# Journaux et fichiers temporaires
+# ---------------------------------------------------------------------------
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+*.tmp
+*.bak
+*.orig
+*.rej
 
-node_modules
-dist
-dist-ssr
-*.local
-
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-*.db
-*.db-journal
+# ---------------------------------------------------------------------------
+# Configuration locale et secrets (le modèle .env.example reste versionnable)
+# ---------------------------------------------------------------------------
 .env*
 !.env.example
 config.json
+*.local
+*.db
+*.db-journal
 
+# ---------------------------------------------------------------------------
+# Documents de travail, outils internes et données de collecte
+# ---------------------------------------------------------------------------
+_private/
+dashboard.html
 seed/
 maquettes/
-PROMPT-launcher-manette.md
-
 docs/plans/
-
-dashboard.html
-# outils internes (conservés en local uniquement)
-.env.example
-_private/
+PROMPT-*.md
