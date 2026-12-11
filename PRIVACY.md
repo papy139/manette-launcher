@@ -27,7 +27,7 @@ Ces données sont agrégées. L'identifiant d'installation (`install_id`) est **
 
 ## Sous-traitant
 
-Les données sont stockées dans **Supabase** (Postgres hébergé, offre gratuite). La clé utilisée par l'application est une clé « publishable » qui ne permet **que l'écriture**, jamais la lecture (Row Level Security).
+Les données sont stockées chez un hébergeur de base de données. La clé utilisée par l'application ne permet **que l'écriture**, jamais la lecture.
 
 ## Désactivation
 

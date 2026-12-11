@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Adresse du service de collecte, fournie au build (voir .env.example). */
-  readonly VITE_SUPABASE_URL?: string;
-  /** Clé publique du service de collecte, fournie au build. */
-  readonly VITE_SUPABASE_ANON?: string;
+  /** Adresse du service de synchronisation d'usage (fournie au build, non versionnée). */
+  readonly VITE_USAGE_URL?: string;
+  /** Clé publique d'écriture du service (fournie au build). */
+  readonly VITE_USAGE_KEY?: string;
 }
 
 interface ImportMeta {

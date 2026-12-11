@@ -34,3 +34,6 @@ PROMPT-launcher-manette.md
 docs/plans/
 
 dashboard.html
+# outils internes (conservés en local uniquement)
+.env.example
+_private/

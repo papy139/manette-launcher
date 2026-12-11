@@ -22,8 +22,8 @@ import { calmFx, setFxEnabled, setFxQuality, setPrism, sleepFx, startFx } from "
 import { detectGfx, watchFps } from "./gfx";
 import { getVersion } from "@tauri-apps/api/app";
 import { idleFor, onAction, onDevice, setInputScope, startInput } from "./input";
-import { sendUsage, setUsageEnabled, track } from "./telemetry";
-import { logError, sendReports } from "./supabase";
+import { setUsageEnabled, track } from "./telemetry";
+import { logError, sendReports } from "./usageSync";
 import { markLibLoad } from "./perf";
 import { findArt, findInfo, findSizes, findXbox } from "./art";
 import { initMedia, refreshVolume, sleepMedia } from "./media";
@@ -190,7 +190,7 @@ export default function App() {
     track("screen", "home");
     const ping = () =>
       void getVersion()
-        .then((v) => Promise.all([sendUsage(v), sendReports(v)]))
+        .then((v) => sendReports(v))
         .catch(() => {});
     const first = window.setTimeout(ping, 20000);
     const every = window.setInterval(ping, 6 * 3600 * 1000);

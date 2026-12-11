@@ -1,15 +1,10 @@
 /**
- * Statistiques d'usage : compteurs locaux + envoi quotidien anonyme vers des compteurs publics
- * (abacus.jasoncameron.dev). Aucun compte, aucun backend, aucune donnée personnelle :
- * pas de pseudo, pas de chemins, pas de titres de jeux, pas d'identifiant d'install.
+ * Compteurs d'usage locaux : écrans visités, actions, lancements, erreurs, jours d'activité.
+ * Aucune donnée personnelle. Le réglage « Statistiques d'usage (anonymes) » les désactive.
  */
 const KEY = "launcher-telemetry";
 const DAY_KEY = "launcher-telemetry-day";
-const SENT_KEY = "launcher-telemetry-sent";
 const DAYS_KEY = "launcher-telemetry-days";
-
-const API = "https://abacus.jasoncameron.dev";
-const NS = "manette-launcher";
 
 export interface Usage {
   v: 1;
@@ -101,43 +96,8 @@ export const resetUsage = (): void => {
   write(DAY_KEY, readDay());
 };
 
-export const usageText = (): string => JSON.stringify(readUsage(), null, 2);
-
-const hit = async (key: string): Promise<boolean> => {
-  try {
-    const r = await fetch(`${API}/hit/${NS}/${key}`, { method: "GET", keepalive: true });
-    return r.ok;
-  } catch {
-    return false;
-  }
-};
-
 export const activeDays = (): number => readJson<string[]>(DAYS_KEY, []).length;
 export const firstRunDays = (): number => {
   const since = Date.parse(readUsage().since);
   return Number.isFinite(since) ? Math.max(0, Math.round((Date.now() - since) / 86400000)) : 0;
 };
-
-export const lastSent = (): string => readJson<{ day?: string }>(SENT_KEY, {}).day ?? "";
-
-/** Envoie au plus une fois par jour : qui est actif, quels écrans/actions, version, lancements. */
-export async function sendUsage(version: string): Promise<number> {
-  if (!enabled) return 0;
-  const sent = readJson<{ day?: string; install?: boolean }>(SENT_KEY, {});
-  const today = dayKey();
-  const d = readDay();
-  if (sent.day === today) return 0;
-  const keys = [`dau_${today}`, `ver_${version.replace(/\./g, "_")}_${today}`];
-  if (!sent.install) keys.push("install");
-  if (d.launched) keys.push(`launch_${today}`);
-  if (d.errors > 0) keys.push(`err_${today}`);
-  for (const s of d.screens.slice(0, 12)) keys.push(`scr_${s}_${today}`);
-  for (const a of d.actions.slice(0, 12)) keys.push(`act_${a}_${today}`);
-  let ok = 0;
-  for (const k of keys) if (await hit(k)) ok++;
-  if (ok > 0) {
-    write(SENT_KEY, { day: today, install: sent.install || keys.includes("install") });
-    write(DAY_KEY, { ...d, screens: [], actions: [], launched: false, errors: 0 });
-  }
-  return ok;
-}

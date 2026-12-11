@@ -1,11 +1,11 @@
-import { SUPABASE_ANON, SUPABASE_URL } from "./config";
+import { USAGE_KEY, USAGE_URL } from "./config";
 import { gfxLevel } from "./gfx";
 import { gpuFamily, osLabel, perf, sampleFps, webviewVersion } from "./perf";
 import { useStore } from "./store";
 import { activeDays, firstRunDays, readDay, readUsage, usageEnabled } from "./telemetry";
 
 const INSTALL_KEY = "launcher-install-id";
-const SENT_KEY = "launcher-telemetry-supabase";
+const SENT_KEY = "launcher-usage-sent";
 const ERRORS_KEY = "launcher-error-log";
 
 const read = <T>(key: string, fallback: T): T => {
@@ -24,7 +24,7 @@ const write = (key: string, v: unknown): void => {
   }
 };
 
-export const supabaseReady = (): boolean => SUPABASE_URL.length > 0 && SUPABASE_ANON.length > 0;
+export const usageUploadReady = (): boolean => USAGE_URL.length > 0 && USAGE_KEY.length > 0;
 
 /** Identifiant aléatoire d'installation (aucun lien avec la machine ni avec l'utilisateur). */
 const installId = (): string => {
@@ -59,11 +59,11 @@ export const logError = (msg: string): void => {
 
 const post = async (table: string, row: Record<string, unknown>): Promise<boolean> => {
   try {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+    const r = await fetch(`${USAGE_URL}/rest/v1/${table}`, {
       method: "POST",
       headers: {
-        apikey: SUPABASE_ANON,
-        Authorization: `Bearer ${SUPABASE_ANON}`,
+        apikey: USAGE_KEY,
+        Authorization: `Bearer ${USAGE_KEY}`,
         "Content-Type": "application/json",
         Prefer: "return=minimal",
       },
@@ -75,11 +75,11 @@ const post = async (table: string, row: Record<string, unknown>): Promise<boolea
   }
 };
 
-export const lastSupabaseSend = (): string => read<{ day?: string }>(SENT_KEY, {}).day ?? "";
+export const lastUsageSync = (): string => read<{ day?: string }>(SENT_KEY, {}).day ?? "";
 
 /** Envoie le résumé du jour (usage + technique) et les erreurs récentes, au plus une fois par jour. */
 export async function sendReports(version: string): Promise<boolean> {
-  if (!usageEnabled() || !supabaseReady()) return false;
+  if (!usageEnabled() || !usageUploadReady()) return false;
   const day = new Date().toISOString().slice(0, 10);
   if (read<{ day?: string }>(SENT_KEY, {}).day === day) return false;
   const d = readDay();

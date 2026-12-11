@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
-    "test": "bun test"
+    "test": "bun test",
+    "release": "bun scripts/release.mjs"
   },
   "dependencies": {
     "@fontsource/chakra-petch": "5.3.0",
