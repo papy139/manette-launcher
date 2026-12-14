@@ -232,4 +232,6 @@ export const SCREENS: Record<string, string> = {
   "Réponse itch.io illisible": "Unreadable itch.io response",
   "Aucune clé itch.io enregistrée": "No itch.io key saved",
   "Clé itch.io invalide": "Invalid itch.io key",
+  "Aucun jeu possédé trouvé sur ce compte itch.io": "No owned games found on this itch.io account",
+  "itch.io a refusé la demande": "itch.io refused the request",
 };

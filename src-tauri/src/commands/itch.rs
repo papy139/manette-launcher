@@ -14,6 +14,9 @@ pub(crate) async fn itch_key_set(db: State<'_, Db>, key: String) -> Result<usize
     }
     let fetch = key.clone();
     let owned = tauri::async_runtime::spawn_blocking(move || itch::fetch_owned(&fetch)).await.map_err(|e| e.to_string())??;
+    if owned.is_empty() {
+        return Err("Aucun jeu possédé trouvé sur ce compte itch.io".into());
+    }
     let mut conn = db.conn();
     let added = itch::store(&mut conn, &owned)?;
     itch::set_key(&conn, &key).map_err(|e| e.to_string())?;

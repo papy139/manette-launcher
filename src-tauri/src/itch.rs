@@ -34,8 +34,22 @@ pub struct Owned {
 
 #[derive(Deserialize)]
 struct Page {
-    #[serde(default)]
+    // L'API renvoie `{}` au lieu de `[]` quand une liste est vide.
+    #[serde(default, deserialize_with = "list_or_empty")]
     owned_keys: Vec<KeyRow>,
+    #[serde(default, deserialize_with = "list_or_empty")]
+    errors: Vec<String>,
+}
+
+/// Accepte une liste JSON, un objet vide (`{}`) ou `null` comme liste vide.
+fn list_or_empty<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    let serde_json::Value::Array(rows) = value else { return Ok(Vec::new()) };
+    rows.into_iter().map(|v| serde_json::from_value(v).map_err(serde::de::Error::custom)).collect()
 }
 
 #[derive(Deserialize)]
@@ -64,6 +78,11 @@ pub struct PageRead {
 /// Lit une page de l'API itch.io et en extrait les jeux (pas les assets ni les bandes-son).
 pub fn parse_page(body: &str) -> Result<PageRead, String> {
     let page: Page = serde_json::from_str(body).map_err(|_| "Réponse itch.io illisible".to_string())?;
+    if !page.errors.is_empty() {
+        let low = page.errors.join(" ").to_lowercase();
+        let refused = ["api key", "credential", "unauthorized", "forbidden", "not authorized", "expired"].iter().any(|w| low.contains(w));
+        return Err(if refused { "Clé itch.io refusée".to_string() } else { "itch.io a refusé la demande".to_string() });
+    }
     let raw = page.owned_keys.len();
     let mut out: Vec<Owned> = Vec::new();
     for row in page.owned_keys {
@@ -163,6 +182,21 @@ mod tests {
         let assets = parse_page(r#"{"owned_keys":[{"game":{"id":4,"title":"Pack","classification":"assets"}}]}"#).unwrap();
         assert!(assets.games.is_empty());
         assert_eq!(assets.raw, 1);
+    }
+
+    #[test]
+    fn page_vide_en_objet_et_erreurs() {
+        // L'API renvoie un objet vide au lieu d'une liste dès qu'il n'y a plus rien.
+        for body in [r#"{"page":2,"per_page":500,"owned_keys":{}}"#, r#"{"owned_keys":[]}"#, r#"{"owned_keys":null}"#, r#"{}"#] {
+            let read = parse_page(body).unwrap_or_else(|e| panic!("{body} : {e}"));
+            assert!(read.games.is_empty(), "{body}");
+            assert_eq!(read.raw, 0, "{body}");
+        }
+        assert_eq!(parse_page(r#"{"errors":["invalid API key"]}"#).unwrap_err(), "Clé itch.io refusée");
+        assert_eq!(parse_page(r#"{"errors":["unauthorized"]}"#).unwrap_err(), "Clé itch.io refusée");
+        assert_eq!(parse_page(r#"{"errors":["something else"]}"#).unwrap_err(), "itch.io a refusé la demande");
+        let none = parse_page(r#"{"errors":{},"owned_keys":[]}"#).unwrap();
+        assert_eq!(none.raw, 0);
     }
 
     #[test]
