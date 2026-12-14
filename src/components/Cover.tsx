@@ -13,7 +13,7 @@ export function GameArt(p: ArtProps) {
 }
 
 function ArtImg({ game, kind, cors }: ArtProps) {
-  if (isSpacewar(game)) return <SpacewarArt />;
+  // Les hooks doivent rester avant tout retour anticipé (règles des hooks React).
   const appid = game.steamAppId;
   const [src, setSrc] = useState(gameArt(game, kind));
   const attempts = useRef(0);
@@ -33,6 +33,7 @@ function ArtImg({ game, kind, cors }: ArtProps) {
       });
     });
   };
+  if (isSpacewar(game)) return <SpacewarArt />;
   if (!src) return <DefaultArt game={game} />;
   return <img crossOrigin={cors ? "anonymous" : undefined} loading="lazy" decoding="async" alt={game.name} src={src} onError={onError} />;
 }

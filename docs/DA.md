@@ -1,12 +1,14 @@
 # Direction artistique : Néon arcade 2
 
-Version 2 (30/11/2026). Elle reprend ce qui a été validé en v1 : noir profond, couleur tirée de la
+Version 2 (30/11/2026), faits révisés le 14/12/2026. Elle reprend ce qui a été validé en v1 : noir profond, couleur tirée de la
 jaquette, logo officiel, halo de sélection, carrousel centré avec le menu des rubriques à gauche,
 Unbounded + Chakra Petch, infos en icônes, bandes-annonces avec le son en fond, particules et
 clins d'œil par jeu, roulette. Elle s'appuie aussi sur ce qui marche ailleurs
 (Apple TV, Android TV, Xbox, PS5, Switch, Steam Deck, Netflix, Material 3, Fluent), sources en bas.
 
-Tout écran de l'app suit ces règles. Si un besoin n'est pas couvert, on complète ce document
+Tout écran de l'app suit ces règles. Ce document décrit le socle visuel et les écrans ci-dessous ;
+Favoris (même grille que la bibliothèque), Random (le dé et la roulette) et Stats (chiffres et
+activité) réutilisent les mêmes règles. Si un besoin n'est pas couvert, on complète ce document
 avant de coder.
 
 ## Principes
@@ -26,31 +28,42 @@ avant de coder.
 
 - **Zone de sécurité : 5 %** de la largeur sur les côtés et de la hauteur en haut et en bas, comme
   sur Android TV et Xbox. Rien d'important n'en sort. Les fonds, eux, vont jusqu'au bord.
-- **Barre du haut** : nom à gauche ; au centre, les sections (Accueil, Bibliothèque) qu'on change
-  avec LB / RB ; à droite, la manette (allumée si une est branchée), le son et l'heure.
-- **Accueil** : un **jeu en vedette** en haut (logo, infos, Jouer / Fiche) et **deux rangées** seulement :
+- **Barre du haut** : avatar et pseudo à gauche (un clic ouvre les paramètres sur le profil) ; au
+  centre, les cinq sections (Accueil, Bibliothèque, Favoris, Random, Stats) qu'on change avec LB / RB ;
+  à droite, la manette (allumée si une est branchée), la date et l'heure.
+- **Accueil** : un **jeu en vedette** en haut (logo, infos, Jouer ou Installer / Fiche) et jusqu'à
+  **six rangées** :
   - « Reprendre » : le dernier lancé d'abord ;
-  - « Pour ce soir » : le tirage du jour, où chaque vignette dit pourquoi elle est là (Pépite oubliée,
-    À deux sur le canapé, Une soirée suffit, En ligne avec les potes, Grosse aventure). La rangée se
-    termine par le **dé** : appuyer dessus fait défiler des jeux dans la vedette jusqu'à ce qu'il s'arrête.
+  - « Ajoutés récemment » : achetés ou installés ces deux dernières semaines (réglage « Jeux récents ») ;
+  - « Installés » : prêts à lancer, seulement quand « Reprendre » est vide ;
+  - « Jeux gratuits » : les offres en cours sur Epic Games et Steam (réglage « Jeux gratuits ») ;
+  - « Pour ce soir » : le tirage du jour, où chaque vignette dit pourquoi elle est là (« Un de tes
+    favoris », « Installé, jamais lancé », « Pas joué depuis N mois », « Valeur sûre », « Mieux à la
+    manette », « À deux sur le canapé », « Une soirée suffit ») ;
+  - « Pépites » : très bien notés par les joueurs, jamais lancés ; si plus de 12 candidates, la
+    rangée se termine par la carte **« Relancer »** qui relance le tirage des pépites.
 
-  Les vignettes de l'accueil sont en paysage (image « header » de Steam). Les jaquettes verticales
-  sont pour la bibliothèque.
+  Le **dé** est sur l'écran Random : « Lancer le dé » fait défiler une roulette, puis ouvre la fiche
+  du jeu tiré. Les vignettes de l'accueil sont en paysage (image « header » de Steam). Les jaquettes
+  verticales sont pour la bibliothèque.
 - **Cadre média** : l'image nette du jeu, puis sa bande-annonce, ne s'affichent **que dans un cadre**,
   jamais en plein écran.
   - Sur l'accueil : une fenêtre en haut à droite aux bords fondus.
   - Dans la fiche : un cadre 16:9 net, qui accueille aussi les captures.
   - Le cadre glisse d'une place à l'autre (250 ms) en ouvrant la fiche.
   - Le reste du fond garde l'image floutée et teintée.
-- **Bibliothèque** : grille de jaquettes, filtres en onglets texte sur une ligne (Tous, Installés,
-  Fait pour la manette, Coop canapé, En ligne, Une soirée, Grosses aventures, Jamais lancés),
-  infos du jeu sélectionné en bas. La rangée sélectionnée
+- **Bibliothèque** : grille de jaquettes (avec une carte « Ajoute-le » en fin de grille), filtres en
+  onglets texte sur une ligne (Ma collection, Installés, Tout) et bouton « Trier et filtrer »
+  (tri, ordre, magasin, genre, mode de jeu, durée, manette, réinitialisation) ; infos du jeu
+  sélectionné en bas. La rangée sélectionnée
   reste en deuxième position à l'écran.
-- **Fiche** : à gauche le logo, le développeur et l'année, « Pourquoi y jouer », la description
-  (3 lignes au plus), les infos et les boutons ; à droite les chiffres, sans cadre, alignés sur un
-  filet ; en bas les captures.
-- **Menu rapide** (bouton Menu ≡ / touche M) : panneau qui glisse depuis la droite. On y règle le son
-  des bandes-annonces, les sons d'interface, les effets d'ambiance, le volume et le plein écran.
+- **Fiche** : à gauche le logo, le développeur et l'année, « Ma note » (note personnelle, si elle
+  existe), la description (tronquée selon la place, avec « Lire la suite »), les infos et les
+  boutons ; à droite les chiffres, sans cadre, alignés sur un filet ; en bas les captures.
+- **Paramètres** (touche M / bouton Start, ou clic sur le profil en haut à gauche) : panneau qui
+  glisse depuis la droite. On y règle le profil, le son et les vibrations, l'affichage (effets
+  d'ambiance, qualité graphique, thème, police, taille d'interface), la langue et la région, les
+  clés API, le plein écran, la mise à jour, la veille et l'arrêt du PC.
 
 ## Couleurs
 
@@ -81,8 +94,9 @@ Polices libres (SIL OFL), embarquées dans l'app.
 
 ## Effets d'ambiance
 
-Chaque jeu a **son** effet, choisi à la main, pris dans une bibliothèque d'effets réglables
-(couleur, quantité, direction). Neige, cendres, pluie, brume, braises, lucioles, feuilles (vertes ou
+Chaque jeu a **son** effet, choisi par règles (appid, nom, tags, genre, description) et fixé à la
+main pour certains jeux (`FX_BY_APPID`), dans une bibliothèque d'effets (palette, quantité, direction).
+Neige, cendres, pluie, brume, braises, lucioles, feuilles (vertes ou
 d'automne), pétales, papillons, bulles, ronds dans l'eau, traînées de vitesse, étincelles de combat,
 confettis, symboles de cartes, pixels, bug d'image, étoiles, poussière.
 
@@ -94,13 +108,14 @@ Exemples :
 - Portal → étincelles bleues et orange ;
 - Life is Strange → papillons bleus.
 
-**Un jeu sans effet garde un fond calme, sans particules.** Les effets restent discrets (opacité
-faible), passent derrière le texte et se coupent dans le menu rapide.
+**Quand les effets d'ambiance sont coupés** (ou sans jeu sélectionné), le fond reste calme, sans
+particules. Les effets restent discrets (opacité faible), passent derrière le texte et se coupent
+dans les paramètres.
 
 ## Formes et icônes
 
 - **Coin coupé** (`--cut: .7rem`) sur les boutons. **Pas de pilule, pas de case** autour des infos.
-- **Filet d'accent** (3-4 px) pour ce qui est actif : rubrique, section, menu rapide, message.
+- **Filet d'accent** (3-4 px) pour ce qui est actif : rubrique, section, paramètres, message.
 - **Icônes au trait** 24×24, trait 1,8, bouts arrondis (style Lucide ou Tabler, licences libres),
   toujours avec un mot. Le positif (fait pour la manette, installé) prend l'accent, l'absent est grisé.
 - **Glyphes de commande** : ils suivent le **dernier appareil utilisé**.
@@ -134,7 +149,9 @@ Le focus n'est jamais perdu : chaque rubrique garde sa position, un filtre vide 
 
 Deux courbes : standard `cubic-bezier(.2,0,0,1)`, et `cubic-bezier(.05,.7,.1,1)` pour ce qui arrive à
 l'écran (valeurs Material 3). Jamais de rebond. L'entrée de l'app dure moins de 0,4 s.
-Si Windows demande de réduire les animations : plus d'animations ni de vidéo automatique.
+Si Windows demande de réduire les animations (ou avec le réglage « Réduire les animations ») : les
+transitions et animations CSS sont coupées. Les particules du canvas, les bandes-annonces et le
+diaporama de captures ne suivent pas encore ce réglage (voir ROADMAP).
 
 ## Son
 
@@ -153,10 +170,8 @@ Si Windows demande de réduire les animations : plus d'animations ni de vidéo a
 ## Souris et clavier
 
 - **Souris** :
-  - dans la grille, le survol sélectionne ;
-  - dans le carrousel, qui se recentre, un clic sélectionne et un second ouvre la fiche (ça évite
-    que les cartes « fuient » sous le curseur) ;
-  - le clic droit et le bouton « précédent » reviennent en arrière ;
+  - dans la grille et les rangées, le survol sélectionne et un clic ouvre la fiche ;
+  - le clic droit revient en arrière ;
   - la molette fait défiler ;
   - le curseur se cache après 2,5 s d'inactivité, ou dès qu'on touche la manette.
 - **Clavier** : flèches, Entrée, Échap ou Retour arrière, F (fiche), Q / E (sections), M (menu), S (son).

@@ -18,7 +18,10 @@ jobs:
       - run: bunx prettier --check "src/**/*.{ts,tsx}" "index.html" "vite.config.ts" "tsconfig*.json"
       - run: bunx tsc --noEmit
       - run: bun test
+      - run: bun run build
       - run: cargo fmt --check
+        working-directory: src-tauri
+      - run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
       - run: cargo test --lib
         working-directory: src-tauri

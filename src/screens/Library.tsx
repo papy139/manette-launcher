@@ -131,13 +131,16 @@ export function Library({ fav = false }: { fav?: boolean }) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
-    const el = wrapRef.current!;
+    // Le composant ne rend rien quand il est masqué (voir plus bas) : rien à mesurer.
+    if (!visible) return;
+    const el = wrapRef.current;
+    if (!el) return;
     const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [visible]);
   const m = metrics(box.w, box.h);
   const { from, to, firstRow } = visibleRange(scrollSel, m.cols, total, m.rowsVisible, m.fullRows);
   const offsetX = (m.content - (m.cols * m.cardW + (m.cols - 1) * m.gapX)) / 2;
@@ -336,6 +339,10 @@ export function Library({ fav = false }: { fav?: boolean }) {
     setSel(n);
     setScrollSel(n);
   };
+
+  // Une seule instance rendue à la fois (Bibliothèque / Favoris partagent les mêmes IDs DOM).
+  // Les deux composants restent montés : leur état (filtre, sélection, défilement) est conservé.
+  if (!visible) return null;
 
   return (
     <section id={me} className={`screen libScreen${visible ? "" : " off"}`} onWheel={onWheel}>

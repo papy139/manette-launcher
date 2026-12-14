@@ -375,6 +375,9 @@ body.qm #qm { translate: 0 0; }
 .qi { display: flex; align-items: center; gap: 1rem; padding: .95rem 1rem; font-weight: 600; font-size: .95rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); cursor: pointer;
   transition: background-color var(--t-focus), color var(--t-focus), box-shadow var(--t-focus); }
 .qi .val { margin-left: auto; display: flex; align-items: center; gap: .6rem; white-space: nowrap; flex: none; }
+/* Libellé de ligne : peut se replier sur deux lignes aux échelles élevées ou en fenêtre
+   étroite (sinon la ligne déborde du panneau, mesuré à 115 % sur 1024×576). */
+.qi > span:not(.val):not(.qiArt):not(.qiName) { min-width: 0; overflow-wrap: anywhere; }
 .qi.sel { background: rgba(255,255,255,.08); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
 .qi.sub { padding-left: 2.4rem; font-size: .82rem; }
 .qiGame { padding: .6rem 1rem .6rem .8rem; gap: .9rem; }

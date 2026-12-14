@@ -301,14 +301,19 @@ pub fn set_epic_meta(conn: &mut Connection, rows: &[crate::scan::EpicEntry]) -> 
             params![e.app, e.tall, e.wide, e.desc],
         )?;
     }
-    // Purge des fiches qui ne viennent plus du catalogue (jeux retirés), sans toucher aux fiches enrichies.
+    // Purge des fiches qui ne viennent plus du catalogue (jeux retirés), sans toucher aux fiches
+    // d'autres sources (préfixes `ART_PREFIX_KEPT`, qui sont lues par `ALL_GAMES_SQL`).
+    let kept = ART_PREFIX_KEPT.iter().map(|p| format!("app NOT LIKE '{p}:%'")).collect::<Vec<_>>().join(" AND ");
     let marks = vec!["?"; rows.len()].join(", ");
-    let sql = format!(
-        "DELETE FROM epic_meta WHERE app NOT LIKE 'xbox:%' AND app NOT LIKE 'ms:%' AND app NOT LIKE 'wiki:%' AND app NOT LIKE 'igdb:%' AND app NOT LIKE 'game:%' AND app NOT IN ({marks})"
-    );
+    let sql = format!("DELETE FROM epic_meta WHERE {kept} AND app NOT IN ({marks})");
     tx.execute(&sql, rusqlite::params_from_iter(rows.iter().map(|e| e.app.as_str())))?;
     tx.commit()
 }
+
+/// Préfixes de `epic_meta.app` qui ne viennent pas du catalogue Epic : leurs fiches ne sont
+/// jamais purgées par `set_epic_meta`. Toute nouvelle source d'image doit être ajoutée ici
+/// **et** dans la liste de `ALL_GAMES_SQL` (test `purge_epic_meta_epargne_les_autres_sources`).
+const ART_PREFIX_KEPT: [&str; 8] = ["xbox", "ms", "wiki", "igdb", "game", "itch", "gog", "amazon"];
 
 pub fn game_sources(conn: &Connection, game_id: i64) -> rusqlite::Result<Vec<(String, String, bool)>> {
     let mut stmt = conn.prepare("SELECT store, store_id, installed FROM game_sources WHERE game_id = ?1")?;
@@ -509,14 +514,19 @@ pub fn all_games_compact(conn: &Connection) -> rusqlite::Result<(Vec<&'static st
             cell(r, 37),
         ])
     })?;
-    let mut out = Vec::new();
+    let mut out: Vec<Vec<serde_json::Value>> = Vec::new();
     for row in rows {
         out.push(row?);
     }
+    // Même filtre que `all_games` : un essai/démo non installé s'efface quand le jeu de base est là.
+    let norms: std::collections::HashSet<String> = out.iter().filter_map(|r| r[2].as_str().map(str::to_string)).collect();
+    out.retain(|r| {
+        let installed = r[10].as_bool().unwrap_or(false);
+        installed || !trial_of(r[2].as_str().unwrap_or_default()).is_some_and(|b| norms.contains(b))
+    });
     Ok((GAME_KEYS.to_vec(), out))
 }
 
-#[allow(dead_code)]
 fn trial_of(norm: &str) -> Option<&str> {
     ["freetrial", "trial", "demo"].iter().find_map(|s| norm.strip_suffix(s)).filter(|b| b.len() >= 3)
 }
@@ -606,6 +616,90 @@ mod tests {
         rows = vec![entry("g3", "G3")];
         set_epic_meta(&mut c, &rows).unwrap();
         assert_eq!(about(&c, "game:7"), "fiche generique", "les fiches génériques ne sont jamais effacées");
+    }
+
+    #[test]
+    fn purge_epic_meta_epargne_les_autres_sources() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        c.execute(
+            "INSERT INTO epic_meta (app, tall, wide) VALUES
+                ('AncienJeu', 'x', 'y'), ('game:5', 'x', 'y'), ('itch:42', 'x', 'y'),
+                ('gog:1207658930', 'x', 'y'), ('amazon:amzn1.adg.product.abc-123', 'x', 'y'), ('xbox:A.B_c!App', 'x', 'y'),
+                ('ms:9ABC', 'x', 'y'), ('wiki:Some Page', 'x', 'y'), ('igdb:1234', 'x', 'y')",
+            [],
+        )
+        .unwrap();
+        let entry = |app: &str| crate::scan::EpicEntry {
+            app: app.into(),
+            namespace: "ns".into(),
+            catalog: app.into(),
+            title: app.into(),
+            tall: Some("t".into()),
+            wide: Some("w".into()),
+            desc: None,
+        };
+        set_epic_meta(&mut c, &[entry("NouveauJeu")]).unwrap();
+        let apps: Vec<String> = c
+            .prepare("SELECT app FROM epic_meta ORDER BY app")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        assert!(apps.contains(&"NouveauJeu".to_string()), "le catalogue est bien écrit");
+        assert!(!apps.contains(&"AncienJeu".to_string()), "une fiche de catalogue disparue est purgée");
+        for kept in [
+            "game:5",
+            "itch:42",
+            "gog:1207658930",
+            "amazon:amzn1.adg.product.abc-123",
+            "xbox:A.B_c!App",
+            "ms:9ABC",
+            "wiki:Some Page",
+            "igdb:1234",
+        ] {
+            assert!(apps.contains(&kept.to_string()), "la fiche {kept} doit survivre à la purge");
+        }
+        for prefix in ART_PREFIX_KEPT {
+            let like = format!("{prefix}:%");
+            let n: i64 = c.query_row("SELECT count(*) FROM epic_meta WHERE app LIKE ?1", [&like], |r| r.get(0)).unwrap();
+            assert!(n > 0, "préfixe protégé sans test : {prefix}");
+        }
+    }
+
+    #[test]
+    fn essais_et_demos_filtres_dans_la_charge_compacte() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        c.execute(
+            "INSERT INTO games (id, name, norm) VALUES
+                (1, 'Hades', 'hades'), (2, 'Hades Demo', 'hadesdemo'),
+                (3, 'The Crew: Motorfest', 'thecrewmotorfest'), (4, 'The Crew Motorfest Trial', 'thecrewmotorfesttrial'),
+                (5, 'Jeu Seul Demo', 'jeuseuldemo'),
+                (6, 'Portal', 'portal'), (7, 'Portal Demo', 'portaldemo')",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES
+                (1, 'Steam', '1', 0, 0, 0), (2, 'Steam', '2', 0, 0, 0),
+                (3, 'Steam', '3', 0, 0, 0), (4, 'Steam', '4', 0, 0, 0),
+                (5, 'Steam', '5', 0, 0, 0),
+                (6, 'Steam', '6', 0, 0, 0), (7, 'Steam', '7', 1, 0, 0)",
+            [],
+        )
+        .unwrap();
+        let (keys, rows) = all_games_compact(&c).unwrap();
+        let name_at = keys.iter().position(|k| *k == "name").unwrap();
+        let mut names: Vec<String> = rows.iter().map(|r| r[name_at].as_str().unwrap_or_default().to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["Hades", "Jeu Seul Demo", "Portal", "Portal Demo", "The Crew: Motorfest"]);
+        for hidden in ["Hades Demo", "The Crew Motorfest Trial"] {
+            assert!(!names.iter().any(|n| n == hidden), "{hidden} (essai non installé) doit être masqué");
+        }
+        assert!(names.iter().any(|n| n == "Portal Demo"), "un essai installé reste visible");
+        assert!(names.iter().any(|n| n == "Jeu Seul Demo"), "un essai sans jeu de base reste visible");
     }
 
     #[test]

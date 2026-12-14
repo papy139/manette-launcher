@@ -1,27 +1,57 @@
 # Feuille de route — Manette Launcher
 
-Idées validées, chantiers indépendants.
+Idées validées et chantiers indépendants. Dernière mise à jour : 14/12/2026.
 
-## 1. Succès Steam
+## Livré
 
-- Sources : `ISteamUserStats/GetPlayerAchievements` + `GetSchemaForGame` (icônes, noms, descriptions, rareté).
-- Cache en base : table `achievements(appid, api_name, name, desc, icon, hidden, unlocked_at, rarity)`.
-- UI : section « Succès » sur la fiche, bloc sur l'accueil, liste des plus rares dans Stats.
-- Prérequis : clé Steam déjà configurée.
+- **Succès Steam** : progression (débloqués / total, dernier succès) dans les chiffres de la fiche,
+  synchronisée au démarrage avec la clé Steam (`ach_game`, `ach_item`, `ach_unlocked` ;
+  `Achievements.tsx`). Un bloc sur l'accueil et une liste des plus rares dans Stats restent à faire :
+  la commande `ach_state` (agrégats) existe côté Rust sans interface, et la rareté n'est pas
+  récupérée.
+- **Bibliothèque possédée** : Steam (API), Epic (cache local et Heroic), Ubisoft Connect, itch.io
+  (clé API), GOG (GOG Galaxy et Heroic), Amazon Games (Heroic).
+- **Bac à sable** des magasins (`bun run sandbox`, `MANETTE_SANDBOX`) et menu **Clés API**.
 
-## 2. Attract mode (borne d'arcade)
+## À faire
+
+Chantiers de fond issus de l'audit d'architecture du 14/12/2026 (document de travail non versionné).
+Les sections 1 et 2 étaient déjà dans la feuille de route ; les sections 3 à 5 viennent de l'audit.
+
+### 1. Attract mode (borne d'arcade)
 
 - Après ~90 s sans input : diaporama cinématique (jaquette + logo + note + genre) en fondu.
 - N'importe quelle touche ramène instantanément.
 - Respecte « réduire les animations ».
 
-## 3. Discord Rich Presence
+### 2. Discord Rich Presence
 
 - Afficher « Joue à <jeu> » sur Discord (nécessite une application Discord).
 
+### 3. Fiabilité du scan et observabilité
+
+- Résultat par source (absent / illisible / erreur) au lieu d'une liste vide, journal des échecs et
+  état de fraîcheur par source.
+- Imports possédés (Heroic, GOG, itch.io) réconciliés sans retirer un jeu sur une lecture partielle.
+- Modèle de données consolidé : registre unique des magasins, type unique de jeu possédé, source de
+  vérité du temps de jeu.
+
+### 4. Outillage et sécurité
+
+- Release reproductible (version, `latest.json`, tag, assets et publication scriptés) et CI complète
+  (bac à sable, `check-ui`, build Tauri ; clippy et build web sont désormais dans la CI).
+- Module de secrets dédié (DPAPI, migration unique, effacement) et contrôle du propriétaire
+  d'exécutable durci.
+
+### 5. Accessibilité
+
+- Faire respecter « Réduire les animations » par les particules, les bandes-annonces et le diaporama
+  de captures ; compléter rôles, labels et contraste.
+
 ## Backlog mineur
 
-- Rail « Mises à jour disponibles ».
+- Rail « Mises à jour disponibles » (aujourd'hui : l'indicateur « Mise à jour » sur la fiche et
+  dans les faits).
 - Notification des nouveaux jeux gratuits.
-- Toasts fermables.
-- Matching IGDB plus souple pour les jeux sans fiche.
+- Toasts fermables (aujourd'hui, ils s'effacent seuls).
+- Matching IGDB plus souple pour les jeux sans fiche (aujourd'hui, le nom exact est exigé).

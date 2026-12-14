@@ -63,10 +63,21 @@ describe("statistiques de bibliothèque", () => {
     expect(cells.length).toBeGreaterThan(300);
     expect(cells.length).toBeLessThanOrEqual(364);
     expect(cells.every((c) => c.col >= 0 && c.col < 52 && c.row >= 0 && c.row < 7)).toBe(true);
-    const dated = heatCells([["2026-12-10", 4000]], 2);
+    // Date de référence injectée : le test ne dépend plus du jour où il tourne.
+    const ref = new Date(2026, 11, 14); // lundi 14 décembre 2026
+    const dated = heatCells(
+      [
+        ["2026-12-10", 4000],
+        ["2026-12-15", 100],
+      ],
+      2,
+      ref,
+    );
     const hit = dated.find((c) => c.date === "2026-12-10");
     expect(hit?.level).toBe(4);
     expect(hit?.seconds).toBe(4000);
+    expect(dated.some((c) => c.date === "2026-12-15")).toBe(false);
+    expect(dated.some((c) => c.date === "2026-12-14")).toBe(true);
   });
 
   test("tendance hebdomadaire", () => {

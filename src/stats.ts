@@ -55,12 +55,13 @@ export interface HeatCell {
   row: number;
 }
 
-/** Dispose les jours fournis en calendrier de `weeks` semaines, aligné lundi. */
-export function heatCells(days: [string, number][], weeks = 52): HeatCell[] {
+/** Dispose les jours fournis en calendrier de `weeks` semaines, aligné lundi.
+ *  `now` est injectable (tests) ; par défaut la date du jour. */
+export function heatCells(days: [string, number][], weeks = 52, now = new Date()): HeatCell[] {
   const byDate = new Map(days);
   const cells: HeatCell[] = [];
   const day = 86400000;
-  const today = new Date();
+  const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   // Lundi de la dernière semaine.
   const dow = (today.getDay() + 6) % 7;

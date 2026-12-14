@@ -75,6 +75,8 @@ export function TopBar() {
 
   const section = screen === "page" ? from : screen;
   const go = (s: Section) => {
+    // Un clic souris quitte le mode « onglets » (sinon le scope « tabs » resterait actif).
+    if (tabsFocus) useStore.getState().setTabsFocus(false);
     if (screen !== s) {
       SFX.rail();
       useStore.getState().setScreen(s);
@@ -87,6 +89,7 @@ export function TopBar() {
         title={t("Profil (menu rapide)")}
         onClick={() => {
           SFX.ok();
+          useStore.getState().setTabsFocus(false);
           useStore.getState().setQm(true);
           useStore.getState().setQmSub("profile");
         }}

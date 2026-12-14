@@ -6,6 +6,18 @@ use std::time::{Duration, Instant};
 
 const CACHE_SECS: i64 = 7 * 86400;
 
+/// Échec d'un fournisseur. Un échec transitoire ne doit pas être mémorisé comme une
+/// absence de donnée, sinon la fiche n'est retentée qu'après un mois, voire jamais.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FetchError {
+    /// Réseau, DNS, timeout : le fournisseur n'a pas répondu.
+    Transport,
+    /// Statut HTTP non exploitable (429, 5xx, 401…).
+    Status(u16),
+    /// Réponse reçue mais illisible (JSON invalide, champ attendu absent).
+    Parse,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SteamMeta {
@@ -144,9 +156,9 @@ pub fn cache_put(conn: &Connection, appid: &str, meta: &SteamMeta, now: i64) {
 
 static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
-fn get(url: &str) -> Option<String> {
+fn get_checked(url: &str) -> Result<String, FetchError> {
     {
-        let mut last = LAST_REQUEST.lock().ok()?;
+        let mut last = LAST_REQUEST.lock().map_err(|_| FetchError::Transport)?;
         if let Some(t) = *last
             && let Some(wait) = Duration::from_millis(1500).checked_sub(t.elapsed())
         {
@@ -154,7 +166,11 @@ fn get(url: &str) -> Option<String> {
         }
         *last = Some(Instant::now());
     }
-    fetch_plain(url)
+    fetch_plain_checked(url)
+}
+
+fn get(url: &str) -> Option<String> {
+    get_checked(url).ok()
 }
 
 pub fn fetch(appid: &str, lang: &str) -> Result<Option<SteamMeta>, String> {
@@ -186,8 +202,22 @@ pub fn parse_assets(json: &str) -> HashMap<String, HashMap<String, String>> {
     out
 }
 
+fn fetch_plain_checked(url: &str) -> Result<String, FetchError> {
+    let mut r = agent().get(url).call().map_err(fetch_error)?;
+    r.body_mut().read_to_string().map_err(fetch_error)
+}
+
 fn fetch_plain(url: &str) -> Option<String> {
-    agent().get(url).call().ok()?.body_mut().read_to_string().ok()
+    fetch_plain_checked(url).ok()
+}
+
+/// Un timeout, une erreur DNS/connexion ou une lecture interrompue sont des échecs
+/// transitoires ; seul un statut HTTP porte une information exploitable.
+fn fetch_error(e: ureq::Error) -> FetchError {
+    match e {
+        ureq::Error::StatusCode(code) => FetchError::Status(code),
+        _ => FetchError::Transport,
+    }
 }
 
 pub fn parse_translation(body: &str) -> Option<String> {
@@ -426,7 +456,7 @@ pub fn steam_free() -> Option<Vec<FreeGame>> {
     Some(all)
 }
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Default, Debug, PartialEq, Clone)]
 pub struct XboxArt {
     pub tall: Option<String>,
     pub wide: Option<String>,
@@ -581,8 +611,12 @@ pub(crate) fn enc(s: &str) -> String {
         .collect()
 }
 
+fn search_json_checked(term: &str) -> Result<String, FetchError> {
+    get_checked(&format!("https://store.steampowered.com/api/storesearch/?l=english&cc=FR&term={}", enc(term)))
+}
+
 fn search_json(term: &str) -> Option<String> {
-    get(&format!("https://store.steampowered.com/api/storesearch/?l=english&cc=FR&term={}", enc(term)))
+    search_json_checked(term).ok()
 }
 
 fn market(english: bool) -> (&'static str, &'static str) {
@@ -691,14 +725,16 @@ pub(crate) fn agent() -> ureq::Agent {
     AGENT.clone()
 }
 
-fn igdb_token(id: &str, secret: &str) -> Option<String> {
+fn igdb_token(id: &str, secret: &str) -> Result<String, FetchError> {
     let form = [("client_id", id), ("client_secret", secret), ("grant_type", "client_credentials")];
-    let body = agent().post("https://id.twitch.tv/oauth2/token").send_form(form).ok()?.body_mut().read_to_string().ok()?;
-    serde_json::from_str::<serde_json::Value>(&body).ok()?["access_token"].as_str().map(String::from)
+    let mut r = agent().post("https://id.twitch.tv/oauth2/token").send_form(form).map_err(fetch_error)?;
+    let body = r.body_mut().read_to_string().map_err(fetch_error)?;
+    let v: serde_json::Value = serde_json::from_str(&body).map_err(|_| FetchError::Parse)?;
+    v["access_token"].as_str().map(String::from).ok_or(FetchError::Parse)
 }
 
 pub fn igdb_check(id: &str, secret: &str) -> bool {
-    let token = igdb_token(id, secret);
+    let token = igdb_token(id, secret).ok();
     let ok = token.is_some();
     if let Ok(mut t) = IGDB_TOKEN.lock() {
         *t = token;
@@ -713,14 +749,16 @@ pub fn igdb_forget_token() {
     }
 }
 
-fn igdb(id: &str, secret: &str, query: &str) -> Option<serde_json::Value> {
+/// Renvoie la réponse JSON d'IGDB. Une panne (réseau, 429/5xx, timeout) remonte en
+/// `Err` : l'appelant ne doit pas la confondre avec « aucun jeu trouvé ».
+fn igdb(id: &str, secret: &str, query: &str) -> Result<serde_json::Value, FetchError> {
     for _ in 0..2 {
         let token = {
-            let mut t = IGDB_TOKEN.lock().ok()?;
+            let mut t = IGDB_TOKEN.lock().map_err(|_| FetchError::Transport)?;
             if t.is_none() {
-                *t = igdb_token(id, secret);
+                *t = Some(igdb_token(id, secret)?);
             }
-            t.clone()?
+            t.clone().ok_or(FetchError::Parse)?
         };
         match agent()
             .post("https://api.igdb.com/v4/games")
@@ -728,22 +766,26 @@ fn igdb(id: &str, secret: &str, query: &str) -> Option<serde_json::Value> {
             .header("Authorization", &format!("Bearer {token}"))
             .send(query)
         {
-            Ok(mut r) => return serde_json::from_str(&r.body_mut().read_to_string().ok()?).ok(),
-            Err(ureq::Error::StatusCode(401)) => *IGDB_TOKEN.lock().ok()? = None,
-            Err(_) => return None,
+            Ok(mut r) => {
+                let body = r.body_mut().read_to_string().map_err(fetch_error)?;
+                return serde_json::from_str(&body).map_err(|_| FetchError::Parse);
+            }
+            Err(ureq::Error::StatusCode(401)) => *IGDB_TOKEN.lock().map_err(|_| FetchError::Transport)? = None,
+            Err(e) => return Err(fetch_error(e)),
         }
     }
-    None
+    Err(FetchError::Status(401))
+}
+
+fn igdb_search_checked(id: &str, secret: &str, name: &str) -> Result<Vec<(String, String)>, FetchError> {
+    let q = format!("search \"{}\"; fields name; where version_parent = null; limit 3;", name.replace(['"', '\\'], ""));
+    let v = igdb(id, secret, &q)?;
+    let games = v.as_array().ok_or(FetchError::Parse)?;
+    Ok(games.iter().filter_map(|g| Some((format!("igdb:{}", g["id"].as_u64()?), g["name"].as_str()?.to_string()))).collect())
 }
 
 pub fn igdb_search(id: &str, secret: &str, name: &str) -> Vec<(String, String)> {
-    let q = format!("search \"{}\"; fields name; where version_parent = null; limit 3;", name.replace(['"', '\\'], ""));
-    igdb(id, secret, &q)
-        .and_then(|v| v.as_array().cloned())
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|g| Some((format!("igdb:{}", g["id"].as_u64()?), g["name"].as_str()?.to_string())))
-        .collect()
+    igdb_search_checked(id, secret, name).unwrap_or_default()
 }
 
 pub fn parse_igdb_game(v: &serde_json::Value) -> Option<XboxArt> {
@@ -776,8 +818,8 @@ pub fn igdb_steam(v: &serde_json::Value) -> Option<String> {
         .find(|a| !a.is_empty())
 }
 
-pub fn igdb_meta(id: &str, secret: &str, game: &str) -> Option<(XboxArt, Option<String>)> {
-    let game: u64 = game.parse().ok()?;
+fn igdb_meta_checked(id: &str, secret: &str, game: &str) -> Result<Option<(XboxArt, Option<String>)>, FetchError> {
+    let game: u64 = game.parse().map_err(|_| FetchError::Parse)?;
     let v = igdb(
         id,
         secret,
@@ -785,14 +827,23 @@ pub fn igdb_meta(id: &str, secret: &str, game: &str) -> Option<(XboxArt, Option<
             "fields summary,cover.image_id,artworks.image_id,screenshots.image_id,genres.name,total_rating,total_rating_count,websites.url,external_games.url; where id = {game};"
         ),
     )?;
-    Some((parse_igdb_game(&v)?, igdb_steam(&v)))
+    Ok(parse_igdb_game(&v).map(|art| (art, igdb_steam(&v))))
 }
 
-pub fn igdb_exact(id: &str, secret: &str, name: &str) -> Option<(String, XboxArt, Option<String>)> {
+pub fn igdb_meta(id: &str, secret: &str, game: &str) -> Option<(XboxArt, Option<String>)> {
+    igdb_meta_checked(id, secret, game).ok().flatten()
+}
+
+/// `Err` signale une panne à retenter ; `Ok(None)` une absence confirmée (aucun jeu
+/// IGDB ne correspond exactement au nom).
+pub fn igdb_exact(id: &str, secret: &str, name: &str) -> Result<Option<(String, XboxArt, Option<String>)>, FetchError> {
     let want = core_name(name);
-    let (key, _) = igdb_search(id, secret, name).into_iter().find(|(_, n)| !want.is_empty() && core_name(n) == want)?;
-    let (art, steam) = igdb_meta(id, secret, key.strip_prefix("igdb:")?)?;
-    Some((key, art, steam))
+    let Some((key, _)) = igdb_search_checked(id, secret, name)?.into_iter().find(|(_, n)| !want.is_empty() && core_name(n) == want) else {
+        return Ok(None);
+    };
+    let Some(game) = key.strip_prefix("igdb:") else { return Ok(None) };
+    let Some((art, steam)) = igdb_meta_checked(id, secret, game)? else { return Ok(None) };
+    Ok(Some((key, art, steam)))
 }
 
 pub fn store_meta(id: &str, english: bool) -> Option<XboxArt> {
@@ -812,8 +863,14 @@ pub fn store_meta(id: &str, english: bool) -> Option<XboxArt> {
     Some(XboxArt { tall, wide, about: p.extract, genre: None, rev_pct: None, rev_count: None })
 }
 
+/// Comme `search_appid`, mais distingue une panne (`Err`) d'une absence de
+/// correspondance exacte (`Ok(None)`) : une panne ne doit pas invalider un lot.
+pub(crate) fn search_appid_checked(name: &str) -> Result<Option<String>, FetchError> {
+    parse_search(&search_json_checked(&search_term(name))?, name).ok_or(FetchError::Parse)
+}
+
 pub fn search_appid(name: &str) -> Option<Option<String>> {
-    parse_search(&search_json(&search_term(name))?, name)
+    search_appid_checked(name).ok()
 }
 
 pub fn search_list(name: &str) -> Vec<(String, String)> {
@@ -942,6 +999,14 @@ mod info_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transient_failures_keep_their_cause() {
+        assert_eq!(fetch_error(ureq::Error::StatusCode(429)), FetchError::Status(429));
+        assert_eq!(fetch_error(ureq::Error::StatusCode(503)), FetchError::Status(503));
+        assert_eq!(fetch_error(ureq::Error::HostNotFound), FetchError::Transport);
+        assert_eq!(fetch_error(ureq::Error::ConnectionFailed), FetchError::Transport);
+    }
 
     #[test]
     fn translation_is_joined() {

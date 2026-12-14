@@ -22,7 +22,7 @@ import { TopBar } from "./components/TopBar";
 import { calmFx, setFxEnabled, setFxQuality, setPrism, sleepFx, startFx } from "./fx";
 import { detectGfx, watchFps } from "./gfx";
 import { getVersion } from "@tauri-apps/api/app";
-import { idleFor, onAction, onDevice, setInputScope, startInput } from "./input";
+import { getInputScope, idleFor, onAction, onDevice, setInputScope, startInput } from "./input";
 import { setUsageEnabled, track } from "./telemetry";
 import { logError, sendReports } from "./usageSync";
 import { markLibLoad } from "./perf";
@@ -189,7 +189,9 @@ export default function App() {
   const tabsFocus = useStore((s) => s.tabsFocus);
   useEffect(() => {
     if (tabsFocus) return;
-    setInputScope(null);
+    // Ne libère que le scope des onglets : au premier lancement, Welcome a posé « welcome »
+    // dans son propre effet (exécuté avant celui-ci) et ne doit pas être écrasé.
+    if (getInputScope() === "tabs") setInputScope(null);
   }, [tabsFocus]);
   const usageOn = useStore((s) => s.settings.telemetry);
   useEffect(() => {

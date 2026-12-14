@@ -16,7 +16,7 @@
 
 ## 🎮 Tes plateformes, réunies
 
-L'app trouve **toute seule** tes jeux installés, et ceux que tu possèdes grâce à ta clé Steam gratuite ou aux caches de tes launchers :
+L'app trouve **toute seule** tes jeux installés, et ceux que tu possèdes grâce à ta clé Steam gratuite, à ta clé itch.io ou aux données locales de tes lanceurs (Epic, Ubisoft, GOG Galaxy, Heroic) :
 
 ![Steam](https://img.shields.io/badge/Steam-171a21?style=for-the-badge&logo=steam&logoColor=white)
 ![Epic Games](https://img.shields.io/badge/Epic%20Games-313131?style=for-the-badge&logo=epicgames&logoColor=white)
@@ -39,7 +39,7 @@ Les jeux rangés dans un dossier « Jeux » ou « Games » de tes disques sont t
 
 1. **Télécharge** `Manette.Launcher_…_x64-setup.exe` sur la [page des versions](https://github.com/papy139/manette-launcher/releases/latest).
 2. **Lance-le.** Si Windows affiche « Windows a protégé votre ordinateur », clique sur *Informations complémentaires* puis *Exécuter quand même*.
-3. **C'est prêt.** L'app se met ensuite à jour toute seule.
+3. **C'est prêt.** L'app te propose ensuite ses mises à jour, à installer en un clic.
 
 ## ✨ Ce que ça fait
 

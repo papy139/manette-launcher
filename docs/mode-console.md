@@ -3,7 +3,7 @@
 But : l'app tourne discrètement, et prendre la manette suffit pour arriver dessus en plein écran.
 Sans manette, c'est une appli de bureau normale à la souris. Pas besoin de Steam Big Picture.
 
-## Comportement prévu
+## Comportement visé
 
 | Situation | Ce qui se passe |
 |---|---|
@@ -14,7 +14,28 @@ Sans manette, c'est une appli de bureau normale à la souris. Pas besoin de Stea
 | On quitte le jeu | Retour sur l'app, sur le jeu qu'on vient de quitter |
 | Deuxième lancement de l'app | L'instance déjà ouverte revient au premier plan (pas de doublon) |
 
-## Comment (vérifié le 30/11/2026)
+## État au 14/12/2026
+
+Ce qui existe aujourd'hui :
+
+- **Démarrage avec Windows** : l'option « Démarrer avec Windows » (Paramètres › Avancé) appelle
+  `set_autostart` (`src-tauri/src/commands/play.rs`) et écrit l'exécutable dans
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Le lancement est **normal** (fenêtre
+  visible), sans argument `--hidden` ni icône de notification.
+- **Instance unique** : `tauri-plugin-single-instance` est enregistré **uniquement en release**
+  (`src-tauri/src/lib.rs`) ; un deuxième lancement remet la fenêtre existante au premier plan. En
+  développement, l'instance unique n'est pas active.
+- **Manette** : elle est lue par la WebView (`navigator.getGamepads()`, `src/input.ts`), pas par Rust,
+  et seulement quand la fenêtre a le focus (donc pas pendant qu'un jeu est au premier plan). Rien ne
+  réagit à la connexion d'une manette.
+- **Jeux en cours** : `running_games` (registre Steam + suivi des processus) sert à afficher
+  « En cours » et à prévenir des doublons ; l'app ne change pas de fenêtre pour autant.
+
+Pas encore fait : lancement caché et icône de notification (`--hidden`, `tray-icon`), détection de la
+manette côté Rust (`gilrs`), passage au premier plan et plein écran à la connexion, retour sur le jeu
+quitté.
+
+## Comment (pistes techniques, non implémentées)
 
 - **Détecter la manette côté Rust** : crate `gilrs` 0.11 (backend Windows Gaming Input par défaut,
   événements `Connected` / `Disconnected`, lus en boucle). Alternative : `windows` (événement

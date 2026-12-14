@@ -461,6 +461,15 @@ pub fn add_manual(conn: &mut Connection, path: &str, name: &str) -> rusqlite::Re
     Ok(!known)
 }
 
+/// Oublie les métadonnées propres à un jeu supprimé ou fusionné. Sans cela, la fiche
+/// générique `game:{id}` survit au renommage et un id recyclé par SQLite peut hériter
+/// de la fiche d'un ancien jeu ; `meta_tried` empêcherait aussi IGDB de retenter.
+fn forget_game_meta(conn: &Connection, game_id: i64) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM epic_meta WHERE app = 'game:' || ?1", [game_id])?;
+    conn.execute("DELETE FROM meta_tried WHERE game_id = ?1", [game_id])?;
+    Ok(())
+}
+
 pub fn rename_merge(conn: &mut Connection, game_id: i64, name: &str) -> rusqlite::Result<Option<i64>> {
     let norm = normalize(name);
     let tx = conn.transaction()?;
@@ -481,9 +490,11 @@ pub fn rename_merge(conn: &mut Connection, game_id: i64, name: &str) -> rusqlite
                 params![t, game_id],
             )?;
             tx.execute("DELETE FROM games WHERE id = ?1", [game_id])?;
+            forget_game_meta(&tx, game_id)?;
         }
         None => {
             tx.execute("UPDATE games SET name = ?1, norm = ?2, art_appid = NULL, pick = NULL WHERE id = ?3", params![name, norm, game_id])?;
+            forget_game_meta(&tx, game_id)?;
         }
     }
     tx.commit()?;
@@ -494,7 +505,12 @@ pub fn remove_manual(conn: &mut Connection, game_id: i64) -> rusqlite::Result<()
     let tx = conn.transaction()?;
     tx.execute("INSERT OR IGNORE INTO settings (k, v) SELECT 'removed_dir:' || store_id, '1' FROM game_sources WHERE game_id = ?1 AND store IN ('Manuel', 'Dossier')", [game_id])?;
     tx.execute("DELETE FROM game_sources WHERE game_id = ?1 AND store IN ('Manuel', 'Dossier')", [game_id])?;
-    tx.execute("DELETE FROM games WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM game_sources WHERE game_id = ?1)", [game_id])?;
+    // La fiche n'est oubliée que si le jeu quitte vraiment la bibliothèque (aucune autre source).
+    let deleted =
+        tx.execute("DELETE FROM games WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM game_sources WHERE game_id = ?1)", [game_id])?;
+    if deleted > 0 {
+        forget_game_meta(&tx, game_id)?;
+    }
     tx.commit()
 }
 
@@ -681,10 +697,13 @@ pub fn sync_installed(conn: &mut Connection, found: &[Found], failed: &[&str]) -
         for (game, n) in stale {
             tx.execute("DELETE FROM game_sources WHERE game_id = ?1 AND store = 'Dossier'", [game])?;
             if n == 1 {
-                tx.execute(
+                let deleted = tx.execute(
                     "DELETE FROM games WHERE id = ?1 AND favorite = 0 AND coalesce(note, '') = '' AND coalesce(custom_art, '') = '' AND coalesce(pick, '') = ''",
                     [game],
                 )?;
+                if deleted > 0 {
+                    forget_game_meta(&tx, game)?;
+                }
             }
         }
     }
@@ -719,7 +738,15 @@ pub fn prune_missing(conn: &mut Connection) -> rusqlite::Result<usize> {
     for row in stale {
         removed += tx.execute("DELETE FROM game_sources WHERE rowid = ?1", [row])?;
     }
+    // Jeux devenus orphelins (y compris ceux qui l'étaient déjà) : on oublie aussi leurs métadonnées.
+    let orphans: Vec<i64> = tx
+        .prepare("SELECT id FROM games g WHERE NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id = g.id)")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
     tx.execute("DELETE FROM games WHERE NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id = games.id)", [])?;
+    for game in orphans {
+        forget_game_meta(&tx, game)?;
+    }
     tx.commit()?;
     Ok(removed)
 }
@@ -1133,6 +1160,110 @@ mod tests {
         assert_eq!(left, vec![2, 3], "un jeu masqué disparu ne doit plus rester");
         let hidden: i64 = c.query_row("SELECT count(*) FROM games WHERE hidden = 1", [], |r| r.get(0)).unwrap();
         assert_eq!(hidden, 0);
+    }
+
+    /// `(fiche générique game:{id}, marqueurs meta_tried)` d'un jeu.
+    fn game_meta(c: &Connection, id: i64) -> (i64, i64) {
+        let meta: i64 = c.query_row("SELECT count(*) FROM epic_meta WHERE app = ?1", [format!("game:{id}")], |r| r.get(0)).unwrap();
+        let tried: i64 = c.query_row("SELECT count(*) FROM meta_tried WHERE game_id = ?1", [id], |r| r.get(0)).unwrap();
+        (meta, tried)
+    }
+
+    #[test]
+    fn renommer_ou_fusionner_oublie_les_metadonnees_du_jeu() {
+        let mut c = mem();
+        c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Ancien', 'ancien'), (2, 'Cible', 'cible')", []).unwrap();
+        c.execute(
+            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES
+                (1, 'Manuel', 'C:\\x\\a.exe', 1, 0, 0), (2, 'Dossier', 'C:\\x\\b.exe', 1, 0, 0)",
+            [],
+        )
+        .unwrap();
+        c.execute("INSERT INTO epic_meta (app, about) VALUES ('game:1', 'fiche 1'), ('game:2', 'fiche 2')", []).unwrap();
+        c.execute("INSERT INTO meta_tried (game_id, kind, at) VALUES (1, 'game', 1), (1, 'epic', 1), (2, 'game', 1)", []).unwrap();
+        // Renommage sans fusion : la fiche générique et les essais de ce jeu sont oubliés.
+        assert_eq!(rename_merge(&mut c, 1, "Nouveau nom").unwrap(), None);
+        assert_eq!(game_meta(&c, 1), (0, 0));
+        assert_eq!(game_meta(&c, 2), (1, 1), "les métadonnées des autres jeux restent");
+        // Fusion : le jeu source disparaît avec ses métadonnées, la cible garde les siennes.
+        c.execute("INSERT INTO epic_meta (app, about) VALUES ('game:1', 'fiche 1')", []).unwrap();
+        c.execute("INSERT INTO meta_tried (game_id, kind, at) VALUES (1, 'game', 1)", []).unwrap();
+        assert_eq!(rename_merge(&mut c, 1, "Cible").unwrap(), Some(2));
+        assert_eq!(game_meta(&c, 1), (0, 0));
+        assert_eq!(game_meta(&c, 2), (1, 1));
+    }
+
+    #[test]
+    fn supprimer_manuel_efface_les_metadonnees_si_le_jeu_disparait() {
+        let mut c = mem();
+        c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Manuel', 'manuel'), (2, 'Mixte', 'mixte')", []).unwrap();
+        c.execute(
+            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES
+                (1, 'Manuel', 'C:\\x\\a.exe', 1, 0, 0), (2, 'Manuel', 'C:\\x\\b.exe', 1, 0, 0), (2, 'Steam', '620', 1, 0, 0)",
+            [],
+        )
+        .unwrap();
+        c.execute("INSERT INTO epic_meta (app, about) VALUES ('game:1', 'fiche 1'), ('game:2', 'fiche 2')", []).unwrap();
+        c.execute("INSERT INTO meta_tried (game_id, kind, at) VALUES (1, 'game', 1), (2, 'game', 1)", []).unwrap();
+        remove_manual(&mut c, 1).unwrap();
+        assert_eq!(game_meta(&c, 1), (0, 0));
+        let left: i64 = c.query_row("SELECT count(*) FROM games WHERE id = 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0);
+        // Le jeu qui garde une source Steam reste en bibliothèque avec sa fiche.
+        remove_manual(&mut c, 2).unwrap();
+        assert_eq!(game_meta(&c, 2), (1, 1));
+        let kept: i64 = c.query_row("SELECT count(*) FROM games WHERE id = 2", [], |r| r.get(0)).unwrap();
+        assert_eq!(kept, 1);
+    }
+
+    #[test]
+    fn elaguer_efface_les_metadonnees_des_jeux_disparus() {
+        let mut c = mem();
+        c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Disparu', 'disparu'), (2, 'Present', 'present')", []).unwrap();
+        c.execute(
+            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions, dir) VALUES
+                (1, 'Dossier', 'C:\\Nowhere\\disparu.exe', 0, 0, 0, 'C:\\Nowhere'),
+                (2, 'Dossier', 'C:\\Jeux\\present.exe', 1, 0, 0, 'C:\\Jeux')",
+            [],
+        )
+        .unwrap();
+        c.execute("INSERT INTO epic_meta (app, about) VALUES ('game:1', 'fiche 1'), ('game:2', 'fiche 2'), ('xbox:X', 'fiche x')", [])
+            .unwrap();
+        c.execute("INSERT INTO meta_tried (game_id, kind, at) VALUES (1, 'game', 1), (1, 'epic', 1), (2, 'game', 1)", []).unwrap();
+        assert_eq!(prune_missing(&mut c).unwrap(), 1);
+        assert_eq!(game_meta(&c, 1), (0, 0));
+        assert_eq!(game_meta(&c, 2), (1, 1));
+        let xbox: i64 = c.query_row("SELECT count(*) FROM epic_meta WHERE app = 'xbox:X'", [], |r| r.get(0)).unwrap();
+        assert_eq!(xbox, 1, "les fiches des autres sources ne sont pas touchées");
+    }
+
+    #[test]
+    fn une_entree_dossier_remplacee_par_un_magasin_efface_ses_metadonnees() {
+        let mut c = mem();
+        let disk = Found {
+            store: "Dossier",
+            id: r"C:\Jeux\Portal 2\portal2.exe".into(),
+            // Nom différent de celui du magasin : la détection disque laisse une fiche
+            // distincte, que l'entrée Steam remplace (même dossier).
+            name: "Portail".into(),
+            dir: Some(r"C:\Jeux\Portal 2".into()),
+            ..Default::default()
+        };
+        sync_installed(&mut c, &[disk], &[]).unwrap();
+        let old: i64 = c.query_row("SELECT game_id FROM game_sources WHERE store = 'Dossier'", [], |r| r.get(0)).unwrap();
+        c.execute("INSERT INTO epic_meta (app, about) VALUES (?1, 'fiche')", [format!("game:{old}")]).unwrap();
+        c.execute("INSERT INTO meta_tried (game_id, kind, at) VALUES (?1, 'game', 1)", [old]).unwrap();
+        let steam = Found {
+            store: "Steam",
+            id: "620".into(),
+            name: "Portal 2".into(),
+            dir: Some(r"C:\Jeux\Portal 2".into()),
+            ..Default::default()
+        };
+        sync_installed(&mut c, &[steam], &[]).unwrap();
+        assert_eq!(game_meta(&c, old), (0, 0));
+        let gone: i64 = c.query_row("SELECT count(*) FROM games WHERE id = ?1", [old], |r| r.get(0)).unwrap();
+        assert_eq!(gone, 0, "un jeu Dossier sans favori ni note est remplacé par l'entrée Steam");
     }
 
     #[test]
