@@ -78,3 +78,13 @@ Le champ `notes` de `latest.json` contient les 2 ou 3 nouveautés affichées dan
 ```
 
 Le bouton « Voir tout » ouvre la page GitHub de la release (`releases/tag/vX.Y.Z`).
+
+## Bac à sable des magasins
+
+Pour vérifier un magasin sans l'installer : `bun run sandbox` fabrique un faux PC dans `_private/sandbox`
+(fichiers réalistes de Heroic, GOG Galaxy, Epic, itch.io, Humble, Amazon Games, EA app, Riot, Ubisoft)
+puis lance l'application avec `MANETTE_SANDBOX=<dossier>`. Les chemins AppData/ProgramData/Program Files
+et la base `library.db` sont alors redirigés vers ce dossier : la vraie bibliothèque n'est pas touchée.
+Fermer l'application avant (instance unique). `--no-launch` fabrique seulement les fichiers, `--cdp` ouvre
+le port de débogage 9222. Les sources en fichiers (caches, bases SQLite, dossiers) sont simulées ; le
+registre Windows et les disques réels ne sont pas lus dans ce mode.

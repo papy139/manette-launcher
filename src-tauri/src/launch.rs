@@ -48,7 +48,7 @@ pub fn launch_uri(store: &str, id: &str) -> Result<String, String> {
         "Ubisoft Connect" if valid_steam(id) => Ok(format!("uplay://launch/{id}/0")),
         "Amazon Games" if valid_epic(id) => Ok(format!("amazon-games://play/{id}")),
         "Heroic" => match id.split_once('|') {
-            Some((runner @ ("legendary" | "gog" | "sideload"), app)) if valid_epic(app) => {
+            Some((runner @ ("legendary" | "gog" | "nile" | "sideload"), app)) if valid_epic(app) => {
                 Ok(format!("heroic://launch?appName={app}&runner={runner}"))
             }
             _ => Err("identifiant Heroic refusé".into()),
@@ -68,6 +68,14 @@ pub enum Action {
 pub fn action(store: &str, id: &str, install: bool) -> Result<Action, String> {
     if store == "Xbox" {
         return if install || !xbox_ok(id) { Err("lancement impossible".into()) } else { Ok(Action::Xbox(id.to_string())) };
+    }
+    // GOG possédé non installé : on ouvre sa fiche dans Galaxy, qui propose l'installation.
+    if install && store == "GOG" {
+        return if valid_steam(id) {
+            Ok(Action::Uri(format!("goggalaxy://openGameView/{id}")))
+        } else {
+            Err("installation impossible depuis l'app (GOG)".into())
+        };
     }
     if EXE_STORES.contains(&store) {
         if install && store != "Riot" {
@@ -229,6 +237,10 @@ mod tests {
         assert_eq!(action("Epic", "Fortnite", true), uri("com.epicgames.launcher://apps/Fortnite?action=install"));
         assert_eq!(action("Ubisoft Connect", "635", true), uri("uplay://install/635"));
         assert_eq!(action("Heroic", "gog|abc", false), uri("heroic://launch?appName=abc&runner=gog"));
+        assert_eq!(
+            action("Heroic", "nile|amzn1.adg.product.abc-123", false),
+            uri("heroic://launch?appName=amzn1.adg.product.abc-123&runner=nile")
+        );
         assert!(action("Heroic", "gog|abc", true).is_err());
         assert!(action("Amazon Games", "amzn1.x", true).is_err());
         assert_eq!(
@@ -240,6 +252,8 @@ mod tests {
         assert_eq!(action("Manuel", &sys, false), Ok(Action::Exe(sys.clone().into(), vec![])));
         assert!(action("GOG", &sys, true).is_err());
         assert!(action("GOG", r"C:\nope\game.exe", false).is_err());
+        // GOG possédé non installé : la fiche s'ouvre dans Galaxy pour l'installer.
+        assert_eq!(action("GOG", "1207658930", true), uri("goggalaxy://openGameView/1207658930"));
         let riot = format!("{sys}|valorant|live");
         assert_eq!(action("Riot", &riot, true), action("Riot", &riot, false));
         assert!(matches!(action("Riot", &riot, true), Ok(Action::Exe(_, a)) if a.len() == 2));

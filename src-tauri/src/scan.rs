@@ -236,6 +236,11 @@ pub fn parse_epic_catalog(raw: &[u8]) -> Vec<EpicEntry> {
 }
 
 pub fn epic_data_dir() -> Option<std::path::PathBuf> {
+    if crate::paths::active() {
+        // Bac à sable : pas de registre, uniquement le dossier simulé.
+        let dir = crate::paths::programdata().join(r"Epic\EpicGamesLauncher\Data");
+        return dir.is_dir().then_some(dir);
+    }
     use winreg::{RegKey, enums::HKEY_CURRENT_USER};
     let from_reg = RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey(r"Software\Epic Games\EpicGamesLauncher")
@@ -386,7 +391,23 @@ pub fn sync_owned(conn: &mut Connection, store: &str, owned: &[(String, String)]
         let known: bool = tx
             .prepare_cached("SELECT EXISTS (SELECT 1 FROM game_sources WHERE store = ?1 AND store_id = ?2)")?
             .query_row(params![store, id], |r| r.get(0))?;
-        if !known && add_game(&tx, store, id, name, false, 0, 0)? {
+        if known {
+            continue;
+        }
+        // Un jeu déjà présent dans ce magasin sous un autre identifiant (ex. détecté installé
+        // par chemin d'exécutable) ne doit pas créer une seconde fiche.
+        let norm = normalize(name);
+        if !norm.is_empty() {
+            let same_store: bool = tx
+                .prepare_cached(
+                    "SELECT EXISTS (SELECT 1 FROM games g JOIN game_sources s ON s.game_id = g.id WHERE g.norm = ?1 AND s.store = ?2)",
+                )?
+                .query_row(params![norm, store], |r| r.get(0))?;
+            if same_store {
+                continue;
+            }
+        }
+        if add_game(&tx, store, id, name, false, 0, 0)? {
             added += 1;
         }
     }
@@ -627,6 +648,8 @@ pub fn sync_installed(conn: &mut Connection, found: &[Found], failed: &[&str]) -
                 .find(|(_, p, d, same)| {
                     (d.as_deref().and_then(crate::track::folder).is_some() && *d == f.dir)
                         || (*same && p.get(..3).is_some_and(|d| Path::new(d).exists()) && !Path::new(p).exists())
+                        // Fiche possédée (identifiant sans chemin, ex. numéro GOG) remplacée par l'installation.
+                        || (*same && !p.contains('\\') && !p.contains('/'))
                 });
             if let Some((rowid, ..)) = old {
                 known = tx
@@ -1325,6 +1348,35 @@ mod tests {
         let back: (i64, Option<i64>) =
             c.query_row("SELECT installed_at, size FROM game_sources WHERE store_id = '620'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!(back, (5, Some(9)));
+    }
+
+    #[test]
+    fn import_possede_sans_doublon_du_meme_magasin() {
+        let mut c = mem();
+        // Possédé GOG (numéro), puis installé (chemin d'exécutable) : une seule fiche,
+        // la source installée remplace l'identifiant possédé.
+        assert_eq!(sync_owned(&mut c, "GOG", &[("123456".into(), "Cuphead".into())]).unwrap(), 1);
+        assert_eq!(installed(&c, "GOG", "123456"), Some(false));
+        assert_eq!(sync_owned(&mut c, "GOG", &[("123456".into(), "Cuphead".into()), ("999".into(), "Autre Jeu".into())]).unwrap(), 1);
+        sync_installed(&mut c, &[found("GOG", r"D:\GOG\Cuphead\cuphead.exe", "Cuphead")], &[]).unwrap();
+        let rows: Vec<(String, i64)> = c
+            .prepare("SELECT s.store_id, s.installed FROM game_sources s JOIN games g ON g.id = s.game_id WHERE g.norm = 'cuphead'")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        assert_eq!(rows, vec![(r"D:\GOG\Cuphead\cuphead.exe".to_string(), 1)]);
+        // Même nom dans un autre magasin : une seule fiche, deux sources.
+        assert_eq!(sync_owned(&mut c, "Epic", &[("Cuphead".into(), "Cuphead".into())]).unwrap(), 0);
+        let games: i64 = c.query_row("SELECT count(*) FROM games WHERE norm = 'cuphead'", [], |r| r.get(0)).unwrap();
+        assert_eq!(games, 1);
+        // Import possédé après coup sur un jeu déjà installé : pas de doublon.
+        let mut c2 = mem();
+        sync_installed(&mut c2, &[found("GOG", r"D:\GOG\Cuphead\cuphead.exe", "Cuphead")], &[]).unwrap();
+        assert_eq!(sync_owned(&mut c2, "GOG", &[("123456".into(), "Cuphead".into())]).unwrap(), 0);
+        let n: i64 = c2.query_row("SELECT count(*) FROM games", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 1);
     }
 
     #[test]

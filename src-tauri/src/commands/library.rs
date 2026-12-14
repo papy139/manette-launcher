@@ -259,16 +259,26 @@ pub(crate) struct ScanResult {
     catalog: Vec<scan::EpicEntry>,
     owned: Vec<(String, String)>,
     ubisoft: Vec<(String, String)>,
+    heroic: Vec<heroic::Owned>,
+    gog: Vec<gog::Owned>,
 }
 
 pub(crate) fn collect_scan() -> ScanResult {
     let mut failed = vec![];
-    let mut found = scan::steam_installed().unwrap_or_else(|| {
-        failed.push("Steam");
+    // En bac à sable : pas de Steam ni de disques réels, seulement les fixtures.
+    let simulated = crate::paths::active();
+    let mut found = if simulated {
         vec![]
-    });
+    } else {
+        scan::steam_installed().unwrap_or_else(|| {
+            failed.push("Steam");
+            vec![]
+        })
+    };
     found.extend(scan::epic_installed(&epic_data()).unwrap_or_else(|| {
-        failed.push("Epic");
+        if !simulated {
+            failed.push("Epic");
+        }
         vec![]
     }));
     stores::reset_exe_cache();
@@ -281,14 +291,14 @@ pub(crate) fn collect_scan() -> ScanResult {
     });
     let skip: std::collections::HashSet<String> =
         found.iter().filter_map(|f| f.dir.as_ref()).map(|d| d.replace('/', "\\").trim_end_matches('\\').to_lowercase()).collect();
-    let (disque, complet) = stores::disk_games(&skip);
+    let (disque, complet) = if simulated { (vec![], true) } else { stores::disk_games(&skip) };
     found.extend(disque);
     if !complet {
         // Scan interrompu (budget) : on ne conclura pas que les jeux « Dossier » ont disparu.
         failed.push("Dossier");
     }
     let steam_ids: Vec<u32> = found.iter().filter(|f| f.store == "Steam").filter_map(|f| f.id.parse().ok()).collect();
-    let (played, names) = scan::steam_played(&steam_ids);
+    let (played, names) = if simulated { (Vec::new(), Default::default()) } else { scan::steam_played(&steam_ids) };
     found.retain(|f| {
         f.store != "Steam"
             || !f
@@ -306,6 +316,8 @@ pub(crate) fn collect_scan() -> ScanResult {
         catalog: scan::epic_catalog(),
         owned: scan::epic_owned_apps(),
         ubisoft: stores::ubisoft_owned(),
+        heroic: heroic::owned(),
+        gog: gog::owned(),
     }
 }
 
@@ -366,6 +378,26 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
     match scan::sync_owned(conn, "Ubisoft Connect", &s.ubisoft) {
         Ok(added) => println!("Jeux Ubisoft possédés : {} ({added} nouveaux)", s.ubisoft.len()),
         Err(e) => eprintln!("Lecture de la bibliothèque Ubisoft impossible : {e}"),
+    }
+    // Heroic : caches locaux Epic/GOG/Amazon (aucune clé).
+    for store in ["Epic", "GOG", "Amazon Games"] {
+        let pairs: Vec<(String, String)> = s.heroic.iter().filter(|o| o.store == store).map(|o| (o.id.clone(), o.name.clone())).collect();
+        if pairs.is_empty() {
+            continue;
+        }
+        match scan::sync_owned(conn, store, &pairs) {
+            Ok(added) => println!("Jeux {store} possédés via Heroic : {} ({added} nouveaux)", pairs.len()),
+            Err(e) => eprintln!("Lecture de la bibliothèque Heroic impossible : {e}"),
+        }
+    }
+    heroic::save_covers(conn, &s.heroic);
+    // GOG Galaxy : bibliothèque lue dans sa base locale (aucune clé).
+    if !s.gog.is_empty() {
+        let pairs: Vec<(String, String)> = s.gog.iter().map(|o| (o.id.clone(), o.name.clone())).collect();
+        match scan::sync_owned(conn, "GOG", &pairs) {
+            Ok(added) => println!("Jeux GOG possédés via Galaxy : {} ({added} nouveaux)", pairs.len()),
+            Err(e) => eprintln!("Lecture de la bibliothèque GOG Galaxy impossible : {e}"),
+        }
     }
 }
 

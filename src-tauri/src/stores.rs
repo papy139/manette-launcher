@@ -251,8 +251,11 @@ fn gog() -> Vec<Found> {
 }
 
 fn amazon() -> Option<Vec<Found>> {
-    let Some(base) = std::env::var_os("LOCALAPPDATA") else { return Some(vec![]) };
-    let db = Path::new(&base).join(r"Amazon Games\Data\Games\Sql\GameInstallInfo.sqlite");
+    let base = crate::paths::localappdata()?;
+    amazon_from(&base.join(r"Amazon Games\Data\Games\Sql\GameInstallInfo.sqlite"))
+}
+
+fn amazon_from(db: &Path) -> Option<Vec<Found>> {
     if !db.is_file() {
         return Some(vec![]);
     }
@@ -266,7 +269,7 @@ fn amazon() -> Option<Vec<Found>> {
         rows.collect::<rusqlite::Result<_>>().ok()
     };
     // Amazon met à jour sa base pendant les téléchargements : on patiente, puis on lit une copie.
-    read_db(&db, read)
+    read_db(db, read)
 }
 
 /// Lit `goggame-<id>.info` : identifiant GOG et nom du jeu.
@@ -301,8 +304,7 @@ fn gog_info_name(dir: &Path) -> Option<String> {
 
 /// Racine des métadonnées Riot (`...\Riot Games\Metadata`).
 fn riot_metadata_root() -> Option<PathBuf> {
-    let base = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-    let root = base.join(r"Riot Games\Metadata");
+    let root = crate::paths::programdata().join(r"Riot Games\Metadata");
     root.is_dir().then_some(root)
 }
 
@@ -359,9 +361,12 @@ fn riot_name(product: &str) -> Option<String> {
 }
 
 fn riot_metadata_games() -> Vec<Found> {
-    let Some(root) = riot_metadata_root() else { return vec![] };
+    riot_metadata_root().map(|root| riot_metadata_games_from(&root)).unwrap_or_default()
+}
+
+fn riot_metadata_games_from(root: &Path) -> Vec<Found> {
     let mut out = vec![];
-    for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
         let dir_name = entry.file_name().to_string_lossy().to_string();
         for f in std::fs::read_dir(entry.path()).into_iter().flatten().flatten() {
             if f.path().extension().is_none_or(|e| e != "json") {
@@ -409,14 +414,13 @@ pub fn parse_ea_content_ids(xml: &str) -> Vec<String> {
 /// Jeux EA app installés : dossiers `EA Games\<jeu>\__Installer\installerdata.xml`.
 /// L'entrée de désinstallation ne suffit pas : l'EA app en crée de moins en moins.
 fn ea_games() -> Vec<Found> {
-    let mut bases: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
-        .iter()
-        .filter_map(std::env::var_os)
-        .map(|p| PathBuf::from(p).join("EA Games"))
-        .filter(|p| p.is_dir())
-        .collect();
+    let mut bases: Vec<PathBuf> = crate::paths::program_files().into_iter().map(|p| p.join("EA Games")).filter(|p| p.is_dir()).collect();
     bases.sort();
     bases.dedup();
+    ea_games_from(&bases)
+}
+
+fn ea_games_from(bases: &[PathBuf]) -> Vec<Found> {
     let mut out = vec![];
     for base in bases {
         for entry in std::fs::read_dir(base).into_iter().flatten().flatten() {
@@ -674,17 +678,23 @@ pub fn parse_ubisoft(raw: &[u8]) -> Vec<(String, String)> {
 }
 
 pub fn ubisoft_owned() -> Vec<(String, String)> {
-    RegKey::predef(HKEY_LOCAL_MACHINE)
-        .open_subkey(r"SOFTWARE\WOW6432Node\Ubisoft\Launcher")
-        .and_then(|k| k.get_value::<String, _>("InstallDir"))
-        .ok()
-        .and_then(|dir| std::fs::read(Path::new(&dir).join(r"cache\configuration\configurations")).ok())
+    let dir = if crate::paths::active() {
+        // Bac à sable : le lanceur est simulé au chemin d'installation habituel.
+        crate::paths::program_files().into_iter().map(|p| p.join(r"Ubisoft\Ubisoft Game Launcher")).find(|p| p.is_dir())
+    } else {
+        RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey(r"SOFTWARE\WOW6432Node\Ubisoft\Launcher")
+            .and_then(|k| k.get_value::<String, _>("InstallDir"))
+            .ok()
+            .map(PathBuf::from)
+    };
+    dir.and_then(|dir| std::fs::read(dir.join(r"cache\configuration\configurations")).ok())
         .map(|raw| parse_ubisoft(&raw))
         .unwrap_or_default()
 }
 
 fn appdata(rel: &str) -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|a| Path::new(&a).join(rel))
+    crate::paths::appdata().map(|a| a.join(rel))
 }
 
 static EXE_CACHE: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
@@ -823,6 +833,26 @@ fn heroic_from(base: &Path) -> Option<Vec<Found>> {
         match task.filter(|p| p.is_file()).or_else(|| best_exe(dir).map(PathBuf::from)) {
             Some(exe) => out.push(found("GOG", exe.display().to_string(), name, dir)),
             None => out.push(found("Heroic", format!("gog|{app}"), name, dir)),
+        }
+    }
+    // Amazon via Heroic : `nile_config\nile\installed.json` (tableau nu) ; titres dans le cache.
+    let nile = read_json(&base.join(r"nile_config\nile\installed.json")).unwrap_or(Value::Null);
+    if let Some(arr) = nile.as_array() {
+        let titles: HashMap<String, String> = read_json(&base.join(r"store_cache\nile_library.json")).unwrap_or(Value::Null)["library"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|g| Some((g["app_name"].as_str()?.to_string(), g["title"].as_str()?.trim().to_string())))
+            .filter(|(_, n)| !n.is_empty())
+            .collect();
+        for v in arr {
+            let (id, path) = (v["id"].as_str().unwrap_or_default(), Path::new(v["path"].as_str().unwrap_or_default()));
+            if id.is_empty() || !path.is_dir() {
+                continue;
+            }
+            let name =
+                titles.get(id).cloned().unwrap_or_else(|| path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+            out.push(found("Heroic", format!("nile|{id}"), &name, path));
         }
     }
     for v in read_json(&base.join(r"sideload_apps\library.json"))?["games"].as_array().into_iter().flatten() {
@@ -999,12 +1029,17 @@ fn is_container(d: &Path) -> bool {
 }
 
 pub fn installed(failed: &mut Vec<&'static str>) -> Vec<Found> {
-    let mut found: Vec<Found> = uninstall_entries().iter().filter_map(classify).collect();
+    // En bac à sable, on ne lit ni le registre ni les paquets AppX de la vraie machine :
+    // seules les sources en fichiers (fixtures) sont prises en compte.
+    let simulated = crate::paths::active();
+    let mut found: Vec<Found> = if simulated { vec![] } else { uninstall_entries().iter().filter_map(classify).collect() };
     // Le registre Blizzard complète les entrées de désinstallation : on n'ajoute pas un jeu déjà connu.
     let mut seen: HashSet<(String, String)> = found.iter().map(|f| (f.store.to_string(), norm(&f.name))).collect();
-    found.extend(gog());
-    found.extend(xbox());
-    found.extend(blizzard().into_iter().filter(|f| seen.insert((f.store.to_string(), norm(&f.name)))));
+    if !simulated {
+        found.extend(gog());
+        found.extend(xbox());
+        found.extend(blizzard().into_iter().filter(|f| seen.insert((f.store.to_string(), norm(&f.name)))));
+    }
     found.extend(riot_metadata_games());
     found.extend(ea_games());
     for (store, list) in [("Amazon Games", amazon()), ("itch.io", itch()), ("Heroic", heroic()), ("Humble", humble())] {
@@ -1412,13 +1447,96 @@ mod tests {
             r"sideload_apps\library.json",
             format!(r#"{{"games":[{{"app_name":"abc","title":"Side","install":{{"executable":"{}"}}}}]}}"#, esc(&side)),
         );
+        // Amazon via Heroic : installés en tableau nu, titres dans le cache de bibliothèque.
+        let amz = base.join(r"games\Example Amazon Game");
+        std::fs::create_dir_all(&amz).unwrap();
+        j(
+            r"nile_config\nile\installed.json",
+            format!(r#"[{{"id":"amzn1.adg.product.abc-123","version":"1.0","path":"{}","size":123}}]"#, esc(&amz)),
+        );
+        j(
+            r"store_cache\nile_library.json",
+            r#"{"library":[{"app_name":"amzn1.adg.product.abc-123","title":"Example Amazon Game"}]}"#.to_string(),
+        );
         let g = heroic_from(&base).unwrap();
         let ids: Vec<(&str, &str)> = g.iter().map(|f| (f.store, f.name.as_str())).collect();
-        assert_eq!(ids, [("Heroic", "Fall Guys"), ("GOG", "Cuphead"), ("Heroic", "Side")]);
+        assert_eq!(ids, [("Heroic", "Fall Guys"), ("GOG", "Cuphead"), ("Heroic", "Example Amazon Game"), ("Heroic", "Side")]);
         assert_eq!(g[0].id, "legendary|Fall");
         assert!(g[1].id.ends_with("Cuphead.exe"));
-        assert_eq!(g[2].id, "sideload|abc");
+        assert_eq!(g[2].id, "nile|amzn1.adg.product.abc-123");
+        assert_eq!(g[2].dir.as_deref().map(str::to_lowercase), Some(amz.display().to_string().to_lowercase()));
+        assert_eq!(g[3].id, "sideload|abc");
         assert!(heroic_from(&base.join("nothing")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn jeux_amazon_lus_dans_leur_base() {
+        let d = tmp("amazon");
+        let db = d.join(r"Amazon Games\Data\Games\Sql\GameInstallInfo.sqlite");
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        let c = rusqlite::Connection::open(&db).unwrap();
+        c.execute_batch(
+            "CREATE TABLE DbSet (Id TEXT, ProductTitle TEXT, InstallDirectory TEXT, Installed INTEGER);
+             INSERT INTO DbSet VALUES ('amzn1.adg.product.a', 'Jeu A', 'C:\\Jeux\\A', 1),
+                                      ('amzn1.adg.product.b', 'Jeu B', 'C:\\Jeux\\B', 0);",
+        )
+        .unwrap();
+        drop(c);
+        let g = amazon_from(&db).unwrap();
+        assert_eq!(g.len(), 1);
+        assert_eq!((g[0].store, g[0].id.as_str(), g[0].name.as_str()), ("Amazon Games", "amzn1.adg.product.a", "Jeu A"));
+        assert_eq!(g[0].dir.as_deref(), Some(r"C:\Jeux\A"));
+        assert!(amazon_from(&d.join("absent.sqlite")).unwrap().is_empty());
+        let bad = d.join("abimee.sqlite");
+        std::fs::write(&bad, b"pas une base").unwrap();
+        assert!(amazon_from(&bad).is_none(), "base illisible signalée");
+    }
+
+    #[test]
+    fn jeux_ea_lus_dans_leurs_dossiers() {
+        let base = tmp("ea").join("EA Games");
+        let good = base.join("Battlefield 2042");
+        file(&good.join(r"__Installer\installerdata.xml"), 10);
+        std::fs::write(good.join(r"__Installer\installerdata.xml"), "<contentIDs><contentID>194908</contentID></contentIDs>").unwrap();
+        file(&good.join("bf2042.exe"), 300);
+        file(&good.join("unins000.exe"), 9000);
+        // Dossier sans identifiant de contenu : pas un jeu EA.
+        let tool = base.join("EA app");
+        file(&tool.join(r"__Installer\installerdata.xml"), 10);
+        std::fs::write(tool.join(r"__Installer\installerdata.xml"), "<contentIDs></contentIDs>").unwrap();
+        file(&tool.join("EADesktop.exe"), 500);
+        let g = ea_games_from(std::slice::from_ref(&base));
+        assert_eq!(g.len(), 1);
+        assert_eq!((g[0].store, g[0].name.as_str()), ("EA app", "Battlefield 2042"));
+        assert!(g[0].id.ends_with("bf2042.exe"));
+        assert_eq!(g[0].dir.as_deref().map(str::to_lowercase), Some(good.display().to_string().to_lowercase()));
+        assert!(ea_games_from(&[base.join("absent")]).is_empty());
+    }
+
+    #[test]
+    fn jeux_riot_lus_dans_les_metadonnees() {
+        let base = tmp("riot");
+        let games = base.join("Riot Games");
+        file(&games.join(r"Riot Client\RiotClientServices.exe"), 100);
+        let install = games.join(r"VALORANT\live");
+        file(&install.join("VALORANT.exe"), 100);
+        let root = base.join(r"ProgramData\Riot Games\Metadata");
+        file(&root.join(r"valorant.live\valorant.live.json"), 10);
+        std::fs::write(
+            root.join(r"valorant.live\valorant.live.json"),
+            format!(
+                r#"{{"product":"valorant","patchline":"live","product_install_full_path":"{}"}}"#,
+                install.display().to_string().replace('\\', "\\\\")
+            ),
+        )
+        .unwrap();
+        let g = riot_metadata_games_from(&root);
+        assert_eq!(g.len(), 1);
+        assert_eq!((g[0].store, g[0].name.as_str()), ("Riot", "VALORANT"));
+        assert!(g[0].id.ends_with(r"RiotClientServices.exe|valorant|live"));
+        // Sans client Riot, l'identifiant ne serait pas lançable : rien n'est ajouté.
+        std::fs::remove_file(games.join(r"Riot Client\RiotClientServices.exe")).unwrap();
+        assert!(riot_metadata_games_from(&root).is_empty());
     }
 
     #[test]

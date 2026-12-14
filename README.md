@@ -51,6 +51,7 @@ Les jeux rangés dans un dossier « Jeux » ou « Games » de tes disques sont t
 | ⭐ **Avis des joueurs** | La note Steam de chaque jeu, jusque sur l'accueil, et une rangée « Pépites » de jeux très bien notés à relancer quand tu veux. |
 | 🎁 **Jeux gratuits** | Les jeux offerts en ce moment sur Epic Games et Steam, à récupérer en un appui, directement dans leur appli. |
 | ⏱️ **Temps de jeu** | Combien d'heures tu as passé sur chaque jeu et quand tu y as joué, même lancé hors de l'app. « Reprendre » te ramène à ton dernier jeu. |
+| 📚 **Bibliothèque possédée** | Les jeux achetés mais pas encore installés sont aussi dans la bibliothèque : Steam, Epic, Ubisoft, itch.io, GOG (via GOG Galaxy ou Heroic) et Amazon (via Heroic). |
 | 🏆 **Succès Steam** | La progression des succès de chaque jeu Steam, affichée avec ses autres chiffres. La clé Steam gratuite déjà utilisée pour la bibliothèque suffit. |
 | 💾 **Place sur le disque** | La taille de chaque jeu, même avant de l'installer (approximative, avec un « ~ », hors Steam). |
 | 🙈 **Masquer** | Un jeu t'encombre ? Il disparaît. Une option masque aussi les jeux pour adultes. |

@@ -1,10 +1,13 @@
 mod achievements;
 mod commands;
 mod db;
+mod gog;
+mod heroic;
 mod itch;
 mod launch;
 mod meta;
 mod owner;
+mod paths;
 mod scan;
 mod sgdb;
 mod steamapi;
@@ -34,13 +37,24 @@ pub fn system_exe(name: &str) -> std::path::PathBuf {
 }
 
 fn programdata() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var("PROGRAMDATA").unwrap_or_else(|_| r"C:\ProgramData".into()))
+    paths::programdata()
 }
 
 fn init_db(app: &tauri::App) -> Result<(rusqlite::Connection, bool), Box<dyn std::error::Error>> {
-    let dir = app.path().app_data_dir()?;
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join("library.db");
+    let path = match paths::db_path() {
+        Some(path) => {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            path
+        }
+        None => {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            dir.join("library.db")
+        }
+    };
+    let dir = path.parent().expect("dossier de la base").to_path_buf();
     let conn = match db::open(&path) {
         Err(rusqlite::Error::SqliteFailure(e, _))
             if matches!(e.code, rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase) =>

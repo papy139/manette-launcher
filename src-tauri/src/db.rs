@@ -336,7 +336,10 @@ const ALL_GAMES_SQL: &str = "SELECT x.*, em.tall, em.wide, em.about, coalesce(si
          ) x LEFT JOIN epic_meta em ON em.app = coalesce(
              (SELECT app FROM epic_meta WHERE app = x.epic AND (tall IS NOT NULL OR wide IS NOT NULL)),
              (SELECT e.app FROM game_sources t JOIN epic_meta e ON e.app = 'xbox:' || t.store_id WHERE t.game_id = x.id AND t.store = 'Xbox' AND (e.tall IS NOT NULL OR e.wide IS NOT NULL) LIMIT 1),
-             (SELECT pick FROM games WHERE id = x.id), x.epic, (SELECT 'itch:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'itch.io' LIMIT 1), (SELECT 'game:' || x.id),
+             (SELECT pick FROM games WHERE id = x.id), x.epic, (SELECT 'itch:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'itch.io' LIMIT 1),
+             (SELECT 'gog:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'GOG' LIMIT 1),
+             (SELECT 'amazon:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Amazon Games' LIMIT 1),
+             (SELECT 'game:' || x.id),
              (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
          LEFT JOIN steam_info si ON si.appid = x.steam";
 
@@ -543,6 +546,35 @@ mod tests {
         assert_eq!(get("steamAppId"), serde_json::json!("70"));
         assert_eq!(get("epicTall"), serde_json::Value::Null);
         assert_eq!(get("favorite"), serde_json::json!(false));
+    }
+
+    #[test]
+    fn jaquettes_gog_et_amazon_utilisees() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Prison Architect', 'prisonarchitect'), (2, 'Example Amazon Game', 'exampleamazongame')", []).unwrap();
+        c.execute(
+            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions) VALUES
+                (1, 'GOG', '1002', 0, 0, 0), (2, 'Amazon Games', 'amzn1.adg.product.abc-123', 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO epic_meta (app, tall, wide) VALUES
+                ('gog:1002', 'https://images.gog-statics.com/a.jpg', 'https://images-1.gog-statics.com/b.jpg'),
+                ('amazon:amzn1.adg.product.abc-123', 'https://m.media-amazon.com/a.jpg', 'https://images-na.ssl-images-amazon.com/b.jpg')",
+            [],
+        )
+        .unwrap();
+        let (keys, rows) = all_games_compact(&c).unwrap();
+        let get = |name: &str, k: &str| {
+            let i = keys.iter().position(|x| *x == k).unwrap();
+            rows.iter().find(|r| r[keys.iter().position(|x| *x == "name").unwrap()] == serde_json::json!(name)).unwrap()[i].clone()
+        };
+        assert_eq!(get("Prison Architect", "epicTall"), serde_json::json!("https://images.gog-statics.com/a.jpg"));
+        assert_eq!(get("Prison Architect", "epicWide"), serde_json::json!("https://images-1.gog-statics.com/b.jpg"));
+        assert_eq!(get("Example Amazon Game", "epicTall"), serde_json::json!("https://m.media-amazon.com/a.jpg"));
+        assert_eq!(get("Example Amazon Game", "epicWide"), serde_json::json!("https://images-na.ssl-images-amazon.com/b.jpg"));
     }
 
     #[test]

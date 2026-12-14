@@ -84,7 +84,7 @@ fn steam_exe() -> Option<std::path::PathBuf> {
     found.extend(reg(HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"));
     found.extend(reg(HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"));
     found.extend(reg(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"));
-    found.extend(std::env::var_os("ProgramFiles(x86)").map(|p| std::path::PathBuf::from(p).join("Steam")));
+    found.extend(crate::paths::program_files().into_iter().map(|p| p.join("Steam")));
     found.into_iter().map(|d| d.join("steam.exe")).find(|p| p.is_file())
 }
 
@@ -127,7 +127,7 @@ pub(crate) fn epic_running() -> bool {
 }
 
 pub(crate) fn epic_log_head() -> Option<(String, usize)> {
-    let path = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"EpicGamesLauncher\Saved\Logs\EpicGamesLauncher.log");
+    let path = crate::paths::localappdata()?.join(r"EpicGamesLauncher\Saved\Logs\EpicGamesLauncher.log");
     if std::fs::metadata(&path).ok()?.len() > 64 << 20 {
         return None;
     }
