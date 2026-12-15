@@ -1,5 +1,5 @@
 use crate::db::normalize as norm;
-use crate::scan::{Found, clean_name};
+use crate::scan::{Found, SourceReport, SourceStatus, clean_name};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -23,6 +23,28 @@ pub const DETECTED: [&str; 15] = [
     "Humble",
     "Legacy Games",
     "Dossier",
+];
+
+/// Magasins dont la détection dépend du registre de désinstallation : si sa lecture est
+/// partielle, le balayage `installed = 0` de ces magasins doit être bloqué.
+pub const UNINSTALL_STORES: [&str; 7] = ["EA app", "Battle.net", "Rockstar", "Legacy Games", "GOG", "Ubisoft Connect", "Riot"];
+/// Magasins touchés par Heroic : un fichier Heroic en échec peut aussi faire manquer des jeux GOG.
+pub const HEROIC_STORES: [&str; 2] = ["Heroic", "GOG"];
+
+/// Magasins de `DETECTED` dont `stores.rs` assure la détection (hors Steam, Epic et Dossier).
+const SCANNED_STORES: [&str; 12] = [
+    "Ubisoft Connect",
+    "GOG",
+    "EA app",
+    "Battle.net",
+    "Rockstar",
+    "Amazon Games",
+    "Riot",
+    "Xbox",
+    "itch.io",
+    "Heroic",
+    "Humble",
+    "Legacy Games",
 ];
 
 #[derive(Default)]
@@ -177,16 +199,33 @@ fn named(p: &Path, want: &str) -> bool {
     n.len() >= 3 && !want.is_empty() && (want.contains(&n) || n.contains(want))
 }
 
-fn uninstall_entries() -> Vec<Entry> {
+/// Lit les entrées de désinstallation Windows et rend leur état de lecture :
+/// une racine absente (`NotFound`) est normale, toute autre erreur rend le registre
+/// partiel (ou en erreur si aucune racine n'a pu être lue).
+fn uninstall_entries() -> (Vec<Entry>, SourceReport) {
     let roots = [
         (HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
         (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
         (HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
     ];
     let mut out = vec![];
+    let mut read = 0usize;
+    let mut failed: Vec<&str> = vec![];
     for (hive, path) in roots {
-        let Ok(root) = RegKey::predef(hive).open_subkey(path) else { continue };
-        for key in root.enum_keys().filter_map(Result::ok) {
+        let root = match RegKey::predef(hive).open_subkey(path) {
+            Ok(root) => root,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                failed.push(path);
+                continue;
+            }
+        };
+        let mut root_ok = true;
+        for key in root.enum_keys() {
+            let Ok(key) = key else {
+                root_ok = false;
+                continue;
+            };
             let Ok(k) = root.open_subkey(&key) else { continue };
             let get = |v: &str| k.get_value::<String, _>(v).unwrap_or_default();
             out.push(Entry {
@@ -198,8 +237,20 @@ fn uninstall_entries() -> Vec<Entry> {
                 key,
             });
         }
+        if root_ok {
+            read += 1;
+        } else {
+            failed.push(path);
+        }
     }
-    out
+    let report = if failed.is_empty() {
+        SourceReport::complete("Registre Windows")
+    } else if read == 0 {
+        SourceReport::error("Registre Windows", format!("registre de désinstallation illisible : {}", failed.join(", ")))
+    } else {
+        SourceReport::partial("Registre Windows", format!("registre de désinstallation partiellement illisible : {}", failed.join(", ")))
+    };
+    (out, report)
 }
 
 pub fn gog_product(exe: &str) -> Option<String> {
@@ -227,32 +278,55 @@ pub fn scheme_ok(uri: &str) -> bool {
         || RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT).open_subkey(scheme).is_ok_and(|k| k.get_raw_value("URL Protocol").is_ok())
 }
 
-fn gog() -> Vec<Found> {
-    let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\WOW6432Node\GOG.com\Games") else { return vec![] };
-    root.enum_keys()
-        .filter_map(Result::ok)
-        .filter_map(|id| {
-            let k = root.open_subkey(&id).ok()?;
-            let get = |v: &str| k.get_value::<String, _>(v).unwrap_or_default();
-            if !get("dependsOn").trim().is_empty() {
-                return None;
-            }
-            let path = get("path");
-            Some(Found {
-                store: "GOG",
-                id: exe_of(&get("exe"))?,
-                name: get("gameName"),
-                dir: (!path.is_empty()).then_some(path),
-                ..Default::default()
-            })
-        })
-        .filter(|f| !f.name.trim().is_empty())
-        .collect()
+/// Lit le registre GOG installé (`GOG.com\Games`). Clé absente = GOG non installé
+/// (`Unavailable`) ; toute autre erreur de lecture est une `Error`.
+fn gog() -> (Vec<Found>, SourceReport) {
+    let root = match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\WOW6432Node\GOG.com\Games") {
+        Ok(root) => root,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (vec![], SourceReport::unavailable("GOG")),
+        Err(_) => return (vec![], SourceReport::error("GOG", "registre GOG.com\\Games illisible")),
+    };
+    let mut out = vec![];
+    let mut complete = true;
+    for id in root.enum_keys() {
+        let Ok(id) = id else {
+            complete = false;
+            continue;
+        };
+        let k = match root.open_subkey(&id) {
+            Ok(k) => k,
+            Err(_) => continue,
+        };
+        let get = |v: &str| k.get_value::<String, _>(v).unwrap_or_default();
+        if !get("dependsOn").trim().is_empty() {
+            continue;
+        }
+        let path = get("path");
+        let Some(id) = exe_of(&get("exe")) else { continue };
+        let name = get("gameName");
+        if name.trim().is_empty() {
+            continue;
+        }
+        out.push(Found { store: "GOG", id, name, dir: (!path.is_empty()).then_some(path), ..Default::default() });
+    }
+    let report = if complete {
+        SourceReport::complete("GOG")
+    } else {
+        SourceReport::error("GOG", "énumération du registre GOG.com\\Games interrompue")
+    };
+    (out, report)
 }
 
-fn amazon() -> Option<Vec<Found>> {
-    let base = crate::paths::localappdata()?;
-    amazon_from(&base.join(r"Amazon Games\Data\Games\Sql\GameInstallInfo.sqlite"))
+fn amazon() -> (Vec<Found>, SourceReport) {
+    let Some(base) = crate::paths::localappdata() else { return (vec![], SourceReport::unavailable("Amazon Games")) };
+    let db = base.join(r"Amazon Games\Data\Games\Sql\GameInstallInfo.sqlite");
+    if !db.is_file() {
+        return (vec![], SourceReport::unavailable("Amazon Games"));
+    }
+    match amazon_from(&db) {
+        Some(games) => (games, SourceReport::complete("Amazon Games")),
+        None => (vec![], SourceReport::error("Amazon Games", "base GameInstallInfo.sqlite illisible")),
+    }
 }
 
 fn amazon_from(db: &Path) -> Option<Vec<Found>> {
@@ -303,9 +377,14 @@ fn gog_info_name(dir: &Path) -> Option<String> {
 }
 
 /// Racine des métadonnées Riot (`...\Riot Games\Metadata`).
-fn riot_metadata_root() -> Option<PathBuf> {
+/// `Ok(None)` = racine absente (normal) ; `Err` = erreur de lecture.
+fn riot_metadata_root() -> std::io::Result<Option<PathBuf>> {
     let root = crate::paths::programdata().join(r"Riot Games\Metadata");
-    root.is_dir().then_some(root)
+    match std::fs::read_dir(&root) {
+        Ok(_) => Ok(Some(root)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Lit une fiche de métadonnées Riot : (produit, patchline, dossier installé).
@@ -360,22 +439,71 @@ fn riot_name(product: &str) -> Option<String> {
     Some(name.to_string())
 }
 
-fn riot_metadata_games() -> Vec<Found> {
-    riot_metadata_root().map(|root| riot_metadata_games_from(&root)).unwrap_or_default()
+/// Jeux Riot lus dans les métadonnées (`ProgramData\Riot Games\Metadata`).
+/// Racine absente = normal (`Unavailable`) ; erreur de lecture = `Partial` (des jeux
+/// peuvent manquer, on ne conclut pas qu'ils ont disparu).
+fn riot_metadata_games() -> (Vec<Found>, SourceReport) {
+    match riot_metadata_root() {
+        Ok(Some(root)) => {
+            let (out, complete) = riot_metadata_games_checked(&root);
+            let report = if complete {
+                SourceReport::complete("Riot")
+            } else {
+                SourceReport::partial("Riot", "métadonnées Riot partiellement illisibles")
+            };
+            (out, report)
+        }
+        Ok(None) => (vec![], SourceReport::unavailable("Riot")),
+        Err(_) => (vec![], SourceReport::partial("Riot", "métadonnées Riot illisibles")),
+    }
 }
 
+/// Seam de test : les mêmes jeux, sans l'état de complétude (voir `riot_metadata_games_checked`).
+#[cfg(test)]
 fn riot_metadata_games_from(root: &Path) -> Vec<Found> {
+    riot_metadata_games_checked(root).0
+}
+
+/// Lit les fiches de métadonnées Riot. Le booléen est faux si une lecture a échoué
+/// (entrée, sous-dossier, fiche illisible) : des jeux peuvent alors manquer.
+fn riot_metadata_games_checked(root: &Path) -> (Vec<Found>, bool) {
     let mut out = vec![];
-    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+    let mut complete = true;
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(_) => return (out, false),
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            complete = false;
+            continue;
+        };
         let dir_name = entry.file_name().to_string_lossy().to_string();
-        for f in std::fs::read_dir(entry.path()).into_iter().flatten().flatten() {
+        let files = match std::fs::read_dir(entry.path()) {
+            Ok(files) => files,
+            Err(_) => {
+                complete = false;
+                continue;
+            }
+        };
+        for f in files {
+            let Ok(f) = f else {
+                complete = false;
+                continue;
+            };
             if f.path().extension().is_none_or(|e| e != "json") {
                 continue;
             }
             if f.metadata().map(|m| m.len()).unwrap_or(0) > 512 * 1024 {
                 continue;
             }
-            let Ok(raw) = std::fs::read_to_string(f.path()) else { continue };
+            let raw = match std::fs::read_to_string(f.path()) {
+                Ok(raw) => raw,
+                Err(_) => {
+                    complete = false;
+                    continue;
+                }
+            };
             let Some((product, patch, dir)) = parse_riot_metadata(&dir_name, &raw) else { continue };
             let install = Path::new(&dir);
             let Some(name) = riot_name(&product) else { continue };
@@ -387,7 +515,7 @@ fn riot_metadata_games_from(root: &Path) -> Vec<Found> {
             out.push(found("Riot", format!("{}|{product}|{patch}", exe.display()), &name, install));
         }
     }
-    out
+    (out, complete)
 }
 
 /// Sous-clés de `Blizzard Entertainment` qui ne sont pas des jeux.
@@ -413,11 +541,28 @@ pub fn parse_ea_content_ids(xml: &str) -> Vec<String> {
 
 /// Jeux EA app installés : dossiers `EA Games\<jeu>\__Installer\installerdata.xml`.
 /// L'entrée de désinstallation ne suffit pas : l'EA app en crée de moins en moins.
-fn ea_games() -> Vec<Found> {
-    let mut bases: Vec<PathBuf> = crate::paths::program_files().into_iter().map(|p| p.join("EA Games")).filter(|p| p.is_dir()).collect();
+/// Dossier `EA Games` absent = normal ; `read_dir` en échec = `EA app` `Partial`.
+fn ea_games() -> (Vec<Found>, SourceReport) {
+    let mut bases: Vec<PathBuf> = vec![];
+    let mut failed: Vec<PathBuf> = vec![];
+    for base in crate::paths::program_files().into_iter().map(|p| p.join("EA Games")) {
+        match std::fs::read_dir(&base) {
+            Ok(_) => bases.push(base),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => failed.push(base),
+        }
+    }
     bases.sort();
     bases.dedup();
-    ea_games_from(&bases)
+    let report = if !failed.is_empty() {
+        let noms: Vec<String> = failed.iter().map(|p| p.display().to_string()).collect();
+        SourceReport::partial("EA app", format!("dossiers EA Games illisibles : {}", noms.join(", ")))
+    } else if bases.is_empty() {
+        SourceReport::unavailable("EA app")
+    } else {
+        SourceReport::complete("EA app")
+    };
+    (ea_games_from(&bases), report)
 }
 
 fn ea_games_from(bases: &[PathBuf]) -> Vec<Found> {
@@ -467,6 +612,12 @@ fn scan_truncated() -> bool {
     SCAN_TRUNCATED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Signale que le scan n'a pas pu tout lire (plafond ou lecture en échec) :
+/// un jeu absent du résultat ne peut pas être considéré comme disparu.
+fn mark_truncated() {
+    SCAN_TRUNCATED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn scan_expired() -> bool {
     SCAN_DEADLINE.lock().ok().and_then(|d| *d).is_some_and(|t| std::time::Instant::now() > t)
 }
@@ -505,11 +656,27 @@ fn read_db<R>(db: &Path, read: impl Fn(&rusqlite::Connection) -> Option<R>) -> O
 }
 
 /// Jeux Battle.net installés, repérés par le registre Blizzard (complète les entrées de désinstallation).
-fn blizzard() -> Vec<Found> {
+/// Racines absentes : normal, Battle.net reste alimenté par le registre de désinstallation.
+/// Erreur de lecture d'une racine : `Battle.net` `Partial`.
+fn blizzard() -> (Vec<Found>, SourceReport) {
     let mut out = vec![];
+    let mut read = 0usize;
+    let mut failed: Vec<&str> = vec![];
     for path in [r"SOFTWARE\WOW6432Node\Blizzard Entertainment", r"SOFTWARE\Blizzard Entertainment"] {
-        let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(path) else { continue };
-        for name in root.enum_keys().filter_map(Result::ok) {
+        let root = match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(path) {
+            Ok(root) => root,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                failed.push(path);
+                continue;
+            }
+        };
+        let mut root_ok = true;
+        for name in root.enum_keys() {
+            let Ok(name) = name else {
+                root_ok = false;
+                continue;
+            };
             if blizzard_key_ignored(&name) {
                 continue;
             }
@@ -525,8 +692,20 @@ fn blizzard() -> Vec<Found> {
                 out.push(found("Battle.net", exe, &name, path));
             }
         }
+        if root_ok {
+            read += 1;
+        } else {
+            failed.push(path);
+        }
     }
-    out
+    let report = if !failed.is_empty() {
+        SourceReport::partial("Battle.net", format!("registre Blizzard partiellement illisible : {}", failed.join(", ")))
+    } else if read > 0 {
+        SourceReport::complete("Battle.net")
+    } else {
+        SourceReport::unavailable("Battle.net")
+    };
+    (out, report)
 }
 
 fn between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str> {
@@ -593,15 +772,28 @@ fn xbox_content_dirs() -> HashMap<String, String> {
     out
 }
 
-fn xbox() -> Vec<Found> {
-    let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Root") else {
-        return vec![];
+/// Jeux Xbox : registre `GamingServices` + manifestes des paquets.
+/// Racine absente = Xbox absent (`Unavailable`) ; autre erreur = `Error` ; lue = `Complete`.
+fn xbox() -> (Vec<Found>, SourceReport) {
+    let root = match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Root") {
+        Ok(root) => root,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (vec![], SourceReport::unavailable("Xbox")),
+        Err(_) => return (vec![], SourceReport::error("Xbox", "registre GamingServices illisible")),
     };
     let content = xbox_content_dirs();
     let mut out = vec![];
-    for group in root.enum_keys().filter_map(Result::ok) {
+    let mut complete = true;
+    for group in root.enum_keys() {
+        let Ok(group) = group else {
+            complete = false;
+            continue;
+        };
         let Ok(gk) = root.open_subkey(&group) else { continue };
-        for p in gk.enum_keys().filter_map(Result::ok) {
+        for p in gk.enum_keys() {
+            let Ok(p) = p else {
+                complete = false;
+                continue;
+            };
             let Ok(pk) = gk.open_subkey(&p) else { continue };
             let (Ok(package), Ok(dir)) = (pk.get_value::<String, _>("Package"), pk.get_value::<String, _>("Root")) else { continue };
             let dir = dir.trim_start_matches(r"\\?\").trim_end_matches('\\').to_string();
@@ -612,7 +804,12 @@ fn xbox() -> Vec<Found> {
             out.push(Found { store: "Xbox", id, name, dir: Some(dir), ..Default::default() });
         }
     }
-    out
+    let report = if complete {
+        SourceReport::complete("Xbox")
+    } else {
+        SourceReport::error("Xbox", "énumération du registre GamingServices interrompue")
+    };
+    (out, report)
 }
 
 fn proto(mut b: &[u8]) -> Vec<(u64, &[u8], u64)> {
@@ -714,10 +911,22 @@ pub fn best_exe(dir: &Path) -> Option<String> {
     let mut stack = VecDeque::from([(dir.to_path_buf(), 0)]);
     let mut seen = 0;
     'walk: while let Some((d, depth)) = stack.pop_front() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
-        for e in rd.flatten() {
+        let rd = match std::fs::read_dir(&d) {
+            Ok(rd) => rd,
+            Err(_) => {
+                // Un dossier illisible peut cacher l'exécutable principal du jeu.
+                mark_truncated();
+                continue;
+            }
+        };
+        for e in rd {
+            let Ok(e) = e else {
+                mark_truncated();
+                continue;
+            };
             seen += 1;
             if seen > 4000 {
+                mark_truncated();
                 break 'walk;
             }
             let Ok(ft) = e.file_type() else { continue };
@@ -757,8 +966,18 @@ fn found(store: &'static str, id: String, name: &str, dir: &Path) -> Found {
     Found { store, id, name, dir: Some(dir.display().to_string()), ..Default::default() }
 }
 
-fn itch() -> Option<Vec<Found>> {
-    appdata(r"itch\db\butler.db").map_or(Some(vec![]), |db| itch_from(&db))
+/// Jeux itch.io : base `butler.db`. Base absente = `Unavailable` ; présente et lue =
+/// `Complete` ; présente mais illisible/corrompue = `Error`.
+fn itch() -> (Vec<Found>, SourceReport) {
+    let Some(base) = crate::paths::appdata() else { return (vec![], SourceReport::unavailable("itch.io")) };
+    let db = base.join(r"itch\db\butler.db");
+    if !db.is_file() {
+        return (vec![], SourceReport::unavailable("itch.io"));
+    }
+    match itch_from(&db) {
+        Some(games) => (games, SourceReport::complete("itch.io")),
+        None => (vec![], SourceReport::error("itch.io", "base butler.db illisible")),
+    }
 }
 
 fn itch_from(db: &Path) -> Option<Vec<Found>> {
@@ -804,68 +1023,144 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(std::fs::read_to_string(path).ok()?.trim_start_matches('\u{feff}')).ok()
 }
 
-fn heroic() -> Option<Vec<Found>> {
-    appdata("heroic").map_or(Some(vec![]), |base| heroic_from(&base))
+fn heroic() -> (Vec<Found>, SourceReport) {
+    match appdata("heroic") {
+        Some(base) if base.is_dir() => heroic_from(&base),
+        _ => (vec![], SourceReport::unavailable("Heroic")),
+    }
 }
 
-fn heroic_from(base: &Path) -> Option<Vec<Found>> {
+/// Traite les quatre sous-sources Heroic **indépendamment** : un fichier absent est normal,
+/// un fichier illisible ou invalide est signalé (`Partial`, avec le fichier en cause) sans
+/// annuler les autres. Base absente = `Unavailable` ; tout lu = `Complete`.
+fn heroic_from(base: &Path) -> (Vec<Found>, SourceReport) {
+    if !base.is_dir() {
+        return (vec![], SourceReport::unavailable("Heroic"));
+    }
     let mut out = vec![];
-    if let Some(map) = read_json(&base.join(r"legendaryConfig\legendary\installed.json"))?.as_object() {
-        for (app, v) in map {
-            let dir = v["install_path"].as_str().unwrap_or_default();
-            if v["is_dlc"] != true && !dir.is_empty() && Path::new(dir).is_dir() {
-                out.push(found("Heroic", format!("legendary|{app}"), v["title"].as_str().unwrap_or_default(), Path::new(dir)));
+    let mut failed: Vec<&'static str> = vec![];
+
+    // 1. Legendary : objet { app: { title, install_path, is_dlc } }.
+    const LEGENDARY: &str = r"legendaryConfig\legendary\installed.json";
+    match read_json(&base.join(LEGENDARY)) {
+        None => failed.push(LEGENDARY),
+        Some(v) if v.is_null() => {}
+        Some(v) => match v.as_object() {
+            Some(map) => {
+                for (app, v) in map {
+                    let dir = v["install_path"].as_str().unwrap_or_default();
+                    if v["is_dlc"] != true && !dir.is_empty() && Path::new(dir).is_dir() {
+                        out.push(found("Heroic", format!("legendary|{app}"), v["title"].as_str().unwrap_or_default(), Path::new(dir)));
+                    }
+                }
             }
-        }
+            None => failed.push(LEGENDARY),
+        },
     }
-    for v in read_json(&base.join(r"gog_store\installed.json"))?["installed"].as_array().into_iter().flatten() {
-        let (app, dir) = (v["appName"].as_str().unwrap_or_default(), Path::new(v["install_path"].as_str().unwrap_or_default()));
-        if app.is_empty() || v["platform"] != "windows" || !dir.is_dir() {
-            continue;
-        }
-        let info = read_json(&dir.join(format!("goggame-{app}.info"))).unwrap_or_default();
-        let task = info["playTasks"]
-            .as_array()
-            .and_then(|t| t.iter().find(|x| x["isPrimary"] == true))
-            .and_then(|x| x["path"].as_str())
-            .map(|p| dir.join(p));
-        let name = info["name"].as_str().unwrap_or_default();
-        match task.filter(|p| p.is_file()).or_else(|| best_exe(dir).map(PathBuf::from)) {
-            Some(exe) => out.push(found("GOG", exe.display().to_string(), name, dir)),
-            None => out.push(found("Heroic", format!("gog|{app}"), name, dir)),
-        }
-    }
-    // Amazon via Heroic : `nile_config\nile\installed.json` (tableau nu) ; titres dans le cache.
-    let nile = read_json(&base.join(r"nile_config\nile\installed.json")).unwrap_or(Value::Null);
-    if let Some(arr) = nile.as_array() {
-        let titles: HashMap<String, String> = read_json(&base.join(r"store_cache\nile_library.json")).unwrap_or(Value::Null)["library"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|g| Some((g["app_name"].as_str()?.to_string(), g["title"].as_str()?.trim().to_string())))
-            .filter(|(_, n)| !n.is_empty())
-            .collect();
-        for v in arr {
-            let (id, path) = (v["id"].as_str().unwrap_or_default(), Path::new(v["path"].as_str().unwrap_or_default()));
-            if id.is_empty() || !path.is_dir() {
-                continue;
+
+    // 2. GOG via Heroic : { installed: [ { appName, install_path, platform } ] }.
+    const HEROIC_GOG: &str = r"gog_store\installed.json";
+    match read_json(&base.join(HEROIC_GOG)) {
+        None => failed.push(HEROIC_GOG),
+        Some(v) if v.is_null() => {}
+        Some(v) => match v["installed"].as_array() {
+            Some(list) => {
+                for v in list {
+                    let (app, dir) = (v["appName"].as_str().unwrap_or_default(), Path::new(v["install_path"].as_str().unwrap_or_default()));
+                    if app.is_empty() || v["platform"] != "windows" || !dir.is_dir() {
+                        continue;
+                    }
+                    let info = read_json(&dir.join(format!("goggame-{app}.info"))).unwrap_or_default();
+                    let task = info["playTasks"]
+                        .as_array()
+                        .and_then(|t| t.iter().find(|x| x["isPrimary"] == true))
+                        .and_then(|x| x["path"].as_str())
+                        .map(|p| dir.join(p));
+                    let name = info["name"].as_str().unwrap_or_default();
+                    match task.filter(|p| p.is_file()).or_else(|| best_exe(dir).map(PathBuf::from)) {
+                        Some(exe) => out.push(found("GOG", exe.display().to_string(), name, dir)),
+                        None => out.push(found("Heroic", format!("gog|{app}"), name, dir)),
+                    }
+                }
             }
-            let name =
-                titles.get(id).cloned().unwrap_or_else(|| path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
-            out.push(found("Heroic", format!("nile|{id}"), &name, path));
-        }
+            None => failed.push(HEROIC_GOG),
+        },
     }
-    for v in read_json(&base.join(r"sideload_apps\library.json"))?["games"].as_array().into_iter().flatten() {
-        let (app, exe) = (v["app_name"].as_str().unwrap_or_default(), Path::new(v["install"]["executable"].as_str().unwrap_or_default()));
-        if !app.is_empty() && exe.is_file() {
-            out.push(found("Heroic", format!("sideload|{app}"), v["title"].as_str().unwrap_or_default(), exe.parent().unwrap_or(exe)));
-        }
+
+    // 3. Amazon via Heroic : `nile_config\nile\installed.json` (tableau nu) ; titres dans le cache.
+    const NILE: &str = r"nile_config\nile\installed.json";
+    match read_json(&base.join(NILE)) {
+        None => failed.push(NILE),
+        Some(v) if v.is_null() => {}
+        Some(v) => match v.as_array() {
+            Some(arr) => {
+                let titles: HashMap<String, String> =
+                    read_json(&base.join(r"store_cache\nile_library.json")).unwrap_or(Value::Null)["library"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|g| Some((g["app_name"].as_str()?.to_string(), g["title"].as_str()?.trim().to_string())))
+                        .filter(|(_, n)| !n.is_empty())
+                        .collect();
+                for v in arr {
+                    let (id, path) = (v["id"].as_str().unwrap_or_default(), Path::new(v["path"].as_str().unwrap_or_default()));
+                    if id.is_empty() || !path.is_dir() {
+                        continue;
+                    }
+                    let name = titles
+                        .get(id)
+                        .cloned()
+                        .unwrap_or_else(|| path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+                    out.push(found("Heroic", format!("nile|{id}"), &name, path));
+                }
+            }
+            None => failed.push(NILE),
+        },
     }
-    Some(out)
+
+    // 4. Applications ajoutées à la main : { games: [ { app_name, title, install.executable } ] }.
+    const SIDELOAD: &str = r"sideload_apps\library.json";
+    match read_json(&base.join(SIDELOAD)) {
+        None => failed.push(SIDELOAD),
+        Some(v) if v.is_null() => {}
+        Some(v) => match v["games"].as_array() {
+            Some(list) => {
+                for v in list {
+                    let (app, exe) =
+                        (v["app_name"].as_str().unwrap_or_default(), Path::new(v["install"]["executable"].as_str().unwrap_or_default()));
+                    if !app.is_empty() && exe.is_file() {
+                        out.push(found(
+                            "Heroic",
+                            format!("sideload|{app}"),
+                            v["title"].as_str().unwrap_or_default(),
+                            exe.parent().unwrap_or(exe),
+                        ));
+                    }
+                }
+            }
+            None => failed.push(SIDELOAD),
+        },
+    }
+
+    let report = if failed.is_empty() {
+        SourceReport::complete("Heroic")
+    } else {
+        SourceReport::partial("Heroic", format!("fichier(s) illisible(s) : {}", failed.join(", ")))
+    };
+    (out, report)
 }
 
-fn humble() -> Option<Vec<Found>> {
-    appdata(r"Humble App\config.json").map_or(Some(vec![]), |p| Some(humble_from(&read_json(&p)?)))
+/// Jeux Humble : `config.json`. Fichier absent = `Unavailable` ; illisible ou invalide
+/// (`null`, JSON corrompu, fichier trop gros) = `Error` ; présent et lu = `Complete`.
+fn humble() -> (Vec<Found>, SourceReport) {
+    let Some(p) = appdata(r"Humble App\config.json") else { return (vec![], SourceReport::unavailable("Humble")) };
+    if !p.is_file() {
+        return (vec![], SourceReport::unavailable("Humble"));
+    }
+    match read_json(&p) {
+        Some(v) if !v.is_null() => (humble_from(&v), SourceReport::complete("Humble")),
+        _ => (vec![], SourceReport::error("Humble", "config.json illisible ou invalide")),
+    }
 }
 
 fn humble_from(v: &Value) -> Vec<Found> {
@@ -899,21 +1194,52 @@ fn humble_from(v: &Value) -> Vec<Found> {
     out
 }
 
+/// Scan des dossiers de jeux sur les disques. Le budget de 8 s (`scan_begin`) est démarré
+/// par `installed()` et couvre l'ensemble du scan ; appelée seule (tests), cette fonction
+/// n'a pas d'échéance : `complete` ne reflète alors que les plafonds et lectures en échec.
 pub fn disk_games(skip: &HashSet<String>) -> (Vec<Found>, bool) {
-    // Budget global : au-delà, on rend ce qu'on a trouvé et on signale la troncature.
-    scan_begin(8);
-    let mut roots: Vec<PathBuf> = local_drives()
-        .into_iter()
-        .map(|l| PathBuf::from(format!("{l}:\\")))
-        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()))
-        .filter(|p| p.file_name().is_some_and(|n| games_root(&n.to_string_lossy())))
-        .collect();
+    let mut roots: Vec<PathBuf> = vec![];
+    for letter in local_drives() {
+        let drive = PathBuf::from(format!("{letter}:\\"));
+        // Lecteur amovible non prêt (carte mémoire, clé USB vide) : il est hors ligne, pas en
+        // échec de lecture. Ses jeux « Dossier » restent protégés du prune par `drive_online`.
+        if !drive.exists() {
+            continue;
+        }
+        let entries = match std::fs::read_dir(&drive) {
+            Ok(entries) => entries,
+            Err(_) => {
+                // Un lecteur présent mais illisible peut cacher un dossier de jeux.
+                mark_truncated();
+                continue;
+            }
+        };
+        for entry in entries {
+            match entry {
+                Ok(entry) => {
+                    let path = entry.path();
+                    if path.file_name().is_some_and(|n| games_root(&n.to_string_lossy())) {
+                        roots.push(path);
+                    }
+                }
+                // Même logique que pour le lecteur : une entrée illisible sur un lecteur toujours
+                // présent est un vrai échec ; s'il a disparu, il est simplement hors ligne.
+                Err(_) if drive.exists() => mark_truncated(),
+                Err(_) => {}
+            }
+        }
+    }
     if let Some(home) = std::env::var_os("USERPROFILE") {
         roots.push(Path::new(&home).join("Games"));
     }
     let mut found = vec![];
-    for root in roots.iter().filter(|r| r.is_dir()) {
-        found.extend(games_in(root, skip, 0));
+    for root in roots {
+        match std::fs::metadata(&root) {
+            Ok(m) if m.is_dir() => found.extend(games_in(&root, skip, 0)),
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => mark_truncated(),
+        }
     }
     let complete = !scan_truncated();
     scan_clear();
@@ -928,7 +1254,7 @@ fn games_root(name: &str) -> bool {
 
 fn games_in(root: &Path, skip: &HashSet<String>, depth: u8) -> Vec<Found> {
     if scan_expired() {
-        SCAN_TRUNCATED.store(true, std::sync::atomic::Ordering::Relaxed);
+        mark_truncated();
         return vec![];
     }
     const NOT_GAMES: [&str; 26] = [
@@ -959,9 +1285,23 @@ fn games_in(root: &Path, skip: &HashSet<String>, depth: u8) -> Vec<Found> {
         "saves",
         "launchers",
     ];
-    let Ok(rd) = std::fs::read_dir(root) else { return vec![] };
-    rd.flatten()
-        .map(|e| e.path())
+    let rd = match std::fs::read_dir(root) {
+        Ok(rd) => rd,
+        Err(_) => {
+            // Racine (ou sous-dossier en récursion) illisible : des jeux peuvent manquer.
+            mark_truncated();
+            return vec![];
+        }
+    };
+    let mut paths: Vec<PathBuf> = vec![];
+    for entry in rd {
+        match entry {
+            Ok(entry) => paths.push(entry.path()),
+            Err(_) => mark_truncated(),
+        }
+    }
+    paths
+        .into_iter()
         .filter(|d| d.is_dir())
         .filter(|d| {
             let name = d.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -983,14 +1323,53 @@ fn games_in(root: &Path, skip: &HashSet<String>, depth: u8) -> Vec<Found> {
         .collect()
 }
 
-fn exes_in(d: &Path) -> impl Iterator<Item = PathBuf> {
-    std::fs::read_dir(d)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .take(400)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && !bad_exe(p))
+/// Itérateur sur les exécutables d'un dossier, plafonné à 400 entrées lues.
+/// Signale la troncature si le plafond est atteint ou si une lecture échoue.
+struct ExesIn {
+    rd: Option<std::fs::ReadDir>,
+    vus: usize,
+}
+
+impl Iterator for ExesIn {
+    type Item = PathBuf;
+
+    fn next(&mut self) -> Option<PathBuf> {
+        loop {
+            let entry = {
+                let rd = self.rd.as_mut()?;
+                rd.next()
+            };
+            let entry = match entry {
+                Some(Ok(entry)) => entry,
+                Some(Err(_)) => {
+                    mark_truncated();
+                    continue;
+                }
+                None => return None,
+            };
+            self.vus += 1;
+            if self.vus > 400 {
+                mark_truncated();
+                self.rd = None;
+                return None;
+            }
+            let p = entry.path();
+            if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && !bad_exe(&p) {
+                return Some(p);
+            }
+        }
+    }
+}
+
+fn exes_in(d: &Path) -> ExesIn {
+    let rd = match std::fs::read_dir(d) {
+        Ok(rd) => Some(rd),
+        Err(_) => {
+            mark_truncated();
+            None
+        }
+    };
+    ExesIn { rd, vus: 0 }
 }
 
 fn is_container(d: &Path) -> bool {
@@ -1028,32 +1407,93 @@ fn is_container(d: &Path) -> bool {
             == 2
 }
 
-pub fn installed(failed: &mut Vec<&'static str>) -> Vec<Found> {
+/// Rang d'un statut : plus il est élevé, plus il est « pire » (Error > Partial > Complete > Unavailable).
+fn status_rank(status: SourceStatus) -> u8 {
+    match status {
+        SourceStatus::Unavailable => 0,
+        SourceStatus::Complete => 1,
+        SourceStatus::Partial => 2,
+        SourceStatus::Error => 3,
+    }
+}
+
+/// Pire des deux statuts (Error > Partial > Complete > Unavailable).
+fn worse_status(a: SourceStatus, b: SourceStatus) -> SourceStatus {
+    if status_rank(b) > status_rank(a) { b } else { a }
+}
+
+/// Fusionne des rapports par source : un seul rapport par source, le pire statut gagne
+/// (à statut égal, le premier détail est conservé) ; l'ordre de première apparition est gardé.
+fn merge_reports(reports: impl IntoIterator<Item = SourceReport>) -> Vec<SourceReport> {
+    let mut out: Vec<SourceReport> = vec![];
+    for report in reports {
+        if let Some(prev) = out.iter_mut().find(|p| p.source == report.source) {
+            if worse_status(prev.status, report.status) != prev.status {
+                *prev = report;
+            }
+        } else {
+            out.push(report);
+        }
+    }
+    out
+}
+
+/// Rapport final : une entrée par magasin attendu (ordre de `DETECTED`), puis
+/// « Registre Windows ». Un magasin sans sous-détecteur présent est `Unavailable`.
+fn finalize_reports(reports: Vec<SourceReport>) -> Vec<SourceReport> {
+    let merged = merge_reports(reports);
+    SCANNED_STORES
+        .into_iter()
+        .chain(["Registre Windows"])
+        .map(|source| merged.iter().find(|r| r.source == source).cloned().unwrap_or_else(|| SourceReport::unavailable(source)))
+        .collect()
+}
+
+/// Détecte les jeux installés (hors Steam/Epic) et rend un rapport par source.
+/// Le budget de 8 s est démarré ici : il couvre aussi le scan des disques qui suit.
+pub fn installed() -> (Vec<Found>, Vec<SourceReport>) {
+    scan_begin(8);
     // En bac à sable, on ne lit ni le registre ni les paquets AppX de la vraie machine :
     // seules les sources en fichiers (fixtures) sont prises en compte.
     let simulated = crate::paths::active();
-    let mut found: Vec<Found> = if simulated { vec![] } else { uninstall_entries().iter().filter_map(classify).collect() };
+    let (entries, registre) = if simulated { (vec![], SourceReport::unavailable("Registre Windows")) } else { uninstall_entries() };
+    let mut found: Vec<Found> = if simulated { vec![] } else { entries.iter().filter_map(classify).collect() };
+    let mut reports: Vec<SourceReport> = vec![];
     // Le registre Blizzard complète les entrées de désinstallation : on n'ajoute pas un jeu déjà connu.
     let mut seen: HashSet<(String, String)> = found.iter().map(|f| (f.store.to_string(), norm(&f.name))).collect();
     if !simulated {
-        found.extend(gog());
-        found.extend(xbox());
-        found.extend(blizzard().into_iter().filter(|f| seen.insert((f.store.to_string(), norm(&f.name)))));
+        let (jeux, report) = gog();
+        found.extend(jeux);
+        reports.push(report);
+        let (jeux, report) = xbox();
+        found.extend(jeux);
+        reports.push(report);
+        let (jeux, report) = blizzard();
+        found.extend(jeux.into_iter().filter(|f| seen.insert((f.store.to_string(), norm(&f.name)))));
+        reports.push(report);
     }
-    found.extend(riot_metadata_games());
-    found.extend(ea_games());
-    for (store, list) in [("Amazon Games", amazon()), ("itch.io", itch()), ("Heroic", heroic()), ("Humble", humble())] {
-        match list {
-            Some(l) => found.extend(l),
-            None => {
-                failed.push(store);
-                if store == "Heroic" {
-                    failed.push("GOG");
-                }
-            }
-        }
+    let (jeux, report) = riot_metadata_games();
+    found.extend(jeux);
+    reports.push(report);
+    let (jeux, report) = ea_games();
+    found.extend(jeux);
+    reports.push(report);
+    for (jeux, report) in [amazon(), itch(), heroic(), humble()] {
+        found.extend(jeux);
+        reports.push(report);
     }
-    dedupe_installed(found)
+    // Un scan d'exécutables tronqué (plafonds ou lectures en échec) peut faire manquer des
+    // jeux alimentés par le registre : on le signale et on bloque leur balayage.
+    let mut registre = registre;
+    if scan_truncated() && status_rank(SourceStatus::Partial) > status_rank(registre.status) {
+        registre = SourceReport::partial("Registre Windows", "recherche d'exécutables interrompue");
+    }
+    reports.push(registre.clone());
+    // Les magasins du registre de désinstallation héritent de son état (erreur, troncature).
+    for store in UNINSTALL_STORES {
+        reports.push(SourceReport { source: store, status: registre.status, detail: registre.detail.clone() });
+    }
+    (dedupe_installed(found), finalize_reports(reports))
 }
 
 /// Clé de comparaison d'un identifiant : insensible à la casse et aux séparateurs de chemin,
@@ -1458,7 +1898,7 @@ mod tests {
             r"store_cache\nile_library.json",
             r#"{"library":[{"app_name":"amzn1.adg.product.abc-123","title":"Example Amazon Game"}]}"#.to_string(),
         );
-        let g = heroic_from(&base).unwrap();
+        let (g, report) = heroic_from(&base);
         let ids: Vec<(&str, &str)> = g.iter().map(|f| (f.store, f.name.as_str())).collect();
         assert_eq!(ids, [("Heroic", "Fall Guys"), ("GOG", "Cuphead"), ("Heroic", "Example Amazon Game"), ("Heroic", "Side")]);
         assert_eq!(g[0].id, "legendary|Fall");
@@ -1466,7 +1906,126 @@ mod tests {
         assert_eq!(g[2].id, "nile|amzn1.adg.product.abc-123");
         assert_eq!(g[2].dir.as_deref().map(str::to_lowercase), Some(amz.display().to_string().to_lowercase()));
         assert_eq!(g[3].id, "sideload|abc");
-        assert!(heroic_from(&base.join("nothing")).unwrap().is_empty());
+        assert_eq!((report.source, report.status), ("Heroic", SourceStatus::Complete));
+        let (g, report) = heroic_from(&base.join("nothing"));
+        assert!(g.is_empty());
+        assert_eq!(report.status, SourceStatus::Unavailable, "base absente : source non présente, pas un échec");
+    }
+
+    #[test]
+    fn heroic_fichier_corrompu_garde_les_autres_sources() {
+        let base = tmp("heroic-corrompu");
+        let epic = base.join(r"games\Fall Guys");
+        std::fs::create_dir_all(&epic).unwrap();
+        let gog = base.join(r"games\Cuphead");
+        file(&gog.join("Cuphead.exe"), 100);
+        std::fs::write(gog.join("goggame-1963513391.info"), r#"{"name":"Cuphead","playTasks":[{"isPrimary":true,"path":"Cuphead.exe"}]}"#)
+            .unwrap();
+        let amz = base.join(r"games\Amazon Game");
+        std::fs::create_dir_all(&amz).unwrap();
+        let side = base.join(r"games\Side\side.exe");
+        file(&side, 100);
+        let esc = |p: &Path| p.display().to_string().replace('\\', "\\\\");
+        let write = |p: &str, v: &str| {
+            std::fs::create_dir_all(base.join(p).parent().unwrap()).unwrap();
+            std::fs::write(base.join(p), v).unwrap();
+        };
+        write(
+            r"legendaryConfig\legendary\installed.json",
+            &format!(r#"{{"Fall":{{"title":"Fall Guys","install_path":"{}","is_dlc":false}}}}"#, esc(&epic)),
+        );
+        write(
+            r"gog_store\installed.json",
+            &format!(r#"{{"installed":[{{"appName":"1963513391","install_path":"{}","platform":"windows"}}]}}"#, esc(&gog)),
+        );
+        write(r"nile_config\nile\installed.json", &format!(r#"[{{"id":"amzn1.adg.product.abc","path":"{}"}}]"#, esc(&amz)));
+        write(
+            r"sideload_apps\library.json",
+            &format!(r#"{{"games":[{{"app_name":"abc","title":"Side","install":{{"executable":"{}"}}}}]}}"#, esc(&side)),
+        );
+
+        // 1) `gog_store` corrompu : les trois autres sous-sources restent lues (avant, `?`
+        //    annulait toute la fonction) et l'échec est signalé sans faire perdre les jeux.
+        write(r"gog_store\installed.json", "{pas du json");
+        let (games, report) = heroic_from(&base);
+        let mut noms: Vec<(&str, &str)> = games.iter().map(|f| (f.store, f.name.as_str())).collect();
+        noms.sort();
+        assert_eq!(noms, [("Heroic", "Amazon Game"), ("Heroic", "Fall Guys"), ("Heroic", "Side")]);
+        assert_eq!(report.status, SourceStatus::Partial);
+        assert!(report.detail.as_deref().is_some_and(|d| d.contains("gog_store")), "{:?}", report.detail);
+
+        // 2) `nile` invalide (JSON valide mais forme inattendue) : même garantie, et l'échec
+        //    n'est plus avalé silencieusement comme avant.
+        write(
+            r"gog_store\installed.json",
+            &format!(r#"{{"installed":[{{"appName":"1963513391","install_path":"{}","platform":"windows"}}]}}"#, esc(&gog)),
+        );
+        write(r"nile_config\nile\installed.json", "{}");
+        let (games, report) = heroic_from(&base);
+        let mut noms: Vec<(&str, &str)> = games.iter().map(|f| (f.store, f.name.as_str())).collect();
+        noms.sort();
+        assert_eq!(noms, [("GOG", "Cuphead"), ("Heroic", "Fall Guys"), ("Heroic", "Side")]);
+        assert_eq!(report.status, SourceStatus::Partial);
+        assert!(report.detail.as_deref().is_some_and(|d| d.contains("nile_config")), "{:?}", report.detail);
+    }
+
+    #[test]
+    fn read_json_distingue_absent_et_invalide() {
+        let d = tmp("json");
+        assert_eq!(read_json(&d.join("absent.json")), Some(Value::Null), "absent : normal");
+        let bad = d.join("invalide.json");
+        std::fs::write(&bad, "{pas du json").unwrap();
+        assert_eq!(read_json(&bad), None, "présent mais invalide : erreur");
+        let good = d.join("valide.json");
+        std::fs::write(&good, "\u{feff}{\"a\":1}").unwrap();
+        assert_eq!(read_json(&good).unwrap()["a"], 1);
+    }
+
+    #[test]
+    fn pire_statut_gagne_et_rapports_fusionnes() {
+        use SourceStatus::{Complete, Error, Partial, Unavailable};
+        assert_eq!(worse_status(Unavailable, Complete), Complete);
+        assert_eq!(worse_status(Complete, Unavailable), Complete);
+        assert_eq!(worse_status(Complete, Partial), Partial);
+        assert_eq!(worse_status(Partial, Error), Error);
+        assert_eq!(worse_status(Error, Partial), Error);
+        assert_eq!(worse_status(Unavailable, Unavailable), Unavailable);
+
+        // Fusion par source : le pire statut l'emporte, l'ordre de première apparition est gardé.
+        let merged = merge_reports(vec![
+            SourceReport::complete("GOG"),
+            SourceReport::unavailable("GOG"),
+            SourceReport::complete("Xbox"),
+            SourceReport::partial("GOG", "registre GOG partiel"),
+            SourceReport::error("GOG", "disque GOG illisible"),
+        ]);
+        assert_eq!(merged.iter().map(|r| r.source).collect::<Vec<_>>(), ["GOG", "Xbox"]);
+        assert_eq!(merged[0].status, Error);
+        assert_eq!(merged[0].detail.as_deref(), Some("disque GOG illisible"));
+        assert_eq!(merged[1].status, Complete);
+
+        // Un Complete n'est pas dégradé par une source absente.
+        let merged = merge_reports(vec![SourceReport::unavailable("GOG"), SourceReport::complete("GOG")]);
+        assert_eq!(merged[0].status, Complete);
+    }
+
+    #[test]
+    fn rapport_pour_chaque_magasin_attendu() {
+        // Tous les magasins de DETECTED que stores.rs détecte, plus le registre de désinstallation.
+        let mut attendus: Vec<&str> = DETECTED.iter().copied().filter(|s| !["Steam", "Epic", "Dossier"].contains(s)).collect();
+        attendus.push("Registre Windows");
+        let reports = finalize_reports(vec![]);
+        assert_eq!(reports.iter().map(|r| r.source).collect::<Vec<_>>(), attendus);
+        assert!(reports.iter().all(|r| r.status == SourceStatus::Unavailable), "sans sous-détecteur : Unavailable");
+
+        // Les sous-détecteurs fournis sont conservés et complétés par les magasins manquants.
+        let reports = finalize_reports(vec![SourceReport::complete("Heroic"), SourceReport::partial("Registre Windows", "x")]);
+        assert_eq!(reports.len(), attendus.len());
+        assert!(reports.iter().any(|r| r.source == "Heroic" && r.status == SourceStatus::Complete));
+        assert!(reports.iter().any(|r| r.source == "Registre Windows" && r.status == SourceStatus::Partial));
+        // Les constantes de propagation désignent bien des magasins attendus.
+        assert!(UNINSTALL_STORES.iter().all(|s| attendus.contains(s)));
+        assert!(HEROIC_STORES.iter().all(|s| attendus.contains(s)));
     }
 
     #[test]

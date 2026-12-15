@@ -251,9 +251,26 @@ pub(crate) fn remove_game(db: State<Db>, game_id: i64) -> Result<(), String> {
     scan::remove_manual(&mut conn, game_id).map_err(|e| e.to_string())
 }
 
+/// Rapport du dernier scan (conservé pour `scan_last`, renvoyé par `rescan`).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScanOutcome {
+    pub(crate) changed: bool,
+    pub(crate) sources: Vec<scan::SourceReport>,
+    pub(crate) warnings: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<String>,
+}
+
+static LAST_SCAN: std::sync::Mutex<Option<ScanOutcome>> = std::sync::Mutex::new(None);
+/// Sérialise les scans : le thread de démarrage et `rescan` (focus) ne doivent pas lire
+/// en même temps les détecteurs globaux (budget disque, cache d'exécutables).
+static SCAN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub(crate) struct ScanResult {
     found: Vec<scan::Found>,
     failed: Vec<&'static str>,
+    sources: Vec<scan::SourceReport>,
     played: Vec<scan::Played>,
     names: scan::Names,
     catalog: Vec<scan::EpicEntry>,
@@ -263,26 +280,63 @@ pub(crate) struct ScanResult {
     gog: Vec<gog::Owned>,
 }
 
+/// Magasins à ne pas balayer (`installed = 0`) ni nettoyer quand une source est incomplète.
+/// « Registre Windows » couvre les magasins détectés via le registre de désinstallation ;
+/// une lecture partielle de Heroic peut aussi masquer des installations GOG.
+pub(crate) fn blocked_stores(sources: &[scan::SourceReport]) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = vec![];
+    for r in sources.iter().filter(|r| r.status.blocks_sweep()) {
+        match r.source {
+            "Registre Windows" => out.extend(stores::UNINSTALL_STORES),
+            "Heroic" => out.extend(stores::HEROIC_STORES),
+            s => out.push(s),
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 pub(crate) fn collect_scan() -> ScanResult {
-    let mut failed = vec![];
     // En bac à sable : pas de Steam ni de disques réels, seulement les fixtures.
     let simulated = crate::paths::active();
+    let mut sources: Vec<scan::SourceReport> = vec![];
     let mut found = if simulated {
+        // En bac à sable, Steam (registre, bibliothèques réelles) n'est pas lu.
+        sources.push(scan::SourceReport::unavailable("Steam"));
         vec![]
     } else {
-        scan::steam_installed().unwrap_or_else(|| {
-            failed.push("Steam");
-            vec![]
-        })
-    };
-    found.extend(scan::epic_installed(&epic_data()).unwrap_or_else(|| {
-        if !simulated {
-            failed.push("Epic");
+        match scan::steam_installed() {
+            Some(v) => {
+                sources.push(scan::SourceReport::complete("Steam"));
+                v
+            }
+            None => {
+                sources.push(scan::SourceReport::error("Steam", "bibliothèque Steam illisible"));
+                vec![]
+            }
         }
+    };
+    let epic_dir = epic_data();
+    found.extend(if !epic_dir.is_dir() {
+        sources.push(scan::SourceReport::unavailable("Epic"));
         vec![]
-    }));
+    } else {
+        match scan::epic_installed(&epic_dir) {
+            Some(v) => {
+                sources.push(scan::SourceReport::complete("Epic"));
+                v
+            }
+            None => {
+                sources.push(scan::SourceReport::error("Epic", "cache des installations Epic illisible"));
+                vec![]
+            }
+        }
+    });
     stores::reset_exe_cache();
-    found.extend(stores::installed(&mut failed));
+    let (store_found, store_sources) = stores::installed();
+    found.extend(store_found);
+    sources.extend(store_sources);
     let mut drives = std::collections::HashMap::new();
     found.retain(|f| {
         let p = f.dir.as_deref().unwrap_or(&f.id);
@@ -291,11 +345,18 @@ pub(crate) fn collect_scan() -> ScanResult {
     });
     let skip: std::collections::HashSet<String> =
         found.iter().filter_map(|f| f.dir.as_ref()).map(|d| d.replace('/', "\\").trim_end_matches('\\').to_lowercase()).collect();
-    let (disque, complet) = if simulated { (vec![], true) } else { stores::disk_games(&skip) };
-    found.extend(disque);
-    if !complet {
-        // Scan interrompu (budget) : on ne conclura pas que les jeux « Dossier » ont disparu.
-        failed.push("Dossier");
+    if simulated {
+        sources.push(scan::SourceReport::unavailable("Dossier"));
+    } else {
+        let (disque, complet) = stores::disk_games(&skip);
+        found.extend(disque);
+        if complet {
+            sources.push(scan::SourceReport::complete("Dossier"));
+        } else {
+            // Scan interrompu (budget, plafond ou lecture en échec) : on ne conclura pas que
+            // les jeux « Dossier » ont disparu.
+            sources.push(scan::SourceReport::partial("Dossier", "scan des disques incomplet (budget, plafond ou lecture en échec)"));
+        }
     }
     let steam_ids: Vec<u32> = found.iter().filter(|f| f.store == "Steam").filter_map(|f| f.id.parse().ok()).collect();
     let (played, names) = if simulated { (Vec::new(), Default::default()) } else { scan::steam_played(&steam_ids) };
@@ -308,9 +369,11 @@ pub(crate) fn collect_scan() -> ScanResult {
                 .and_then(|a: u32| names.get(&a))
                 .is_some_and(|(_, t)| ["tool", "config", "music"].iter().any(|x| t.eq_ignore_ascii_case(x)))
     });
+    let failed = blocked_stores(&sources);
     ScanResult {
         found,
         failed,
+        sources,
         played,
         names,
         catalog: scan::epic_catalog(),
@@ -330,54 +393,59 @@ pub(crate) fn library_state(conn: &rusqlite::Connection) -> [f64; 5] {
     .unwrap_or_default()
 }
 
-pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
+pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) -> Result<ScanOutcome, String> {
+    let before = library_state(conn);
+    let sources = std::mem::take(&mut s.sources);
+    let mut warnings: Vec<String> = vec![];
     let manual: Vec<String> = conn
         .prepare("SELECT store_id FROM game_sources WHERE store = 'Manuel' UNION SELECT substr(k, 13) FROM settings WHERE substr(k, 1, 12) = 'removed_dir:'")
         .and_then(|mut st| st.query_map([], |r| r.get::<_, String>(0).map(|s| s.to_lowercase()))?.collect())
-        .unwrap_or_default();
+        .map_err(|e| format!("Lecture des jeux ajoutés à la main impossible : {e}"))?;
     s.found.retain(|f| {
         f.store != "Dossier" || !f.dir.as_ref().is_some_and(|d| manual.iter().any(|m| m.starts_with(&format!("{}\\", d.to_lowercase()))))
     });
-    match scan::sync_installed(conn, &s.found, &s.failed) {
-        Ok(added) => println!("Jeux installés détectés : {} ({added} nouveaux)", s.found.len()),
-        Err(e) => eprintln!("Détection des jeux installés impossible : {e}"),
+    // Étape critique : sans elle, ni balayage fiable ni nettoyage.
+    scan::sync_installed(conn, &s.found, &s.failed).map_err(|e| format!("Détection des jeux installés impossible : {e}"))?;
+    // Flags des jeux ajoutés à la main : dans une transaction ; un échec interdit le nettoyage.
+    let manual_ok = (|| -> rusqlite::Result<()> {
+        let paths: Vec<(i64, String)> = conn
+            .prepare("SELECT rowid, store_id FROM game_sources WHERE store = 'Manuel'")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let tx = conn.transaction()?;
+        for (row, path) in paths {
+            tx.execute(
+                "UPDATE game_sources SET installed = ?1 WHERE rowid = ?2",
+                rusqlite::params![std::path::Path::new(&path).is_file(), row],
+            )?;
+        }
+        tx.commit()
+    })();
+    if let Err(e) = &manual_ok {
+        warnings.push(format!("Mise à jour des jeux ajoutés à la main impossible : {e}"));
     }
-    let paths: Vec<(i64, String)> = conn
-        .prepare("SELECT rowid, store_id FROM game_sources WHERE store = 'Manuel'")
-        .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
-        .unwrap_or_default();
-    for (row, path) in paths {
-        let _ = conn.execute(
-            "UPDATE game_sources SET installed = ?1 WHERE rowid = ?2",
-            rusqlite::params![std::path::Path::new(&path).is_file(), row],
-        );
-    }
-    let prune = if s.failed.contains(&"Dossier") {
-        println!("Scan des dossiers interrompu : nettoyage des jeux disparus ignoré");
-        Ok(0)
+    if manual_ok.is_ok() && !s.failed.contains(&"Dossier") {
+        match scan::prune_missing(conn) {
+            Ok(n) if n > 0 => warnings.push(format!("Jeux retirés (plus sur le disque) : {n}")),
+            Ok(_) => {}
+            Err(e) => warnings.push(format!("Nettoyage des jeux disparus impossible : {e}")),
+        }
     } else {
-        scan::prune_missing(conn)
-    };
-    match prune {
-        Ok(n) if n > 0 => println!("Jeux retirés (plus sur le disque) : {n}"),
-        Err(e) => eprintln!("Nettoyage des jeux disparus impossible : {e}"),
-        Ok(_) => {}
+        warnings.push("Nettoyage des jeux disparus ignoré (scan incomplet ou jeux manuels non mis à jour)".into());
     }
     match scan::sync_played(conn, &s.played, &s.names) {
-        Ok(added) => println!("Jeux Steam déjà lancés : {} ({added} nouveaux)", s.played.len()),
-        Err(e) => eprintln!("Lecture du temps de jeu Steam impossible : {e}"),
+        Ok(_) => {}
+        Err(e) => warnings.push(format!("Lecture du temps de jeu Steam impossible : {e}")),
     }
     if let Err(e) = db::set_epic_meta(conn, &s.catalog) {
-        eprintln!("Images Epic non enregistrées : {e}");
+        warnings.push(format!("Images Epic non enregistrées : {e}"));
     }
     let epic: Vec<(String, String)> = s.owned;
-    match scan::sync_owned(conn, "Epic", &epic) {
-        Ok(added) => println!("Jeux Epic possédés : {} ({added} nouveaux)", epic.len()),
-        Err(e) => eprintln!("Lecture de la bibliothèque Epic impossible : {e}"),
+    if let Err(e) = scan::sync_owned(conn, "Epic", &epic) {
+        warnings.push(format!("Lecture de la bibliothèque Epic impossible : {e}"));
     }
-    match scan::sync_owned(conn, "Ubisoft Connect", &s.ubisoft) {
-        Ok(added) => println!("Jeux Ubisoft possédés : {} ({added} nouveaux)", s.ubisoft.len()),
-        Err(e) => eprintln!("Lecture de la bibliothèque Ubisoft impossible : {e}"),
+    if let Err(e) = scan::sync_owned(conn, "Ubisoft Connect", &s.ubisoft) {
+        warnings.push(format!("Lecture de la bibliothèque Ubisoft impossible : {e}"));
     }
     // Heroic : caches locaux Epic/GOG/Amazon (aucune clé).
     for store in ["Epic", "GOG", "Amazon Games"] {
@@ -385,27 +453,157 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) {
         if pairs.is_empty() {
             continue;
         }
-        match scan::sync_owned(conn, store, &pairs) {
-            Ok(added) => println!("Jeux {store} possédés via Heroic : {} ({added} nouveaux)", pairs.len()),
-            Err(e) => eprintln!("Lecture de la bibliothèque Heroic impossible : {e}"),
+        if let Err(e) = scan::sync_owned(conn, store, &pairs) {
+            warnings.push(format!("Lecture de la bibliothèque {store} via Heroic impossible : {e}"));
         }
     }
     heroic::save_covers(conn, &s.heroic);
     // GOG Galaxy : bibliothèque lue dans sa base locale (aucune clé).
     if !s.gog.is_empty() {
         let pairs: Vec<(String, String)> = s.gog.iter().map(|o| (o.id.clone(), o.name.clone())).collect();
-        match scan::sync_owned(conn, "GOG", &pairs) {
-            Ok(added) => println!("Jeux GOG possédés via Galaxy : {} ({added} nouveaux)", pairs.len()),
-            Err(e) => eprintln!("Lecture de la bibliothèque GOG Galaxy impossible : {e}"),
+        if let Err(e) = scan::sync_owned(conn, "GOG", &pairs) {
+            warnings.push(format!("Lecture de la bibliothèque GOG Galaxy impossible : {e}"));
         }
     }
+    let changed = library_state(conn) != before;
+    Ok(ScanOutcome { changed, sources, warnings, error: None })
+}
+
+/// Un seul chemin de scan : verrouillé, il collecte puis applique et conserve le rapport.
+/// `fresh` marque les jeux du premier lancement comme « non nouveaux ».
+pub(crate) fn refresh(app: &tauri::AppHandle, fresh: bool) -> ScanOutcome {
+    let _guard = SCAN_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let result = collect_scan();
+    let sources = result.sources.clone();
+    let db = app.state::<Db>();
+    let mut conn = db.conn();
+    let outcome = match apply_scan(&mut conn, result) {
+        Ok(mut o) => {
+            if fresh {
+                let _ = conn.execute_batch("UPDATE games SET added_at = NULL; UPDATE game_sources SET installed_at = NULL;");
+                o.changed = true;
+            }
+            o
+        }
+        Err(e) => ScanOutcome { changed: false, sources, warnings: vec![], error: Some(e) },
+    };
+    drop(conn);
+    if let Some(e) = &outcome.error {
+        eprintln!("Détection de la bibliothèque impossible : {e}");
+    }
+    for w in &outcome.warnings {
+        eprintln!("Détection : {w}");
+    }
+    if let Ok(mut last) = LAST_SCAN.lock() {
+        *last = Some(outcome.clone());
+    }
+    outcome
 }
 
 #[tauri::command]
-pub(crate) async fn rescan(db: State<'_, Db>) -> Result<bool, String> {
-    let result = tauri::async_runtime::spawn_blocking(collect_scan).await.map_err(|e| e.to_string())?;
-    let mut conn = db.conn();
-    let before = library_state(&conn);
-    apply_scan(&mut conn, result);
-    Ok(library_state(&conn) != before)
+pub(crate) async fn rescan(app: tauri::AppHandle) -> Result<ScanOutcome, String> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || refresh(&handle, false)).await.map_err(|e| e.to_string())
+}
+
+/// Dernier rapport de scan (démarrage ou rescan), pour l'afficher côté interface.
+#[tauri::command(async)]
+pub(crate) fn scan_last() -> Option<ScanOutcome> {
+    LAST_SCAN.lock().ok().and_then(|g| g.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    fn mem() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        c.execute_batch(db::SCHEMA).unwrap();
+        c
+    }
+
+    fn result(sources: Vec<scan::SourceReport>, found: Vec<scan::Found>) -> ScanResult {
+        let failed = blocked_stores(&sources);
+        ScanResult {
+            found,
+            failed,
+            sources,
+            played: vec![],
+            names: Default::default(),
+            catalog: vec![],
+            owned: vec![],
+            ubisoft: vec![],
+            heroic: vec![],
+            gog: vec![],
+        }
+    }
+
+    fn disk_fixture() -> Connection {
+        let c = mem();
+        c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Steam Game', 'steamgame'), (2, 'Dossier Game', 'dossiergame')", [])
+            .unwrap();
+        c.execute(
+            "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions, dir) VALUES
+                (1, 'Steam', '10', 1, 0, 0, NULL),
+                (2, 'Dossier', 'C:\\Nowhere\\game.exe', 0, 0, 0, 'C:\\Nowhere')",
+            [],
+        )
+        .unwrap();
+        c
+    }
+
+    #[test]
+    fn scan_partiel_ne_balaye_pas_et_ne_supprime_rien() {
+        let mut c = disk_fixture();
+        let sources = vec![scan::SourceReport::error("Steam", "illisible"), scan::SourceReport::partial("Dossier", "incomplet")];
+        let out = apply_scan(&mut c, result(sources, vec![])).unwrap();
+        assert_eq!(out.error, None);
+        assert!(!out.changed);
+        let steam: bool = c.query_row("SELECT installed FROM game_sources WHERE store = 'Steam'", [], |r| r.get(0)).unwrap();
+        assert!(steam, "un scan partiel ne doit pas remettre installed = 0");
+        let dossier: i64 = c.query_row("SELECT count(*) FROM game_sources WHERE store = 'Dossier'", [], |r| r.get(0)).unwrap();
+        assert_eq!(dossier, 1, "le jeu Dossier ne doit pas être nettoyé quand le scan disque est incomplet");
+        assert!(out.warnings.iter().any(|w| w.contains("Nettoyage")));
+        assert!(out.sources.iter().any(|s| s.source == "Dossier" && s.status == scan::SourceStatus::Partial));
+    }
+
+    #[test]
+    fn scan_complet_balaye_et_nettoye() {
+        let mut c = disk_fixture();
+        let sources = vec![scan::SourceReport::complete("Steam"), scan::SourceReport::complete("Dossier")];
+        let out = apply_scan(&mut c, result(sources, vec![])).unwrap();
+        assert!(out.changed);
+        let steam: bool = c.query_row("SELECT installed FROM game_sources WHERE store = 'Steam'", [], |r| r.get(0)).unwrap();
+        assert!(!steam, "un scan complet remet installed = 0 pour les jeux absents");
+        let left: Vec<i64> = {
+            let mut st = c.prepare("SELECT id FROM games ORDER BY id").unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().filter_map(Result::ok).collect()
+        };
+        assert_eq!(left, vec![1], "le jeu Dossier disparu est retiré quand le scan disque est complet");
+    }
+
+    #[test]
+    fn sources_incompletes_bloquent_les_magasins_dependants() {
+        let uninstall = stores::UNINSTALL_STORES;
+        let hero = stores::HEROIC_STORES;
+        let sources = vec![
+            scan::SourceReport::partial("Registre Windows", "registre incomplet"),
+            scan::SourceReport::partial("Heroic", "un fichier illisible"),
+            scan::SourceReport::partial("Steam", "illisible"),
+            scan::SourceReport::complete("Epic"),
+            scan::SourceReport::unavailable("Dossier"),
+        ];
+        let blocked = blocked_stores(&sources);
+        for s in uninstall.iter().chain(hero.iter()).chain(["Steam"].iter()) {
+            assert!(blocked.contains(s), "{s} doit être protégé");
+        }
+        assert!(!blocked.contains(&"Epic"), "une source complète reste balayable");
+        assert!(!blocked.contains(&"Dossier"), "une source absente reste balayable");
+        let mut expected: Vec<&'static str> = uninstall.iter().chain(hero.iter()).copied().chain(["Steam"]).collect();
+        expected.sort_unstable();
+        expected.dedup();
+        assert_eq!(blocked, expected);
+    }
 }

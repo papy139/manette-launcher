@@ -15,6 +15,54 @@ pub struct Found {
     pub dir: Option<String>,
 }
 
+/// Résultat de la lecture d'une source de détection (magasin, registre, disques).
+/// Seules `Partial` et `Error` interdisent le balayage `installed = 0` et le nettoyage
+/// des jeux disparus : une source absente (`Unavailable`) peut être balayée sans risque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SourceStatus {
+    /// Source lue en entier (même si elle ne contient aucun jeu).
+    Complete,
+    /// Source non présente sur cette machine (magasin non installé, cache absent).
+    Unavailable,
+    /// Source lue partiellement : des jeux peuvent manquer.
+    Partial,
+    /// Source illisible ou en erreur.
+    Error,
+}
+
+impl SourceStatus {
+    /// Vrai si l'état interdit de conclure qu'un jeu a disparu.
+    pub fn blocks_sweep(self) -> bool {
+        matches!(self, SourceStatus::Partial | SourceStatus::Error)
+    }
+}
+
+/// État d'une source pour le rapport de scan (`rescan`, `scan_last`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceReport {
+    pub source: &'static str,
+    pub status: SourceStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl SourceReport {
+    pub fn complete(source: &'static str) -> Self {
+        Self { source, status: SourceStatus::Complete, detail: None }
+    }
+    pub fn unavailable(source: &'static str) -> Self {
+        Self { source, status: SourceStatus::Unavailable, detail: None }
+    }
+    pub fn partial(source: &'static str, detail: impl Into<String>) -> Self {
+        Self { source, status: SourceStatus::Partial, detail: Some(detail.into()) }
+    }
+    pub fn error(source: &'static str, detail: impl Into<String>) -> Self {
+        Self { source, status: SourceStatus::Error, detail: Some(detail.into()) }
+    }
+}
+
 pub fn steam_installed() -> Option<Vec<Found>> {
     let Ok(steam) = steamlocate::SteamDir::locate() else { return Some(vec![]) };
     let libraries = steam.libraries().ok()?;
@@ -104,7 +152,41 @@ fn epic_install_size(data: &Path, id: &str) -> Option<i64> {
     v["installSize"].as_i64().filter(|&n| n > 0)
 }
 
-fn epic_installations(data: &Path, catalog: &serde_json::Map<String, serde_json::Value>) -> Vec<Found> {
+/// Nom d'application Epic (`appId` de la release Windows) d'une fiche de catalogue.
+fn epic_app_from_item(item: &serde_json::Value) -> Option<String> {
+    let release = item["releaseInfo"].as_array()?;
+    release.iter().find(|x| x["platform"].as_array().is_some_and(|p| p.iter().any(|v| v == "Windows"))).or(release.first())?["appId"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// Correspondance `itemId` (catalogue) → `appName` : la bibliothèque locale fait foi,
+/// le catalogue complète. Le journal `installations.jsonl` du nouveau client Epic ne donne
+/// que l'`artifactId` ; sans cette correspondance, l'installation ne peut être ni lancée
+/// (`com.epicgames.launcher://apps/<appName>`) ni rapprochée de la possession.
+fn epic_app_names(prod: &Path, catalog: &serde_json::Map<String, serde_json::Value>) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for it in new_library_items(prod) {
+        if let (Some(item), Some(app)) = (it["appId"]["itemId"].as_str(), it["appId"]["appName"].as_str())
+            && !app.is_empty()
+        {
+            map.entry(item.to_string()).or_insert_with(|| app.to_string());
+        }
+    }
+    for (id, item) in catalog {
+        if let Some(app) = epic_app_from_item(item) {
+            map.entry(id.clone()).or_insert(app);
+        }
+    }
+    map
+}
+
+fn epic_installations(
+    data: &Path,
+    catalog: &serde_json::Map<String, serde_json::Value>,
+    app_names: &HashMap<String, String>,
+) -> Vec<Found> {
     let Ok(raw) = std::fs::read_to_string(data.join("installations.jsonl")) else { return vec![] };
     let recs: Vec<EpicInstall> =
         raw.lines().filter_map(|l| serde_json::from_str(l).ok()).filter(|r: &EpicInstall| !r.id.is_empty()).collect();
@@ -135,7 +217,8 @@ fn epic_installations(data: &Path, catalog: &serde_json::Map<String, serde_json:
                 .unwrap_or_else(|| dir.rsplit(['\\', '/']).find(|s| !s.is_empty()).unwrap_or(dir).to_string());
             Some(Found {
                 store: "Epic",
-                id: r.artifact.clone(),
+                // `appName` quand il est résolu (lancement et fiche), sinon l'artifactId historique.
+                id: app_names.get(&r.item).cloned().unwrap_or_else(|| r.artifact.clone()),
                 name: title,
                 size: epic_install_size(data, &r.id),
                 update,
@@ -166,8 +249,10 @@ pub fn epic_installed(data: &Path) -> Option<Vec<Found>> {
         }
     }
     let known: HashSet<String> = found.iter().map(|f| f.id.clone()).collect();
-    let catalog = new_catalog_items(&data.join(r"cache\prod"));
-    found.extend(epic_installations(data, &catalog).into_iter().filter(|f| !known.contains(&f.id)));
+    let prod = data.join(r"cache\prod");
+    let catalog = new_catalog_items(&prod);
+    let app_names = epic_app_names(&prod, &catalog);
+    found.extend(epic_installations(data, &catalog, &app_names).into_iter().filter(|f| !known.contains(&f.id)));
     Some(found)
 }
 
@@ -289,11 +374,7 @@ fn epic_entry_from_item(item: &serde_json::Value) -> Option<EpicEntry> {
             .filter(|u| u.starts_with("https://cdn1.epicgames.com/"))
             .map(|u| format!("{u}?{size}&resize=1&quality=medium"))
     };
-    let release = item["releaseInfo"].as_array()?;
-    let app =
-        release.iter().find(|x| x["platform"].as_array().is_some_and(|p| p.iter().any(|v| v == "Windows"))).or(release.first())?["appId"]
-            .as_str()?
-            .to_string();
+    let app = epic_app_from_item(item)?;
     Some(EpicEntry {
         app,
         namespace: item["namespace"].as_str()?.to_string(),
@@ -651,7 +732,9 @@ pub fn sync_installed(conn: &mut Connection, found: &[Found], failed: &[&str]) -
         );
     }
     for (f, mut known) in found.iter().zip(exact) {
-        if known == 0 && f.id.contains('\\') {
+        // Identifiant-chemin (GOG, EA, itch…) remplacé par l'entrée magasin, ou `appName` Epic
+        // résolu remplaçant l'ancien `artifactId` du nouveau client Epic (même jeu, même magasin).
+        if known == 0 && (f.id.contains('\\') || f.store == "Epic") {
             let old = tx
                 .prepare_cached(
                     "SELECT s.rowid, s.store_id, s.dir, g.norm = ?2 FROM game_sources s JOIN games g ON g.id = s.game_id
@@ -1114,6 +1197,8 @@ mod tests {
 
     fn mem() -> Connection {
         let c = Connection::open_in_memory().unwrap();
+        // Même réglage que `db::open` : les tests doivent exercer les cascades réelles.
+        c.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
         c.execute_batch(crate::db::SCHEMA).unwrap();
         c
     }
@@ -1138,6 +1223,10 @@ mod tests {
     #[test]
     fn missing_disk_games_are_pruned_but_offline_drives_are_kept() {
         let mut c = mem();
+        // Lettre de lecteur non montée choisie dynamiquement (Q: pouvait exister sur la machine).
+        let offline = ('D'..='Z').rev().find(|l| !Path::new(&format!("{l}:\\")).exists()).expect("une lettre de lecteur libre");
+        let offline_src = format!("{offline}:\\Jeux\\horsligne.exe");
+        let offline_dir = format!("{offline}:\\Jeux");
         c.execute(
             "INSERT INTO games (id, name, norm, hidden) VALUES (1, 'Disparu', 'disparu', 1), (2, 'Hors ligne', 'horsligne', 0), (3, 'Present', 'present', 0), (4, 'Manuel', 'manuel', 0)",
             [],
@@ -1146,10 +1235,10 @@ mod tests {
         c.execute(
             "INSERT INTO game_sources (game_id, store, store_id, installed, playtime, sessions, dir) VALUES
                 (1, 'Dossier', 'C:\\Nowhere\\disparu.exe', 0, 0, 0, 'C:\\Nowhere'),
-                (2, 'Dossier', 'Q:\\Jeux\\horsligne.exe', 0, 0, 0, 'Q:\\Jeux'),
+                (2, 'Dossier', ?1, 0, 0, 0, ?2),
                 (3, 'Dossier', 'C:\\Jeux\\present.exe', 1, 0, 0, 'C:\\Jeux'),
                 (4, 'Manuel', 'C:\\Nowhere\\manuel.exe', 0, 0, 0, NULL)",
-            [],
+            rusqlite::params![offline_src, offline_dir],
         )
         .unwrap();
         assert_eq!(prune_missing(&mut c).unwrap(), 2);
@@ -1303,6 +1392,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "machine réelle"]
     fn real_epic_catalog() {
         let all = epic_catalog();
         if all.is_empty() {
@@ -1360,7 +1450,7 @@ mod tests {
         std::fs::write(root.join("installations.jsonl"), log).unwrap();
         std::fs::write(root.join(r"cache\manifest-summaries\A.json"), r#"{"installSize":23934775449}"#).unwrap();
         assert_eq!(
-            epic_installations(&root, &catalog),
+            epic_installations(&root, &catalog, &HashMap::new()),
             vec![Found {
                 store: "Epic",
                 id: "art1".into(),
@@ -1373,6 +1463,54 @@ mod tests {
         );
         assert_eq!(epic_installed(&tmp_dir("epic-vide")), Some(vec![]));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn new_client_installations_use_app_name_when_resolved() {
+        let root = tmp_dir("epic-app-name");
+        let game = root.join("jeux").join("LawnMowing");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(root.join(r"cache\prod\account\acc1")).unwrap();
+        // Catalogue : itemId → releaseInfo.appId (appName).
+        std::fs::write(
+            root.join(r"cache\prod\catalog-cache.json"),
+            r#"{"items":{"i1":{"item":{"title":"Lawn Mowing Simulator","categories":[{"path":"games"}],"releaseInfo":[{"appId":"Quail","platform":["Windows"]}]}}}}"#,
+        )
+        .unwrap();
+        // Bibliothèque : appName pour un second item, absent du catalogue.
+        std::fs::write(
+            root.join(r"cache\prod\account\acc1\library-cache.json"),
+            r#"{"items":[{"appId":{"itemId":"i2","appName":"AppTwo"},"title":"Deuxieme Jeu"}]}"#,
+        )
+        .unwrap();
+        let rec = |id: &str, item: &str, art: &str| {
+            serde_json::json!({
+                "installationId": id, "complete": true, "dir": game.display().to_string(), "namespace": "ns",
+                "itemId": item, "artifactId": art, "version": "v1", "pendingVersion": "", "parentInstallationId": "",
+            })
+            .to_string()
+        };
+        std::fs::write(root.join("installations.jsonl"), [rec("A", "i1", "art1"), rec("B", "i2", "art2")].join("\n")).unwrap();
+        let mut found = epic_installed(&root).unwrap();
+        found.sort_by(|a, b| a.id.cmp(&b.id));
+        assert_eq!(found.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["AppTwo", "Quail"]);
+        assert_eq!(found[1].name, "Lawn Mowing Simulator");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn sync_installed_replaces_epic_artifact_by_app_name() {
+        let mut c = mem();
+        sync_owned(&mut c, "Epic", &[("Quail".into(), "Lawn Mowing Simulator".into())]).unwrap();
+        // Ancienne base : le nouveau client avait enregistré l'artifactId comme id installé.
+        c.execute("UPDATE game_sources SET store_id = 'art1', installed = 1 WHERE store = 'Epic'", []).unwrap();
+        assert_eq!(installed(&c, "Epic", "art1"), Some(true));
+        let f = Found { dir: Some(r"D:\Epic\LawnMowing".into()), ..found("Epic", "Quail", "Lawn Mowing Simulator") };
+        assert_eq!(sync_installed(&mut c, &[f], &[]).unwrap(), 0);
+        assert_eq!(installed(&c, "Epic", "art1"), None, "l'ancien artifactId est remplacé, pas dupliqué");
+        assert_eq!(installed(&c, "Epic", "Quail"), Some(true));
+        assert_eq!(c.query_row("SELECT count(*) FROM games", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        assert_eq!(c.query_row("SELECT count(*) FROM game_sources WHERE store = 'Epic'", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
     }
 
     #[test]
@@ -1392,6 +1530,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "machine réelle"]
     fn real_epic_installed() {
         let Some(dir) = epic_data_dir() else { return };
         let all = epic_installed(&dir).unwrap_or_default();
@@ -1427,6 +1566,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "machine réelle"]
     fn real_epic_owned() {
         let all = epic_owned_apps();
         if all.is_empty() {
@@ -1641,6 +1781,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "machine réelle"]
     fn real_steam_files() {
         let (played, names) = steam_played(&[]);
         if played.is_empty() {

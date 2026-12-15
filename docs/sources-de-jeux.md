@@ -1,7 +1,7 @@
 # Détection automatique des jeux (Windows)
 
 Objectif : l'app trouve toute seule les jeux du PC, sans export manuel, pour marcher chez
-n'importe qui. Documentation mise à jour le 14/12/2026 (sources en bas).
+n'importe qui. Documentation mise à jour le 15/12/2026 (sources en bas).
 
 Conventions de la colonne « Confiance » : **vérifié sur le PC de test** = constaté sur la machine
 de développement (seuls les magasins qui y sont installés peuvent l'être) ; **fixtures + bac à
@@ -32,8 +32,9 @@ tiers, pas encore exercé.
 
 - **Epic** : un manifest dont `MainGameAppName` ne correspond pas à `AppName`, ou marqué
   `bIsIncompleteInstall`, est un DLC ou une installation en cours. Le nouveau client tient son
-  journal dans `installations.jsonl` ; le cache local `library-cache.json` peut être incomplet
-  hors connexion.
+  journal dans `installations.jsonl`, qui ne donne que l'`artifactId` : l'app le rapproche de
+  l'`appName` (bibliothèque locale, puis catalogue) pour le lancement et la fiche. Le cache local
+  `library-cache.json` peut être incomplet hors connexion.
 - **Les jeux possédés jamais lancés** ne sont visibles qu'avec l'API Steam (clé facultative ; le
   profil doit exposer les détails de jeux). Sans elle, l'app montre les jeux installés et ceux
   déjà lancés.
@@ -43,9 +44,13 @@ tiers, pas encore exercé.
 - **Temps de jeu** : Steam fournit le temps et la dernière partie, y compris pour des jeux possédés
   non installés via l'API ; pour les autres magasins, l'app mesure elle-même les jeux installés
   qu'elle voit tourner.
-- **Budget de scan** : la recherche dans les dossiers « Jeux » est bornée à 8 secondes. Si le budget
-  est dépassé, les jeux trouvés sont conservés **et le nettoyage des jeux disparus est ignoré** pour
-  ce passage : on ne supprime jamais une entrée « trouvée sur le disque » sur un scan incomplet.
+- **Scan incomplet** : chaque source rend un état (lue, absente, partielle, en erreur). La recherche
+  dans les dossiers « Jeux » est bornée à 8 secondes et à des plafonds de fichiers. Si une source est
+  partielle ou en erreur (registre de désinstallation, cache d'un magasin, lecteur ou dossier
+  illisible, budget ou plafond dépassé), l'app **n'efface pas** l'état « installé » des jeux de ce
+  magasin et **ignore le nettoyage** des jeux disparus pour ce passage : on ne conclut jamais qu'un
+  jeu a disparu sur un scan incomplet. Une source absente (magasin non installé) est considérée
+  comme lue. Le rapport est renvoyé à l'interface, qui signale les sources incomplètes.
 - **Bases clients** : Amazon et itch.io sont lus sur une copie s'ils sont verrouillés ; la base
   GOG Galaxy est lue en lecture seule, avec un instantané SQLite puis une copie en dernier recours.
   Aucune de ces bases n'est écrite par l'app.

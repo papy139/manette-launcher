@@ -67,6 +67,23 @@ export interface AchState {
   synced_at: number;
 }
 
+// État d'une source lors d'un scan de la bibliothèque.
+export type ScanStatus = "complete" | "partial" | "unavailable" | "error";
+
+export interface ScanSource {
+  source: string;
+  status: ScanStatus;
+  detail?: string;
+}
+
+// Rapport renvoyé par `rescan` et `scan_last`.
+export interface ScanOutcome {
+  changed: boolean;
+  sources: ScanSource[];
+  warnings: string[];
+  error?: string;
+}
+
 export interface FreeGame {
   store: "Epic" | "Steam";
   title: string;

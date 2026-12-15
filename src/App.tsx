@@ -36,14 +36,64 @@ import { Page } from "./screens/Page";
 import { startMusic } from "./music";
 import { SFX, unlockAudio } from "./sfx";
 import { loadGames, overlayOpen, QM_PARENT, reloadGamesLater, useStore } from "./store";
+import { scanIssues, sourceLabel } from "./scan";
+import type { ScanOutcome } from "./types";
 
 let lastScan = Date.now();
+// Signatures du dernier bilan annoncé : le même rapport peut arriver par deux chemins
+// (recherche au montage puis `games-changed`, par exemple) sans être répété.
+let scanNotice = "";
+let scanWarnings = "";
+
+/** Annonce un rapport de scan : avertissements en console, toast si la détection est incomplète. */
+const announceScan = (report: ScanOutcome | null): void => {
+  if (!report) return;
+  const issues = scanIssues(report);
+  const warnings = report.warnings.join("\n");
+  if (warnings !== scanWarnings) {
+    scanWarnings = warnings;
+    if (report.warnings.length) console.warn("Détection :", ...report.warnings);
+  }
+  const message = issues.error
+    ? t("La détection de la bibliothèque a échoué")
+    : issues.sources.length
+      ? t("Détection partielle : {list}", { list: issues.sources.map(sourceLabel).join(", ") })
+      : null;
+  if (!message) {
+    // Rapport sain : un problème ultérieur devra de nouveau être signalé.
+    scanNotice = "";
+    return;
+  }
+  if (message === scanNotice) return;
+  scanNotice = message;
+  useStore.getState().showToast(message);
+};
+
+/** Récupère le dernier rapport de scan s'il est prêt, puis l'annonce. Un rejet reste silencieux. */
+const reportScan = async (outcome: ScanOutcome | null = null): Promise<void> => {
+  let report = outcome;
+  if (!report) {
+    report = await invoke<ScanOutcome | null>("scan_last").catch((e: unknown) => {
+      console.warn("Détection :", e);
+      return null;
+    });
+  }
+  announceScan(report);
+};
+
 const rescan = async () => {
   if (Date.now() - lastScan < 30_000) return;
   lastScan = Date.now();
-  const changed = await invoke<boolean>("rescan").catch(() => false);
+  const report = await invoke<ScanOutcome>("rescan").catch(() => null);
+  if (!report) {
+    // Échec critique de la commande : aucun rapport à détailler.
+    scanNotice = "";
+    useStore.getState().showToast(t("La détection de la bibliothèque a échoué"));
+  } else {
+    await reportScan(report);
+  }
   const owned = await invoke<number | null>("steam_sync").catch(() => null);
-  if (changed || owned) {
+  if (report?.changed || owned) {
     await loadGames();
     void findSizes();
     void findXbox();
@@ -106,6 +156,8 @@ export default function App() {
     const offGames = listen("games-changed", () => {
       void loadGames().then(markLibLoad);
       void findSizes();
+      // Fin du scan de démarrage ou rescan externe : le rapport est prêt (ou pas encore).
+      void reportScan();
     });
     const stopInput = startInput();
     const offDevice = onDevice(setDevice);
@@ -119,6 +171,8 @@ export default function App() {
     }
     loadGames().then(
       () => {
+        // Le scan de démarrage peut encore tourner : on lit son rapport sans bloquer.
+        void reportScan();
         // Succès Steam : synchro d'arrière-plan lancée tout de suite, indépendamment des
         // mises à jour de métadonnées et d'images qui peuvent durer plusieurs minutes.
         void syncAchievements();

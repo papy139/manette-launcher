@@ -11,7 +11,7 @@
 bun install
 bun run tauri:dev               # lance l'app en mode développement (tauri.dev.conf.json)
 bun test                        # tests unitaires (logique, sans DOM)
-cd src-tauri && cargo test      # tests Rust
+cd src-tauri && cargo test      # tests Rust (les tests « machine réelle » sont #[ignore] : cargo test -- --ignored)
 bun run clean                   # nettoie les caches de build (target/debug, vieux installeurs)
 bun run check                   # contrôle traduction et affichage (90 / 100 / 115 %)
 bun run sandbox                 # faux PC + app installée (voir plus bas)
@@ -72,10 +72,27 @@ L'instance unique n'est active qu'en release : en dev, deux instances peuvent co
 **Fusion des doublons.** Deux entrées ne deviennent un seul jeu que si leur nom normalisé est identique
 et non vide **et** qu'elles viennent de magasins différents. Deux jeux Steam ne sont jamais fusionnés.
 
+**Scan de la bibliothèque.** Un seul chemin : `refresh()` (`commands/library.rs`), sérialisé par un verrou,
+appelé par le thread de démarrage (`first_scan`) et par `rescan` (retour de fenêtre, au plus une fois toutes
+les 30 s). Il collecte (`collect_scan` → `scan::steam_installed`, `scan::epic_installed`, `stores::installed`,
+`stores::disk_games`…), applique (`apply_scan`) puis conserve un `ScanOutcome` : un rapport par source
+(`complete`, `unavailable`, `partial`, `error`), les avertissements et l'erreur éventuelle. `rescan` renvoie ce
+rapport ; `scan_last` relit celui du démarrage ; l'interface signale par un toast les sources `partial`/`error`
+(les avertissements vont dans la console).
+
+Une source `partial` ou `error` interdit le balayage `installed = 0` des magasins concernés et le nettoyage
+des jeux disparus ; une source `unavailable` (magasin non installé) reste balayable. Le nettoyage est aussi
+ignoré si le scan disque est incomplet (budget de 8 s, plafond de fichiers, lecture en échec) ou si les jeux
+ajoutés à la main n'ont pas pu être mis à jour. Le journal `installations.jsonl` du nouveau client Epic ne
+donne que l'`artifactId` : il est rapproché de l'`appName` (bibliothèque locale, puis catalogue) pour le
+lancement, la fiche et la possession ; un ancien `artifactId` déjà en base est remplacé sans doublon.
+
 ## Ajouter un magasin
 
-1. **Détection** : `src-tauri/src/stores.rs`, une fonction qui renvoie les jeux trouvés, appelée dans `installed()` ;
-   ajouter le nom dans `DETECTED` (et dans `failed` si la lecture peut échouer). Où le magasin range ses jeux : `docs/sources-de-jeux.md`.
+1. **Détection** : `src-tauri/src/stores.rs`, une fonction qui renvoie les jeux trouvés et un `SourceReport`
+   (`complete` / `unavailable` / `partial` / `error`), appelée dans `installed()` ;
+   ajouter le nom dans `DETECTED` (chaque magasin de `DETECTED` doit avoir un rapport ; sans sous-détecteur
+   présent, il est `unavailable`). Où le magasin range ses jeux : `docs/sources-de-jeux.md`.
    Pour une bibliothèque **possédée** (non installée) : un module dédié comme `gog.rs`, `heroic.rs` ou `itch.rs`,
    appelé dans `collect_scan` / `apply_scan` (`src-tauri/src/commands/library.rs`) via `scan::sync_owned`.
    Une nouvelle source de jaquette doit aussi être ajoutée à la liste blanche d'hôtes de la CSP

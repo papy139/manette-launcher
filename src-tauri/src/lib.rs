@@ -73,15 +73,8 @@ fn init_db(app: &tauri::App) -> Result<(rusqlite::Connection, bool), Box<dyn std
 }
 
 fn first_scan(app: tauri::AppHandle, fresh: bool) {
-    let result = collect_scan();
-    {
-        let db = app.state::<Db>();
-        let mut conn = db.conn();
-        apply_scan(&mut conn, result);
-        if fresh {
-            let _ = conn.execute_batch("UPDATE games SET added_at = NULL; UPDATE game_sources SET installed_at = NULL;");
-        }
-    }
+    // Même chemin que `rescan` (verrou, rapport, erreurs) ; le rapport est relu par `scan_last`.
+    let _ = refresh(&app, fresh);
     let _ = app.emit("games-changed", ());
 }
 
@@ -163,6 +156,7 @@ pub fn run() {
             commands::library::est_size_batch,
             commands::steam::translate,
             commands::library::rescan,
+            commands::library::scan_last,
             commands::stats::stats,
             commands::play::set_autostart,
             commands::library::set_hidden,

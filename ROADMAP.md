@@ -1,6 +1,6 @@
 # Feuille de route — Manette Launcher
 
-Idées validées et chantiers indépendants. Dernière mise à jour : 14/12/2026.
+Idées validées et chantiers indépendants. Dernière mise à jour : 15/12/2026.
 
 ## Livré
 
@@ -12,6 +12,10 @@ Idées validées et chantiers indépendants. Dernière mise à jour : 14/12/2026
 - **Bibliothèque possédée** : Steam (API), Epic (cache local et Heroic), Ubisoft Connect, itch.io
   (clé API), GOG (GOG Galaxy et Heroic), Amazon Games (Heroic).
 - **Bac à sable** des magasins (`bun run sandbox`, `MANETTE_SANDBOX`) et menu **Clés API**.
+- **Fiabilité du scan (lot L1-1)** : rapport par source (lue / absente / partielle / erreur) renvoyé à
+  l'interface ; un scan partiel ne remet plus `installed` à zéro ni ne nettoie les jeux disparus ;
+  scan sérialisé et chemin unique démarrage/rescan ; Epic : `artifactId` rapproché de `appName` ;
+  tests « machine réelle » isolés (`#[ignore]`).
 
 ## À faire
 
@@ -30,11 +34,12 @@ Les sections 1 et 2 étaient déjà dans la feuille de route ; les sections 3 à
 
 ### 3. Fiabilité du scan et observabilité
 
-- Résultat par source (absent / illisible / erreur) au lieu d'une liste vide, journal des échecs et
-  état de fraîcheur par source.
-- Imports possédés (Heroic, GOG, itch.io) réconciliés sans retirer un jeu sur une lecture partielle.
-- Modèle de données consolidé : registre unique des magasins, type unique de jeu possédé, source de
-  vérité du temps de jeu.
+- Reste de L1 : identité stable (identifiant possédé + emplacement séparés), suppression non
+  destructive (favoris, notes, art, temps conservés), registre unique des magasins ; imports possédés
+  (Heroic, GOG, itch.io) réconciliés sans retirer un jeu sur une lecture partielle.
+- Journal fichier, état de fraîcheur et de dernière erreur par source (le rapport de scan existe
+  désormais côté interface).
+- Modèle de données consolidé : type unique de jeu possédé, source de vérité du temps de jeu.
 
 ### 4. Outillage et sécurité
 
