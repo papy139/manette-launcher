@@ -9,7 +9,6 @@ const HERO: &str = "types=static&mimes=image/jpeg,image/png";
 
 static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// Un appel à l'API, en respectant une petite pause entre deux requêtes.
 fn api(url: &str, key: &str) -> Option<Value> {
     {
         let mut last = LAST_REQUEST.lock().ok()?;
@@ -30,17 +29,14 @@ fn first_url(url: &str, key: &str) -> Option<String> {
     v["data"].as_array()?.iter().find_map(|i| i["url"].as_str().filter(|u| u.starts_with("https://")).map(str::to_string))
 }
 
-/// Une clé SteamGridDB : 32 caractères hexadécimaux.
 pub fn valid_key(key: &str) -> bool {
     key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Vérifie que SteamGridDB accepte la clé.
 pub fn check(key: &str) -> bool {
     api(&format!("{API}/search/autocomplete/portal"), key).is_some_and(|v| v["success"].as_bool() == Some(true))
 }
 
-/// Illustration d'un jeu trouvée par son nom : clé de cache et images.
 pub fn art(key: &str, name: &str) -> Option<(String, XboxArt)> {
     let v = api(&format!("{API}/search/autocomplete/{}", enc(name)), key)?;
     let want = core_name(name);

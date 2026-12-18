@@ -43,7 +43,6 @@ export function TopBar() {
     return () => clearInterval(t);
   }, [h24]);
 
-  // Onglets atteignables au d-pad : « haut » en butée dans un écran, puis gauche/droite + A.
   useEffect(() => {
     if (!tabsFocus) return;
     const prev = getInputScope();
@@ -75,7 +74,6 @@ export function TopBar() {
 
   const section = screen === "page" ? from : screen;
   const go = (s: Section) => {
-    // Un clic souris quitte le mode « onglets » (sinon le scope « tabs » resterait actif).
     if (tabsFocus) useStore.getState().setTabsFocus(false);
     if (screen !== s) {
       SFX.rail();

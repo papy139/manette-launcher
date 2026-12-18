@@ -1,7 +1,3 @@
-//! Chemins de l'environnement Windows, avec un mode « bac à sable » pour vérifier les
-//! magasins sans les installer : `MANETTE_SANDBOX` pointe vers un faux PC (AppData,
-//! ProgramData, Program Files) et la base de données y est séparée de la vraie.
-
 use std::path::PathBuf;
 
 pub fn root() -> Option<PathBuf> {
@@ -64,7 +60,6 @@ pub fn program_files() -> Vec<PathBuf> {
     program_files_in(&root())
 }
 
-/// Base de données du bac à sable ; `None` = la base habituelle de l'application.
 pub fn db_path() -> Option<PathBuf> {
     db_path_in(&root())
 }
@@ -82,7 +77,6 @@ mod tests {
         assert_eq!(programdata_in(&root), r.join("ProgramData"));
         assert_eq!(program_files_in(&root), vec![r.join("Program Files"), r.join("Program Files (x86)")]);
         assert_eq!(db_path_in(&root), Some(r.join("library.db")));
-        // Hors bac à sable : la base reste celle de l'application.
         assert_eq!(db_path_in(&None), None);
     }
 }

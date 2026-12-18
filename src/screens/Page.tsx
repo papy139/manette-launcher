@@ -124,8 +124,6 @@ export function Page() {
     setLong(!!el && el.scrollHeight > el.clientHeight + 2);
   }, [desc, game?.id, visible]);
 
-  // La description prend tout l'espace vertical libre : si le jeu n'a ni captures ni tags,
-  // le texte s'affiche en entier au lieu d'être coupé à six lignes.
   const mainRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const main = mainRef.current;
@@ -133,8 +131,6 @@ export function Page() {
     if (!main || !el) return;
     const fit = () => {
       if (!el.isConnected) return;
-      // On mesure les autres blocs : leurs hauteurs plus les espaces de la colonne. Ce qui reste
-      // revient à la description (la marge automatique des boutons absorbe simplement le surplus).
       const kids = [...main.children].filter((c) => c !== el);
       let fixed = 0;
       for (const k of kids) fixed += k.getBoundingClientRect().height;
@@ -329,7 +325,6 @@ export function Page() {
           ["?", "? ??", false],
         ]
       : [
-          // Layout universel : ces cases existent pour toutes les fiches, avec « — » quand l'info manque.
           stat(
             game.playtime >= 3600 ? `${Math.round(game.playtime / 3600)} h` : game.playtime > 0 ? "< 1 h" : known ? "0 h" : NA,
             game.playtime ? "Jouées" : "Jamais lancé",

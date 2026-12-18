@@ -904,6 +904,7 @@ const runDisplay = async (cdp) => {
   return problems;
 };
 
+if (process.argv.includes("--traductions")) process.exit(missing.size ? 1 : 0);
 const cdp = await connect();
 if (!cdp) {
   console.log("\n=== Affichage ===");

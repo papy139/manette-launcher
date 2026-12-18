@@ -14,7 +14,6 @@ export function openStorePage(g: Game, store?: string): void {
   SFX.ok();
   invoke<boolean>("open_store", { gameId: g.id, store }).then(
     (wait) => {
-      // Epic doit démarrer : message dédié. Sinon on annonce simplement le magasin ouvert.
       toast(wait ? t("Epic Games s'ouvre, patiente un instant…") : nom ? t("{store} s'ouvre…", { store: nom }) : t("Page du magasin ouverte"));
     },
     () => toast(t("Impossible d'ouvrir la page du magasin")),

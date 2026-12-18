@@ -1,6 +1,3 @@
-//! Bibliothèque possédée d'itch.io, lue via son API serveur
-//! (`https://api.itch.io/profile/owned-keys`, clé API personnelle de l'utilisateur).
-
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 
@@ -34,14 +31,12 @@ pub struct Owned {
 
 #[derive(Deserialize)]
 struct Page {
-    // L'API renvoie `{}` au lieu de `[]` quand une liste est vide.
     #[serde(default, deserialize_with = "list_or_empty")]
     owned_keys: Vec<KeyRow>,
     #[serde(default, deserialize_with = "list_or_empty")]
     errors: Vec<String>,
 }
 
-/// Accepte une liste JSON, un objet vide (`{}`) ou `null` comme liste vide.
 fn list_or_empty<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -67,15 +62,12 @@ struct Game {
     classification: Option<String>,
 }
 
-/// Une page lue : les jeux gardés et le nombre d'entrées brutes de la page
-/// (pour ne pas confondre « page pleine d'assets » et « page vide »).
 #[derive(Debug, PartialEq)]
 pub struct PageRead {
     pub games: Vec<Owned>,
     pub raw: usize,
 }
 
-/// Lit une page de l'API itch.io et en extrait les jeux (pas les assets ni les bandes-son).
 pub fn parse_page(body: &str) -> Result<PageRead, String> {
     let page: Page = serde_json::from_str(body).map_err(|_| "Réponse itch.io illisible".to_string())?;
     if !page.errors.is_empty() {
@@ -108,13 +100,10 @@ fn get_page(key: &str, page: u32) -> Result<String, String> {
     r.body_mut().read_to_string().map_err(|_| "Réponse itch.io illisible".to_string())
 }
 
-/// Toute la bibliothèque possédée (toutes les pages), sans doublons.
 pub fn fetch_owned(key: &str) -> Result<Vec<Owned>, String> {
     let mut all: Vec<Owned> = Vec::new();
     for page in 1..=MAX_PAGES {
         let read = parse_page(&get_page(key, page)?)?;
-        // Une page sans entrée brute est la fin de la liste : une page pleine
-        // d'assets (aucun jeu retenu) ne doit pas arrêter la lecture.
         if read.raw == 0 {
             break;
         }
@@ -127,10 +116,7 @@ pub fn fetch_owned(key: &str) -> Result<Vec<Owned>, String> {
     Ok(all)
 }
 
-/// Enregistre les jeux possédés dans la bibliothèque et leurs jaquettes.
-/// Renvoie (nouveaux jeux, total possédé lu).
 pub fn store(conn: &mut Connection, owned: &[Owned]) -> Result<usize, String> {
-    // Un jeu déjà détecté installé (même nom) ne doit pas créer de doublon.
     let installed: std::collections::HashSet<String> = conn
         .prepare("SELECT g.norm FROM game_sources s JOIN games g ON g.id = s.game_id WHERE s.store = 'itch.io' AND s.installed = 1")
         .and_then(|mut st| st.query_map([], |r| r.get::<_, String>(0))?.collect())
@@ -178,7 +164,6 @@ mod tests {
         let empty = parse_page(r#"{"owned_keys":[]}"#).unwrap();
         assert!(empty.games.is_empty());
         assert_eq!(empty.raw, 0);
-        // Page pleine d'assets : aucune entrée retenue, mais la page n'est pas vide.
         let assets = parse_page(r#"{"owned_keys":[{"game":{"id":4,"title":"Pack","classification":"assets"}}]}"#).unwrap();
         assert!(assets.games.is_empty());
         assert_eq!(assets.raw, 1);
@@ -186,7 +171,6 @@ mod tests {
 
     #[test]
     fn page_vide_en_objet_et_erreurs() {
-        // L'API renvoie un objet vide au lieu d'une liste dès qu'il n'y a plus rien.
         for body in [r#"{"page":2,"per_page":500,"owned_keys":{}}"#, r#"{"owned_keys":[]}"#, r#"{"owned_keys":null}"#, r#"{}"#] {
             let read = parse_page(body).unwrap_or_else(|e| panic!("{body} : {e}"));
             assert!(read.games.is_empty(), "{body}");

@@ -73,7 +73,6 @@ fn init_db(app: &tauri::App) -> Result<(rusqlite::Connection, bool), Box<dyn std
 }
 
 fn first_scan(app: tauri::AppHandle, fresh: bool) {
-    // Même chemin que `rescan` (verrou, rapport, erreurs) ; le rapport est relu par `scan_last`.
     let _ = refresh(&app, fresh);
     let _ = app.emit("games-changed", ());
 }

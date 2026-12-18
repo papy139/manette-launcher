@@ -20,7 +20,6 @@ const span = (sec: number) => (sec >= 3600 ? `${hours(sec)} h` : `${minutes(sec)
 const pct = (p: number) => (p > 0 ? `${p} %` : "< 1 %");
 const hueOf = (name: string) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
 
-/** Icône de magasin : logo officiel, à défaut un pictogramme plutôt qu'une initiale. */
 const FALLBACK_ICON: Record<string, keyof typeof ICONS> = { Inconnu: "flag", Xbox: "pad", "Amazon Games": "tag", "Steam Shortcuts": "key" };
 
 function StoreIcon({ store }: { store: string }) {
@@ -36,7 +35,6 @@ function StoreIcon({ store }: { store: string }) {
   return <i className="ic">{ICONS[FALLBACK_ICON[store] ?? "key"]}</i>;
 }
 
-/** Vignette : la jaquette si elle existe, sinon une pastille colorée avec l'initiale. */
 function Thumb({ game, name }: { game: Game; name: string }) {
   const src = gameArt(game, "library_capsule");
   const [broken, setBroken] = useState(false);
@@ -90,7 +88,6 @@ export function Stats() {
   const latest = useRef({ hi, top, pick });
   latest.current = { hi, top, pick };
 
-  // Revenir depuis une fiche (ou rouvrir l'écran) doit retomber sur le jeu choisi.
   useEffect(() => {
     if (!data || !top.length) return;
     const i = top.findIndex((g) => g.id === picked.current);

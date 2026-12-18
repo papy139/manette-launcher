@@ -76,7 +76,6 @@ export const claim = (g: Game) => {
   );
 };
 const freeKey = (f: FreeGame) => `${f.store}:${freeCore(f.title) || f.title}`;
-/** Tableau vide stable : sans offre gratuite, l'accueil ne doit pas être recalculé toutes les 30 s. */
 const NO_FREE_ITEMS: Item[] = [];
 export const hideFree = (g: Game) => {
   const s = useStore.getState();
@@ -108,7 +107,6 @@ export function Home() {
     const id = window.setInterval(() => setToday(new Date().toDateString()), 600_000);
     return () => clearInterval(id);
   }, []);
-  // L'heure ne sert qu'aux offres gratuites : sans offre, inutile de re-rendre l'accueil.
   useEffect(() => {
     if (!showEpicFree || !free.length) return;
     setNow(Date.now());
@@ -118,15 +116,12 @@ export function Home() {
   useEffect(() => {
     if (showEpicFree) invoke<FreeGame[]>("free_games").then(setFree, () => {});
   }, [showEpicFree, today]);
-  // Rafraîchit la possession réelle (le jeu disparaît quand il est bien dans la bibliothèque).
   useEffect(() => {
     if (!showEpicFree || !visible) return;
     const id = window.setInterval(() => invoke<FreeGame[]>("free_games").then(setFree, () => {}), 600_000);
     return () => clearInterval(id);
   }, [showEpicFree, visible]);
   const [roll, setRoll] = useState(0);
-  // Les jeux gratuits dépendent de l'heure (date de fin) ; les rangées non : on sépare les deux
-  // pour ne pas reconstruire tout l'accueil toutes les 30 secondes.
   const freeItems = useMemo<Item[]>(() => {
     if (!showEpicFree || !free.length) return NO_FREE_ITEMS;
     const owned = new Set<string>();
@@ -154,16 +149,12 @@ export function Home() {
                 : f.store === "Steam"
                   ? t("Temps limité")
                   : t("Jusqu'au {d} à {h}", { d: day(f.until), h: hour(f.until) });
-        // Choix assumé (cf. commit « offres possédées ou inaccessibles masquées ») : les offres
-        // déjà obtenues ou dont le jeu de base manque ne sont pas affichées dans le rail.
         return { f, why, tag: has || !live || lacks ? ("dim" as const) : undefined, keep: !has && !lacks };
       })
       .filter((x) => x.keep)
       .map(({ f, why, tag }, i) => ({ game: asGame({ ...f, owned: false }, i), why, tag }));
   }, [games, showEpicFree, free, freeHidden, now]);
 
-  // Rangées « éditoriales » : indépendantes de l'heure ; `today` ne les rafraîchit qu'une fois
-  // par jour (le seed « Pour ce soir » change à minuit).
   const baseRows = useMemo(
     () =>
       buildRows(games, daySeed(new Date()), Date.now() / 1000, roll)

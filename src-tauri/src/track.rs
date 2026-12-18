@@ -38,7 +38,6 @@ struct Install {
     parent_installation_id: String,
 }
 
-/// Dossier d'installation par nom d'application Epic, `.item` (ancien) et journal (nouveau client).
 fn epic_dirs(data: &Path) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
     for sub in [r"import-scan\v1-items", "Manifests"] {
@@ -154,7 +153,6 @@ pub fn start(app: tauri::AppHandle, data: PathBuf) {
         let mut active: HashSet<(i64, String)> = HashSet::new();
         let mut opened: HashMap<(i64, String), i64> = HashMap::new();
         {
-            // Une session laissée ouverte (app fermée en jouant) est bornée à 6 h.
             let state = app.state::<crate::Db>();
             let conn = state.conn();
             let _ = conn.execute(

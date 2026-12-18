@@ -251,7 +251,6 @@ pub(crate) fn remove_game(db: State<Db>, game_id: i64) -> Result<(), String> {
     scan::remove_manual(&mut conn, game_id).map_err(|e| e.to_string())
 }
 
-/// Rapport du dernier scan (conservé pour `scan_last`, renvoyé par `rescan`).
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ScanOutcome {
@@ -263,8 +262,6 @@ pub(crate) struct ScanOutcome {
 }
 
 static LAST_SCAN: std::sync::Mutex<Option<ScanOutcome>> = std::sync::Mutex::new(None);
-/// Sérialise les scans : le thread de démarrage et `rescan` (focus) ne doivent pas lire
-/// en même temps les détecteurs globaux (budget disque, cache d'exécutables).
 static SCAN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub(crate) struct ScanResult {
@@ -280,9 +277,6 @@ pub(crate) struct ScanResult {
     gog: Vec<gog::Owned>,
 }
 
-/// Magasins à ne pas balayer (`installed = 0`) ni nettoyer quand une source est incomplète.
-/// « Registre Windows » couvre les magasins détectés via le registre de désinstallation ;
-/// une lecture partielle de Heroic peut aussi masquer des installations GOG.
 pub(crate) fn blocked_stores(sources: &[scan::SourceReport]) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = vec![];
     for r in sources.iter().filter(|r| r.status.blocks_sweep()) {
@@ -298,11 +292,9 @@ pub(crate) fn blocked_stores(sources: &[scan::SourceReport]) -> Vec<&'static str
 }
 
 pub(crate) fn collect_scan() -> ScanResult {
-    // En bac à sable : pas de Steam ni de disques réels, seulement les fixtures.
     let simulated = crate::paths::active();
     let mut sources: Vec<scan::SourceReport> = vec![];
     let mut found = if simulated {
-        // En bac à sable, Steam (registre, bibliothèques réelles) n'est pas lu.
         sources.push(scan::SourceReport::unavailable("Steam"));
         vec![]
     } else {
@@ -353,8 +345,6 @@ pub(crate) fn collect_scan() -> ScanResult {
         if complet {
             sources.push(scan::SourceReport::complete("Dossier"));
         } else {
-            // Scan interrompu (budget, plafond ou lecture en échec) : on ne conclura pas que
-            // les jeux « Dossier » ont disparu.
             sources.push(scan::SourceReport::partial("Dossier", "scan des disques incomplet (budget, plafond ou lecture en échec)"));
         }
     }
@@ -404,9 +394,7 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) -> 
     s.found.retain(|f| {
         f.store != "Dossier" || !f.dir.as_ref().is_some_and(|d| manual.iter().any(|m| m.starts_with(&format!("{}\\", d.to_lowercase()))))
     });
-    // Étape critique : sans elle, ni balayage fiable ni nettoyage.
     scan::sync_installed(conn, &s.found, &s.failed).map_err(|e| format!("Détection des jeux installés impossible : {e}"))?;
-    // Flags des jeux ajoutés à la main : dans une transaction ; un échec interdit le nettoyage.
     let manual_ok = (|| -> rusqlite::Result<()> {
         let paths: Vec<(i64, String)> = conn
             .prepare("SELECT rowid, store_id FROM game_sources WHERE store = 'Manuel'")?
@@ -447,7 +435,6 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) -> 
     if let Err(e) = scan::sync_owned(conn, "Ubisoft Connect", &s.ubisoft) {
         warnings.push(format!("Lecture de la bibliothèque Ubisoft impossible : {e}"));
     }
-    // Heroic : caches locaux Epic/GOG/Amazon (aucune clé).
     for store in ["Epic", "GOG", "Amazon Games"] {
         let pairs: Vec<(String, String)> = s.heroic.iter().filter(|o| o.store == store).map(|o| (o.id.clone(), o.name.clone())).collect();
         if pairs.is_empty() {
@@ -458,7 +445,6 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) -> 
         }
     }
     heroic::save_covers(conn, &s.heroic);
-    // GOG Galaxy : bibliothèque lue dans sa base locale (aucune clé).
     if !s.gog.is_empty() {
         let pairs: Vec<(String, String)> = s.gog.iter().map(|o| (o.id.clone(), o.name.clone())).collect();
         if let Err(e) = scan::sync_owned(conn, "GOG", &pairs) {
@@ -469,8 +455,6 @@ pub(crate) fn apply_scan(conn: &mut rusqlite::Connection, mut s: ScanResult) -> 
     Ok(ScanOutcome { changed, sources, warnings, error: None })
 }
 
-/// Un seul chemin de scan : verrouillé, il collecte puis applique et conserve le rapport.
-/// `fresh` marque les jeux du premier lancement comme « non nouveaux ».
 pub(crate) fn refresh(app: &tauri::AppHandle, fresh: bool) -> ScanOutcome {
     let _guard = SCAN_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let result = collect_scan();
@@ -506,7 +490,6 @@ pub(crate) async fn rescan(app: tauri::AppHandle) -> Result<ScanOutcome, String>
     tauri::async_runtime::spawn_blocking(move || refresh(&handle, false)).await.map_err(|e| e.to_string())
 }
 
-/// Dernier rapport de scan (démarrage ou rescan), pour l'afficher côté interface.
 #[tauri::command(async)]
 pub(crate) fn scan_last() -> Option<ScanOutcome> {
     LAST_SCAN.lock().ok().and_then(|g| g.clone())

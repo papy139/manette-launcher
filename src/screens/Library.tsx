@@ -70,7 +70,6 @@ export function Library({ fav = false }: { fav?: boolean }) {
     [visible, games, filter, sort, desc, stores, kinds, modes, length, pad],
   );
   const counts = useMemo(() => (sortOpen ? countsOf(games) : null), [sortOpen, games]);
-  // Préchauffage en tâche de fond : la première ouverture du menu est déjà instantanée.
   useEffect(() => {
     if (!games.length) return;
     const warm = () => void countsOf(games);
@@ -131,7 +130,6 @@ export function Library({ fav = false }: { fav?: boolean }) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
-    // Le composant ne rend rien quand il est masqué (voir plus bas) : rien à mesurer.
     if (!visible) return;
     const el = wrapRef.current;
     if (!el) return;
@@ -340,8 +338,6 @@ export function Library({ fav = false }: { fav?: boolean }) {
     setScrollSel(n);
   };
 
-  // Une seule instance rendue à la fois (Bibliothèque / Favoris partagent les mêmes IDs DOM).
-  // Les deux composants restent montés : leur état (filtre, sélection, défilement) est conservé.
   if (!visible) return null;
 
   return (

@@ -338,8 +338,6 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 .stat b svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.4; vertical-align: -.1em; }
 .stat.warn b { color: #facc15; }
 .newTag { position: absolute; left: .4rem; top: .4rem; z-index: 2; padding: .15rem .45rem; font: 900 .62rem var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: #06060a; background: var(--accent); pointer-events: none; }
-/* Sans captures : le bloc reste affiché (état vide compact), mais la colonne de texte
-   récupère la place des vignettes. Les boutons descendent donc un peu sur ces fiches. */
 #page.noShots #pMain { bottom: calc(var(--safe-y) + 4.8rem); }
 #page.noShots #pShots { display: flex; align-items: baseline; gap: .9rem; }
 #page.noShots #pShots .label { margin-bottom: 0; }
@@ -349,8 +347,6 @@ body[data-input="mouse"] .chip:not(.on):hover { color: var(--ink); background: r
 .shot { flex: 0 0 auto; height: 10vh; aspect-ratio: 16 / 9; background: #111 center / cover no-repeat; filter: brightness(.55) saturate(.6); cursor: pointer;
   transition: transform var(--t-focus) var(--ease), opacity 160ms linear, box-shadow var(--t-focus) var(--ease), filter var(--t-focus) linear; }
 .shot.sel { filter: none; transform: scale(1.08); box-shadow: var(--halo); }
-/* Succès Steam : une tuile de plus dans les chiffres du jeu. La rangée se resserre pour rester
-   dans la marge, y compris à 115 % d'échelle d'interface. */
 #pStats:has(.statAch) { gap: min(1.5rem, .95vw); }
 #pStats:has(.statAch) .stat b { font-size: min(1.15rem, 1.42vw); }
 #pStats:has(.statAch) .stat span { font-size: min(.66rem, .8vw); }
@@ -375,8 +371,6 @@ body.qm #qm { translate: 0 0; }
 .qi { display: flex; align-items: center; gap: 1rem; padding: .95rem 1rem; font-weight: 600; font-size: .95rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); cursor: pointer;
   transition: background-color var(--t-focus), color var(--t-focus), box-shadow var(--t-focus); }
 .qi .val { margin-left: auto; display: flex; align-items: center; gap: .6rem; white-space: nowrap; flex: none; }
-/* Libellé de ligne : peut se replier sur deux lignes aux échelles élevées ou en fenêtre
-   étroite (sinon la ligne déborde du panneau, mesuré à 115 % sur 1024×576). */
 .qi > span:not(.val):not(.qiArt):not(.qiName) { min-width: 0; overflow-wrap: anywhere; }
 .qi.sel { background: rgba(255,255,255,.08); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
 .qi.sub { padding-left: 2.4rem; font-size: .82rem; }
@@ -681,7 +675,6 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 
 #crash { position: fixed; inset: 0; display: grid; place-items: center; font: 600 1.6rem var(--f-text); color: var(--ink); background: var(--bg); }
 
-/* --- Statistiques --- */
 #stats { display: flex; flex-direction: column; gap: .75rem; height: 100vh; padding: calc(var(--safe-y) + 3.6rem) var(--safe-x) calc(var(--safe-y) + 4.4rem); overflow: hidden;
   background: radial-gradient(62rem 32rem at 84% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
               radial-gradient(50rem 28rem at 6% 110%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%); }
@@ -737,7 +730,6 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .stEmpty { color: var(--ink-3); font-weight: 600; }
 .stFoot { display: flex; align-items: center; gap: .5rem; color: var(--ink-3); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .stFoot svg { width: .95rem; height: .95rem; }
-/* --- Spacewar --- */
 .swArt { display: block; width: 100%; height: 100%; background: #05060a; }
 #scan { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(3, 4, 6, .94); }
 .scBox { width: min(44rem, 78vw); padding: 1.2rem 1.4rem 1rem; border: 1px solid rgba(125, 255, 176, .22); background: #05070a;
@@ -749,11 +741,9 @@ body[data-input="mouse"] .srKey:not(.sel):hover { background: rgba(255,255,255,.
 .scPix i { position: absolute; top: -2rem; width: .4rem; height: .4rem; animation: scFall 1.8s linear both; }
 @keyframes scIn { from { opacity: 0; translate: 0 .25rem; } to { opacity: 1; translate: none; } }
 @keyframes scFall { from { translate: 0 -4vh; rotate: 0deg; } to { translate: 0 108vh; rotate: 200deg; } }
-/* --- Accessibilité & ergonomie --- */
 body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 #sections.keyfocus b.sel { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); }
 #sections.keyfocus { gap: 1.2rem; }
-/* --- Diagnostics --- */
 .diag { display: flex; flex-direction: column; gap: .8rem; max-height: 62vh; overflow-y: auto; scrollbar-width: none; }
 .diag::-webkit-scrollbar { display: none; }
 .diagNote { color: var(--ink-3); font-size: .78rem; line-height: 1.5; max-width: 34rem; }
@@ -767,7 +757,6 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .diag li b { color: var(--accent); }
 .diagBtns { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .4rem; }
 .diagSince { color: var(--ink-3); font-size: .7rem; }
-/* --- Statistiques : semaine, activité, profil --- */
 .stWeek { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1rem; }
 .stWeek .stPanel { padding: .7rem .85rem .75rem; gap: .4rem; }
 .stHeat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 6px); grid-auto-columns: 1fr; gap: .14rem; }

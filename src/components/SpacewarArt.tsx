@@ -1,6 +1,5 @@
 import { useId } from "react";
 
-/** Jaquette maison de Spacewar : les deux vaisseaux de 1962 autour d'une étoile. */
 const STARS: [number, number, number][] = [
   [48, 96, 1],
   [132, 152, 1.4],
@@ -51,17 +50,14 @@ export function SpacewarArt() {
       ))}
       <circle cx="300" cy="470" r="120" fill={`url(#${glow})`} />
       <circle cx="300" cy="470" r="6" fill="#fff" />
-      {/* vaisseau "aiguille" */}
       <g stroke="#e8eeff" strokeWidth="5" fill="none" strokeLinejoin="round">
         <path d="M300 214 L315 268 L285 268 Z" />
         <path d="M300 190 L300 214" />
       </g>
-      {/* vaisseau "coin" */}
       <g stroke="#e8eeff" strokeWidth="5" fill="none" strokeLinejoin="round">
         <path d="M168 636 L228 656 L196 704 Z" />
         <path d="M168 636 L150 652" />
       </g>
-      {/* torpilles */}
       {[
         [300, 300],
         [300, 336],

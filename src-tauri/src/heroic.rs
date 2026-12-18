@@ -1,17 +1,11 @@
-//! Bibliothèque possédée lue dans les caches locaux de Heroic Games Launcher
-//! (`%APPDATA%\heroic\store_cache\*_library.json`). Aucune clé n'est nécessaire :
-//! Heroic doit simplement avoir été connecté et avoir rafraîchi sa bibliothèque.
-
 use serde_json::Value;
 use std::path::Path;
 
-/// Un jeu possédé d'après Heroic (Epic/legendary, GOG, Amazon/nile).
 #[derive(Debug, PartialEq, Clone)]
 pub struct Owned {
     pub store: &'static str,
     pub id: String,
     pub name: String,
-    /// Clé de la table `epic_meta` utilisée par la requête des jeux pour la jaquette.
     pub art_key: String,
     pub cover_tall: Option<String>,
     pub cover_wide: Option<String>,
@@ -28,7 +22,6 @@ fn text(v: &Value) -> &str {
     v.as_str().map(str::trim).unwrap_or_default()
 }
 
-/// N'accepte qu'une image HTTPS d'un hôte autorisé par le CSP (aucune URL arbitraire en base).
 fn cover(url: &str) -> Option<String> {
     let u = url.trim();
     let rest = u.strip_prefix("https://")?;
@@ -53,7 +46,6 @@ fn covers(g: &Value) -> (Option<String>, Option<String>) {
 fn epic(base: &Path, out: &mut Vec<Owned>) {
     let Some(v) = read_json(&base.join(r"store_cache\legendary_library.json")) else { return };
     for g in v["library"].as_array().into_iter().flatten() {
-        // Les DLC sont des entrées séparées ; on ne garde que les jeux de base.
         if g["install"]["is_dlc"].as_bool() == Some(true) {
             continue;
         }
@@ -70,7 +62,6 @@ fn gog(base: &Path, out: &mut Vec<Owned>) {
     let Some(v) = read_json(&base.join(r"store_cache\gog_library.json")) else { return };
     for g in v["games"].as_array().into_iter().flatten() {
         let (id, name) = (text(&g["app_name"]), text(&g["title"]));
-        // Entrée technique des redistribuables GOG, jamais un jeu.
         if id.is_empty() || id == "gog-redist" || name.is_empty() {
             continue;
         }
@@ -98,7 +89,6 @@ fn amazon(base: &Path, out: &mut Vec<Owned>) {
     }
 }
 
-/// Lit les trois caches de Heroic (Epic, GOG, Amazon), sans doublons.
 pub fn read_owned(base: &Path) -> Vec<Owned> {
     let mut out = vec![];
     epic(base, &mut out);
@@ -109,12 +99,10 @@ pub fn read_owned(base: &Path) -> Vec<Owned> {
     out
 }
 
-/// Bibliothèque possédée de Heroic sur cette machine.
 pub fn owned() -> Vec<Owned> {
     crate::paths::appdata().map(|a| read_owned(&a.join("heroic"))).unwrap_or_default()
 }
 
-/// Range les jaquettes Heroic dans `epic_meta` sans écraser celles déjà connues.
 pub fn save_covers(conn: &rusqlite::Connection, owned: &[Owned]) {
     for o in owned {
         if o.cover_tall.is_none() && o.cover_wide.is_none() {
@@ -188,10 +176,8 @@ mod tests {
         assert_eq!(witcher.art_key, "gog:1207658930");
         assert_eq!(witcher.cover_tall.as_deref(), Some("https://images.gog-statics.com/t.jpg"));
         assert_eq!(witcher.cover_wide.as_deref(), Some("https://images-1.gog-statics.com/w.jpg"));
-        // Hôte inconnu : la jaquette est ignorée, le jeu reste importé.
         let enhanced = g.iter().find(|o| o.id == "1207658924").unwrap();
         assert_eq!((enhanced.cover_tall.as_deref(), enhanced.cover_wide.as_deref()), (None, None));
-        // DLC Epic et redistribuables GOG : jamais importés comme jeux.
         assert!(!g.iter().any(|o| o.id == "Dlc1" || o.id == "gog-redist"));
     }
 

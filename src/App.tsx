@@ -40,12 +40,9 @@ import { scanIssues, sourceLabel } from "./scan";
 import type { ScanOutcome } from "./types";
 
 let lastScan = Date.now();
-// Signatures du dernier bilan annoncé : le même rapport peut arriver par deux chemins
-// (recherche au montage puis `games-changed`, par exemple) sans être répété.
 let scanNotice = "";
 let scanWarnings = "";
 
-/** Annonce un rapport de scan : avertissements en console, toast si la détection est incomplète. */
 const announceScan = (report: ScanOutcome | null): void => {
   if (!report) return;
   const issues = scanIssues(report);
@@ -60,7 +57,6 @@ const announceScan = (report: ScanOutcome | null): void => {
       ? t("Détection partielle : {list}", { list: issues.sources.map(sourceLabel).join(", ") })
       : null;
   if (!message) {
-    // Rapport sain : un problème ultérieur devra de nouveau être signalé.
     scanNotice = "";
     return;
   }
@@ -69,7 +65,6 @@ const announceScan = (report: ScanOutcome | null): void => {
   useStore.getState().showToast(message);
 };
 
-/** Récupère le dernier rapport de scan s'il est prêt, puis l'annonce. Un rejet reste silencieux. */
 const reportScan = async (outcome: ScanOutcome | null = null): Promise<void> => {
   let report = outcome;
   if (!report) {
@@ -86,7 +81,6 @@ const rescan = async () => {
   lastScan = Date.now();
   const report = await invoke<ScanOutcome>("rescan").catch(() => null);
   if (!report) {
-    // Échec critique de la commande : aucun rapport à détailler.
     scanNotice = "";
     useStore.getState().showToast(t("La détection de la bibliothèque a échoué"));
   } else {
@@ -156,7 +150,6 @@ export default function App() {
     const offGames = listen("games-changed", () => {
       void loadGames().then(markLibLoad);
       void findSizes();
-      // Fin du scan de démarrage ou rescan externe : le rapport est prêt (ou pas encore).
       void reportScan();
     });
     const stopInput = startInput();
@@ -171,12 +164,8 @@ export default function App() {
     }
     loadGames().then(
       () => {
-        // Le scan de démarrage peut encore tourner : on lit son rapport sans bloquer.
         void reportScan();
-        // Succès Steam : synchro d'arrière-plan lancée tout de suite, indépendamment des
-        // mises à jour de métadonnées et d'images qui peuvent durer plusieurs minutes.
         void syncAchievements();
-        // Bibliothèque itch.io : synchronisation silencieuse si une clé est enregistrée.
         void invoke<number>("itch_sync")
           .then((n) => {
             if (n) reloadGamesLater();
@@ -243,8 +232,6 @@ export default function App() {
   const tabsFocus = useStore((s) => s.tabsFocus);
   useEffect(() => {
     if (tabsFocus) return;
-    // Ne libère que le scope des onglets : au premier lancement, Welcome a posé « welcome »
-    // dans son propre effet (exécuté avant celui-ci) et ne doit pas être écrasé.
     if (getInputScope() === "tabs") setInputScope(null);
   }, [tabsFocus]);
   const usageOn = useStore((s) => s.settings.telemetry);

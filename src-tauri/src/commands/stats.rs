@@ -3,30 +3,19 @@ use serde::Serialize;
 
 #[derive(Serialize, Debug, Default, PartialEq)]
 pub(crate) struct Stats {
-    /// Temps de jeu cumulé, en secondes.
     playtime: i64,
-    /// Jeux ayant au moins une seconde de jeu.
     played: i64,
-    /// Nombre de lancements comptés.
     launches: i64,
     installed: i64,
     library: i64,
-    /// Jeux touchés ces sept derniers jours.
     week: i64,
-    /// Temps par magasin, décroissant.
     stores: Vec<(String, i64)>,
-    /// Les jeux les plus joués : (id, nom, secondes).
     top: Vec<(i64, String, i64)>,
-    /// Sessions enregistrées (début/fin de jeu).
     plays: i64,
-    /// Durée moyenne d'une session, en secondes.
     avg_play: i64,
-    /// Plus longue session, en secondes.
     longest_play: i64,
-    /// Temps des sept derniers jours, puis des sept précédents.
     week_seconds: i64,
     prev_week_seconds: i64,
-    /// Activité des 365 derniers jours : (jour local AAAA-MM-JJ, secondes).
     days: Vec<(String, i64)>,
 }
 

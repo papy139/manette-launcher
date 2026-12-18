@@ -25,13 +25,9 @@ pub const DETECTED: [&str; 15] = [
     "Dossier",
 ];
 
-/// Magasins dont la détection dépend du registre de désinstallation : si sa lecture est
-/// partielle, le balayage `installed = 0` de ces magasins doit être bloqué.
 pub const UNINSTALL_STORES: [&str; 7] = ["EA app", "Battle.net", "Rockstar", "Legacy Games", "GOG", "Ubisoft Connect", "Riot"];
-/// Magasins touchés par Heroic : un fichier Heroic en échec peut aussi faire manquer des jeux GOG.
 pub const HEROIC_STORES: [&str; 2] = ["Heroic", "GOG"];
 
-/// Magasins de `DETECTED` dont `stores.rs` assure la détection (hors Steam, Epic et Dossier).
 const SCANNED_STORES: [&str; 12] = [
     "Ubisoft Connect",
     "GOG",
@@ -128,7 +124,6 @@ pub fn classify(e: &Entry) -> Option<Found> {
         .or_else(|| Some(location).filter(|l| !l.is_empty()).and_then(|l| best_exe(Path::new(l))))?;
     let own_dir = Path::new(&exe).parent().filter(|p| p.is_dir()).map(Path::to_path_buf);
     let dir = if location.is_empty() { own_dir } else { Some(PathBuf::from(location)) };
-    // Pour GOG, le fichier `goggame-<id>.info` donne le vrai nom du jeu, plus fiable que l'entrée Windows.
     let name = if store == "GOG" { dir.as_deref().and_then(gog_info_name).unwrap_or_else(|| name.to_string()) } else { name.to_string() };
     let mut out = found(store, exe, &name, dir.as_deref().unwrap_or(Path::new("")));
     if out.dir.as_deref() == Some("") {
@@ -137,7 +132,6 @@ pub fn classify(e: &Entry) -> Option<Found> {
     Some(out)
 }
 
-/// Éditeur Windows → magasin. Une seule table, testée, plutôt qu'une cascade de conditions.
 fn publisher_store(publisher: &str) -> Option<&'static str> {
     match publisher.trim() {
         "Electronic Arts" | "EA Swiss Sàrl" => Some("EA app"),
@@ -145,8 +139,6 @@ fn publisher_store(publisher: &str) -> Option<&'static str> {
         "Rockstar Games" => Some("Rockstar"),
         "Legacy Games" => Some("Legacy Games"),
         "GOG.com" | "GOG sp. z o.o." | "GOG" => Some("GOG"),
-        // Amazon n'est pas mappé par éditeur : ses jeux ont un identifiant produit
-        // (`amzn1...`) qui ne se lance qu'en URI, jamais par un chemin d'exécutable.
         _ => None,
     }
 }
@@ -199,9 +191,6 @@ fn named(p: &Path, want: &str) -> bool {
     n.len() >= 3 && !want.is_empty() && (want.contains(&n) || n.contains(want))
 }
 
-/// Lit les entrées de désinstallation Windows et rend leur état de lecture :
-/// une racine absente (`NotFound`) est normale, toute autre erreur rend le registre
-/// partiel (ou en erreur si aucune racine n'a pu être lue).
 fn uninstall_entries() -> (Vec<Entry>, SourceReport) {
     let roots = [
         (HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -264,7 +253,6 @@ pub fn gog_product(exe: &str) -> Option<String> {
     })
 }
 
-/// Schémas d'URI que l'app est autorisée à ouvrir.
 const SCHEMES: [&str; 10] =
     ["http", "https", "steam", "uplay", "amazon-games", "heroic", "com.epicgames.launcher", "ms-windows-store", "goggalaxy", "origin2"];
 
@@ -278,8 +266,6 @@ pub fn scheme_ok(uri: &str) -> bool {
         || RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT).open_subkey(scheme).is_ok_and(|k| k.get_raw_value("URL Protocol").is_ok())
 }
 
-/// Lit le registre GOG installé (`GOG.com\Games`). Clé absente = GOG non installé
-/// (`Unavailable`) ; toute autre erreur de lecture est une `Error`.
 fn gog() -> (Vec<Found>, SourceReport) {
     let root = match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\WOW6432Node\GOG.com\Games") {
         Ok(root) => root,
@@ -342,11 +328,9 @@ fn amazon_from(db: &Path) -> Option<Vec<Found>> {
             .ok()?;
         rows.collect::<rusqlite::Result<_>>().ok()
     };
-    // Amazon met à jour sa base pendant les téléchargements : on patiente, puis on lit une copie.
     read_db(db, read)
 }
 
-/// Lit `goggame-<id>.info` : identifiant GOG et nom du jeu.
 pub fn parse_gog_info(json: &str) -> Option<(String, String)> {
     let v: Value = serde_json::from_str(json).ok()?;
     let id = match v.get("gameId")? {
@@ -358,7 +342,6 @@ pub fn parse_gog_info(json: &str) -> Option<(String, String)> {
     Some((id, name))
 }
 
-/// Nom du jeu depuis le fichier `goggame-*.info` du dossier d'installation.
 fn gog_info_name(dir: &Path) -> Option<String> {
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
@@ -376,8 +359,6 @@ fn gog_info_name(dir: &Path) -> Option<String> {
     None
 }
 
-/// Racine des métadonnées Riot (`...\Riot Games\Metadata`).
-/// `Ok(None)` = racine absente (normal) ; `Err` = erreur de lecture.
 fn riot_metadata_root() -> std::io::Result<Option<PathBuf>> {
     let root = crate::paths::programdata().join(r"Riot Games\Metadata");
     match std::fs::read_dir(&root) {
@@ -387,8 +368,6 @@ fn riot_metadata_root() -> std::io::Result<Option<PathBuf>> {
     }
 }
 
-/// Lit une fiche de métadonnées Riot : (produit, patchline, dossier installé).
-/// Le nom du dossier sert de repli quand le JSON ne donne pas le produit.
 pub fn parse_riot_metadata(dir_name: &str, json: &str) -> Option<(String, String, String)> {
     let v: Value = serde_json::from_str(json).ok()?;
     let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
@@ -406,7 +385,6 @@ pub fn parse_riot_metadata(dir_name: &str, json: &str) -> Option<(String, String
         return None;
     }
     let dir = text("product_install_full_path").or_else(|| text("product_install_root")).or_else(|| text("patchline_install_full_path"))?;
-    // Le dossier doit être un chemin local absolu : jamais un relatif, jamais un partage réseau.
     let path = Path::new(&dir);
     if !path.is_absolute() || dir.starts_with(r"\\") {
         return None;
@@ -414,7 +392,6 @@ pub fn parse_riot_metadata(dir_name: &str, json: &str) -> Option<(String, String
     Some((product, patch, dir))
 }
 
-/// `RiotClientServices.exe` se trouve dans le dossier voisin « Riot Client ».
 fn riot_client(install: &Path) -> Option<PathBuf> {
     let mut dir = install.parent()?;
     for _ in 0..5 {
@@ -439,9 +416,6 @@ fn riot_name(product: &str) -> Option<String> {
     Some(name.to_string())
 }
 
-/// Jeux Riot lus dans les métadonnées (`ProgramData\Riot Games\Metadata`).
-/// Racine absente = normal (`Unavailable`) ; erreur de lecture = `Partial` (des jeux
-/// peuvent manquer, on ne conclut pas qu'ils ont disparu).
 fn riot_metadata_games() -> (Vec<Found>, SourceReport) {
     match riot_metadata_root() {
         Ok(Some(root)) => {
@@ -458,14 +432,11 @@ fn riot_metadata_games() -> (Vec<Found>, SourceReport) {
     }
 }
 
-/// Seam de test : les mêmes jeux, sans l'état de complétude (voir `riot_metadata_games_checked`).
 #[cfg(test)]
 fn riot_metadata_games_from(root: &Path) -> Vec<Found> {
     riot_metadata_games_checked(root).0
 }
 
-/// Lit les fiches de métadonnées Riot. Le booléen est faux si une lecture a échoué
-/// (entrée, sous-dossier, fiche illisible) : des jeux peuvent alors manquer.
 fn riot_metadata_games_checked(root: &Path) -> (Vec<Found>, bool) {
     let mut out = vec![];
     let mut complete = true;
@@ -510,7 +481,6 @@ fn riot_metadata_games_checked(root: &Path) -> (Vec<Found>, bool) {
             if !install.is_dir() {
                 continue;
             }
-            // Sans le client Riot, l'identifiant ne serait pas lançable : on n'ajoute rien.
             let Some(exe) = riot_client(install) else { continue };
             out.push(found("Riot", format!("{}|{product}|{patch}", exe.display()), &name, install));
         }
@@ -518,12 +488,10 @@ fn riot_metadata_games_checked(root: &Path) -> (Vec<Found>, bool) {
     (out, complete)
 }
 
-/// Sous-clés de `Blizzard Entertainment` qui ne sont pas des jeux.
 fn blizzard_key_ignored(name: &str) -> bool {
     matches!(name.to_ascii_lowercase().as_str(), "battle.net" | "agent" | "blizzard browser" | "blizzard error" | "blizzard entertainment")
 }
 
-/// Identifiants de contenu EA lus dans `__Installer\installerdata.xml`.
 pub fn parse_ea_content_ids(xml: &str) -> Vec<String> {
     let mut out = vec![];
     let mut rest = xml;
@@ -539,9 +507,6 @@ pub fn parse_ea_content_ids(xml: &str) -> Vec<String> {
     out
 }
 
-/// Jeux EA app installés : dossiers `EA Games\<jeu>\__Installer\installerdata.xml`.
-/// L'entrée de désinstallation ne suffit pas : l'EA app en crée de moins en moins.
-/// Dossier `EA Games` absent = normal ; `read_dir` en échec = `EA app` `Partial`.
 fn ea_games() -> (Vec<Found>, SourceReport) {
     let mut bases: Vec<PathBuf> = vec![];
     let mut failed: Vec<PathBuf> = vec![];
@@ -574,7 +539,6 @@ fn ea_games_from(bases: &[PathBuf]) -> Vec<Found> {
             if !dir.is_dir() {
                 continue;
             }
-            // Un vrai jeu EA porte au moins un identifiant de contenu dans son manifeste.
             let Ok(xml) = std::fs::read_to_string(&manifest) else { continue };
             if parse_ea_content_ids(&xml).is_empty() {
                 continue;
@@ -590,7 +554,6 @@ fn ea_games_from(bases: &[PathBuf]) -> Vec<Found> {
     out
 }
 
-/// Délai maximal du scan des disques : un disque réseau lent ne doit pas bloquer le démarrage.
 static SCAN_DEADLINE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 static SCAN_TRUNCATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -612,8 +575,6 @@ fn scan_truncated() -> bool {
     SCAN_TRUNCATED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Signale que le scan n'a pas pu tout lire (plafond ou lecture en échec) :
-/// un jeu absent du résultat ne peut pas être considéré comme disparu.
 fn mark_truncated() {
     SCAN_TRUNCATED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
@@ -622,8 +583,6 @@ fn scan_expired() -> bool {
     SCAN_DEADLINE.lock().ok().and_then(|d| *d).is_some_and(|t| std::time::Instant::now() > t)
 }
 
-/// Lit une base SQLite d'un client qui peut l'écrire en même temps : on patiente (`busy_timeout`),
-/// puis on lit une copie si la base reste verrouillée. La copie temporaire est toujours supprimée.
 fn read_db<R>(db: &Path, read: impl Fn(&rusqlite::Connection) -> Option<R>) -> Option<R> {
     let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
     if let Ok(conn) = rusqlite::Connection::open_with_flags(db, flags)
@@ -637,7 +596,6 @@ fn read_db<R>(db: &Path, read: impl Fn(&rusqlite::Connection) -> Option<R>) -> O
     if std::fs::copy(db, &tmp).is_err() {
         return None;
     }
-    // Une base en mode WAL n'est lisible qu'avec ses fichiers annexes.
     for suffix in ["-wal", "-shm"] {
         let src = PathBuf::from(format!("{}{suffix}", db.display()));
         if src.is_file() {
@@ -655,9 +613,6 @@ fn read_db<R>(db: &Path, read: impl Fn(&rusqlite::Connection) -> Option<R>) -> O
     out
 }
 
-/// Jeux Battle.net installés, repérés par le registre Blizzard (complète les entrées de désinstallation).
-/// Racines absentes : normal, Battle.net reste alimenté par le registre de désinstallation.
-/// Erreur de lecture d'une racine : `Battle.net` `Partial`.
 fn blizzard() -> (Vec<Found>, SourceReport) {
     let mut out = vec![];
     let mut read = 0usize;
@@ -772,8 +727,6 @@ fn xbox_content_dirs() -> HashMap<String, String> {
     out
 }
 
-/// Jeux Xbox : registre `GamingServices` + manifestes des paquets.
-/// Racine absente = Xbox absent (`Unavailable`) ; autre erreur = `Error` ; lue = `Complete`.
 fn xbox() -> (Vec<Found>, SourceReport) {
     let root = match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Root") {
         Ok(root) => root,
@@ -876,7 +829,6 @@ pub fn parse_ubisoft(raw: &[u8]) -> Vec<(String, String)> {
 
 pub fn ubisoft_owned() -> Vec<(String, String)> {
     let dir = if crate::paths::active() {
-        // Bac à sable : le lanceur est simulé au chemin d'installation habituel.
         crate::paths::program_files().into_iter().map(|p| p.join(r"Ubisoft\Ubisoft Game Launcher")).find(|p| p.is_dir())
     } else {
         RegKey::predef(HKEY_LOCAL_MACHINE)
@@ -914,7 +866,6 @@ pub fn best_exe(dir: &Path) -> Option<String> {
         let rd = match std::fs::read_dir(&d) {
             Ok(rd) => rd,
             Err(_) => {
-                // Un dossier illisible peut cacher l'exécutable principal du jeu.
                 mark_truncated();
                 continue;
             }
@@ -966,8 +917,6 @@ fn found(store: &'static str, id: String, name: &str, dir: &Path) -> Found {
     Found { store, id, name, dir: Some(dir.display().to_string()), ..Default::default() }
 }
 
-/// Jeux itch.io : base `butler.db`. Base absente = `Unavailable` ; présente et lue =
-/// `Complete` ; présente mais illisible/corrompue = `Error`.
 fn itch() -> (Vec<Found>, SourceReport) {
     let Some(base) = crate::paths::appdata() else { return (vec![], SourceReport::unavailable("itch.io")) };
     let db = base.join(r"itch\db\butler.db");
@@ -996,7 +945,6 @@ fn itch_from(db: &Path) -> Option<Vec<Found>> {
             .ok()?;
         rows.collect::<rusqlite::Result<_>>().ok()
     };
-    // itch.io verrouille sa base quand l'app tourne : on patiente, puis on lit une copie.
     let rows = read_db(db, read)?;
     Some(
         rows.into_iter()
@@ -1030,9 +978,6 @@ fn heroic() -> (Vec<Found>, SourceReport) {
     }
 }
 
-/// Traite les quatre sous-sources Heroic **indépendamment** : un fichier absent est normal,
-/// un fichier illisible ou invalide est signalé (`Partial`, avec le fichier en cause) sans
-/// annuler les autres. Base absente = `Unavailable` ; tout lu = `Complete`.
 fn heroic_from(base: &Path) -> (Vec<Found>, SourceReport) {
     if !base.is_dir() {
         return (vec![], SourceReport::unavailable("Heroic"));
@@ -1040,7 +985,6 @@ fn heroic_from(base: &Path) -> (Vec<Found>, SourceReport) {
     let mut out = vec![];
     let mut failed: Vec<&'static str> = vec![];
 
-    // 1. Legendary : objet { app: { title, install_path, is_dlc } }.
     const LEGENDARY: &str = r"legendaryConfig\legendary\installed.json";
     match read_json(&base.join(LEGENDARY)) {
         None => failed.push(LEGENDARY),
@@ -1058,7 +1002,6 @@ fn heroic_from(base: &Path) -> (Vec<Found>, SourceReport) {
         },
     }
 
-    // 2. GOG via Heroic : { installed: [ { appName, install_path, platform } ] }.
     const HEROIC_GOG: &str = r"gog_store\installed.json";
     match read_json(&base.join(HEROIC_GOG)) {
         None => failed.push(HEROIC_GOG),
@@ -1087,7 +1030,6 @@ fn heroic_from(base: &Path) -> (Vec<Found>, SourceReport) {
         },
     }
 
-    // 3. Amazon via Heroic : `nile_config\nile\installed.json` (tableau nu) ; titres dans le cache.
     const NILE: &str = r"nile_config\nile\installed.json";
     match read_json(&base.join(NILE)) {
         None => failed.push(NILE),
@@ -1118,7 +1060,6 @@ fn heroic_from(base: &Path) -> (Vec<Found>, SourceReport) {
         },
     }
 
-    // 4. Applications ajoutées à la main : { games: [ { app_name, title, install.executable } ] }.
     const SIDELOAD: &str = r"sideload_apps\library.json";
     match read_json(&base.join(SIDELOAD)) {
         None => failed.push(SIDELOAD),
@@ -1150,8 +1091,6 @@ fn heroic_from(base: &Path) -> (Vec<Found>, SourceReport) {
     (out, report)
 }
 
-/// Jeux Humble : `config.json`. Fichier absent = `Unavailable` ; illisible ou invalide
-/// (`null`, JSON corrompu, fichier trop gros) = `Error` ; présent et lu = `Complete`.
 fn humble() -> (Vec<Found>, SourceReport) {
     let Some(p) = appdata(r"Humble App\config.json") else { return (vec![], SourceReport::unavailable("Humble")) };
     if !p.is_file() {
@@ -1194,22 +1133,16 @@ fn humble_from(v: &Value) -> Vec<Found> {
     out
 }
 
-/// Scan des dossiers de jeux sur les disques. Le budget de 8 s (`scan_begin`) est démarré
-/// par `installed()` et couvre l'ensemble du scan ; appelée seule (tests), cette fonction
-/// n'a pas d'échéance : `complete` ne reflète alors que les plafonds et lectures en échec.
 pub fn disk_games(skip: &HashSet<String>) -> (Vec<Found>, bool) {
     let mut roots: Vec<PathBuf> = vec![];
     for letter in local_drives() {
         let drive = PathBuf::from(format!("{letter}:\\"));
-        // Lecteur amovible non prêt (carte mémoire, clé USB vide) : il est hors ligne, pas en
-        // échec de lecture. Ses jeux « Dossier » restent protégés du prune par `drive_online`.
         if !drive.exists() {
             continue;
         }
         let entries = match std::fs::read_dir(&drive) {
             Ok(entries) => entries,
             Err(_) => {
-                // Un lecteur présent mais illisible peut cacher un dossier de jeux.
                 mark_truncated();
                 continue;
             }
@@ -1222,8 +1155,6 @@ pub fn disk_games(skip: &HashSet<String>) -> (Vec<Found>, bool) {
                         roots.push(path);
                     }
                 }
-                // Même logique que pour le lecteur : une entrée illisible sur un lecteur toujours
-                // présent est un vrai échec ; s'il a disparu, il est simplement hors ligne.
                 Err(_) if drive.exists() => mark_truncated(),
                 Err(_) => {}
             }
@@ -1288,7 +1219,6 @@ fn games_in(root: &Path, skip: &HashSet<String>, depth: u8) -> Vec<Found> {
     let rd = match std::fs::read_dir(root) {
         Ok(rd) => rd,
         Err(_) => {
-            // Racine (ou sous-dossier en récursion) illisible : des jeux peuvent manquer.
             mark_truncated();
             return vec![];
         }
@@ -1323,8 +1253,6 @@ fn games_in(root: &Path, skip: &HashSet<String>, depth: u8) -> Vec<Found> {
         .collect()
 }
 
-/// Itérateur sur les exécutables d'un dossier, plafonné à 400 entrées lues.
-/// Signale la troncature si le plafond est atteint ou si une lecture échoue.
 struct ExesIn {
     rd: Option<std::fs::ReadDir>,
     vus: usize,
@@ -1407,7 +1335,6 @@ fn is_container(d: &Path) -> bool {
             == 2
 }
 
-/// Rang d'un statut : plus il est élevé, plus il est « pire » (Error > Partial > Complete > Unavailable).
 fn status_rank(status: SourceStatus) -> u8 {
     match status {
         SourceStatus::Unavailable => 0,
@@ -1417,13 +1344,10 @@ fn status_rank(status: SourceStatus) -> u8 {
     }
 }
 
-/// Pire des deux statuts (Error > Partial > Complete > Unavailable).
 fn worse_status(a: SourceStatus, b: SourceStatus) -> SourceStatus {
     if status_rank(b) > status_rank(a) { b } else { a }
 }
 
-/// Fusionne des rapports par source : un seul rapport par source, le pire statut gagne
-/// (à statut égal, le premier détail est conservé) ; l'ordre de première apparition est gardé.
 fn merge_reports(reports: impl IntoIterator<Item = SourceReport>) -> Vec<SourceReport> {
     let mut out: Vec<SourceReport> = vec![];
     for report in reports {
@@ -1438,8 +1362,6 @@ fn merge_reports(reports: impl IntoIterator<Item = SourceReport>) -> Vec<SourceR
     out
 }
 
-/// Rapport final : une entrée par magasin attendu (ordre de `DETECTED`), puis
-/// « Registre Windows ». Un magasin sans sous-détecteur présent est `Unavailable`.
 fn finalize_reports(reports: Vec<SourceReport>) -> Vec<SourceReport> {
     let merged = merge_reports(reports);
     SCANNED_STORES
@@ -1449,17 +1371,12 @@ fn finalize_reports(reports: Vec<SourceReport>) -> Vec<SourceReport> {
         .collect()
 }
 
-/// Détecte les jeux installés (hors Steam/Epic) et rend un rapport par source.
-/// Le budget de 8 s est démarré ici : il couvre aussi le scan des disques qui suit.
 pub fn installed() -> (Vec<Found>, Vec<SourceReport>) {
     scan_begin(8);
-    // En bac à sable, on ne lit ni le registre ni les paquets AppX de la vraie machine :
-    // seules les sources en fichiers (fixtures) sont prises en compte.
     let simulated = crate::paths::active();
     let (entries, registre) = if simulated { (vec![], SourceReport::unavailable("Registre Windows")) } else { uninstall_entries() };
     let mut found: Vec<Found> = if simulated { vec![] } else { entries.iter().filter_map(classify).collect() };
     let mut reports: Vec<SourceReport> = vec![];
-    // Le registre Blizzard complète les entrées de désinstallation : on n'ajoute pas un jeu déjà connu.
     let mut seen: HashSet<(String, String)> = found.iter().map(|f| (f.store.to_string(), norm(&f.name))).collect();
     if !simulated {
         let (jeux, report) = gog();
@@ -1482,22 +1399,17 @@ pub fn installed() -> (Vec<Found>, Vec<SourceReport>) {
         found.extend(jeux);
         reports.push(report);
     }
-    // Un scan d'exécutables tronqué (plafonds ou lectures en échec) peut faire manquer des
-    // jeux alimentés par le registre : on le signale et on bloque leur balayage.
     let mut registre = registre;
     if scan_truncated() && status_rank(SourceStatus::Partial) > status_rank(registre.status) {
         registre = SourceReport::partial("Registre Windows", "recherche d'exécutables interrompue");
     }
     reports.push(registre.clone());
-    // Les magasins du registre de désinstallation héritent de son état (erreur, troncature).
     for store in UNINSTALL_STORES {
         reports.push(SourceReport { source: store, status: registre.status, detail: registre.detail.clone() });
     }
     (dedupe_installed(found), finalize_reports(reports))
 }
 
-/// Clé de comparaison d'un identifiant : insensible à la casse et aux séparateurs de chemin,
-/// et pour Riot au format `exe|produit|patchline`.
 fn id_key(store: &str, id: &str) -> String {
     if store == "Riot" {
         return id.split('|').map(|p| p.to_ascii_lowercase().replace('/', "\\")).collect::<Vec<_>>().join("|");
@@ -1508,7 +1420,6 @@ fn id_key(store: &str, id: &str) -> String {
     id.to_ascii_lowercase()
 }
 
-/// Fusione les doublons d'un même magasin (deux sources pour le même jeu) en gardant le plus d'infos.
 pub fn dedupe_installed(mut found: Vec<Found>) -> Vec<Found> {
     found.sort_by(|a, b| (a.store, id_key(a.store, &a.id)).cmp(&(b.store, id_key(b.store, &b.id))));
     let mut out: Vec<Found> = Vec::with_capacity(found.len());
@@ -1536,11 +1447,9 @@ pub fn dedupe_installed(mut found: Vec<Found>) -> Vec<Found> {
 mod tests {
     #[test]
     fn schemes_autorises() {
-        // http(s) : toujours acceptés, quel que soit l'état de la machine.
         for ok in ["https://store.steampowered.com", "http://example.com"] {
             assert!(scheme_ok(ok), "{ok}");
         }
-        // Schémas hors allowlist : toujours refusés, même si un handler existe.
         for bad in ["javascript:alert(1)", "file:///C:/Windows", "ms-msdt:/id", "shell:startup", ""] {
             assert!(!scheme_ok(bad), "{bad}");
         }
@@ -1557,7 +1466,6 @@ mod tests {
         assert_eq!(publisher_store("Legacy Games"), Some("Legacy Games"));
         assert_eq!(publisher_store("GOG.com"), Some("GOG"));
         assert_eq!(publisher_store("GOG sp. z o.o."), Some("GOG"));
-        // Amazon n'est pas mappé par éditeur : ses jeux se lancent par identifiant produit.
         assert_eq!(publisher_store("Amazon Games"), None);
         assert_eq!(publisher_store("Amazon.com Services LLC"), None);
         assert_eq!(publisher_store("Microsoft Corporation"), None);
@@ -1578,21 +1486,17 @@ mod tests {
     fn metadonnees_riot_lues() {
         let json = r#"{"product":"valorant","patchline":"live","product_install_full_path":"D:\\Riot Games\\VALORANT\\live"}"#;
         assert_eq!(parse_riot_metadata("ignored", json), Some(("valorant".into(), "live".into(), r"D:\Riot Games\VALORANT\live".into())));
-        // repli sur le nom de dossier, patchline par défaut
         let json = r#"{"product_install_full_path":"C:\\Riot Games\\LoL\\Game"}"#;
         assert_eq!(
             parse_riot_metadata("league_of_legends.live", json),
             Some(("league_of_legends".into(), "live".into(), r"C:\Riot Games\LoL\Game".into()))
         );
-        // produit douteux, ou dossier d'installation absent
         assert!(parse_riot_metadata("x", r#"{"product":"a b","patchline":"live","product_install_full_path":"C:\\"}"#).is_none());
         assert!(parse_riot_metadata("x", r#"{"product":"ok","product_install_full_path":"C:\\"}"#).is_some());
         assert!(parse_riot_metadata("x", r#"{"product":"ok","patchline":"live"}"#).is_none());
         assert!(parse_riot_metadata("x", "pas du json").is_none());
-        // chemins refusés : relatif, partage réseau
         assert!(parse_riot_metadata("x", r#"{"product":"ok","product_install_full_path":"relatif\\dossier"}"#).is_none());
         assert!(parse_riot_metadata("x", r#"{"product":"ok","product_install_full_path":"\\\\serveur\\partage"}"#).is_none());
-        // produit et patchline normalisés en minuscules (mêmes identifiants que le registre)
         let (produit, patch, _) = parse_riot_metadata(
             "x",
             r#"{"product":"VALORANT","patchline":"LIVE","product_install_full_path":"C:\\Riot Games\\VALORANT\\live"}"#,
@@ -1641,12 +1545,9 @@ mod tests {
 
     #[test]
     fn magasins_sans_identifiant_de_jeu() {
-        // Amazon : identifiant produit (amzn1…), jamais un chemin d'exécutable
         assert!(classify(&e("Uninstall", "Amazon Games", "Amazon Games", r"C:\x\amazon.exe", "")).is_none());
         assert!(classify(&e("Uninstall", "Kindle", "Amazon.com", r"C:\x\kindle.exe", "")).is_none());
-        // GOG Galaxy est un launcher, pas un jeu
         assert!(classify(&e("Uninstall", "GOG GALAXY", "GOG.com", r"C:\x\GalaxyClient.exe", "")).is_none());
-        // Un vrai jeu GOG reste détecté
         let jeu = classify(&e("Uninstall", "The Witcher 3", "GOG.com", r"C:\GOG\Witcher3\witcher3.exe", "")).unwrap();
         assert_eq!((jeu.store, jeu.id.as_str()), ("GOG", r"C:\GOG\Witcher3\witcher3.exe"));
     }
@@ -1887,7 +1788,6 @@ mod tests {
             r"sideload_apps\library.json",
             format!(r#"{{"games":[{{"app_name":"abc","title":"Side","install":{{"executable":"{}"}}}}]}}"#, esc(&side)),
         );
-        // Amazon via Heroic : installés en tableau nu, titres dans le cache de bibliothèque.
         let amz = base.join(r"games\Example Amazon Game");
         std::fs::create_dir_all(&amz).unwrap();
         j(
@@ -1944,8 +1844,6 @@ mod tests {
             &format!(r#"{{"games":[{{"app_name":"abc","title":"Side","install":{{"executable":"{}"}}}}]}}"#, esc(&side)),
         );
 
-        // 1) `gog_store` corrompu : les trois autres sous-sources restent lues (avant, `?`
-        //    annulait toute la fonction) et l'échec est signalé sans faire perdre les jeux.
         write(r"gog_store\installed.json", "{pas du json");
         let (games, report) = heroic_from(&base);
         let mut noms: Vec<(&str, &str)> = games.iter().map(|f| (f.store, f.name.as_str())).collect();
@@ -1954,8 +1852,6 @@ mod tests {
         assert_eq!(report.status, SourceStatus::Partial);
         assert!(report.detail.as_deref().is_some_and(|d| d.contains("gog_store")), "{:?}", report.detail);
 
-        // 2) `nile` invalide (JSON valide mais forme inattendue) : même garantie, et l'échec
-        //    n'est plus avalé silencieusement comme avant.
         write(
             r"gog_store\installed.json",
             &format!(r#"{{"installed":[{{"appName":"1963513391","install_path":"{}","platform":"windows"}}]}}"#, esc(&gog)),
@@ -1991,7 +1887,6 @@ mod tests {
         assert_eq!(worse_status(Error, Partial), Error);
         assert_eq!(worse_status(Unavailable, Unavailable), Unavailable);
 
-        // Fusion par source : le pire statut l'emporte, l'ordre de première apparition est gardé.
         let merged = merge_reports(vec![
             SourceReport::complete("GOG"),
             SourceReport::unavailable("GOG"),
@@ -2004,26 +1899,22 @@ mod tests {
         assert_eq!(merged[0].detail.as_deref(), Some("disque GOG illisible"));
         assert_eq!(merged[1].status, Complete);
 
-        // Un Complete n'est pas dégradé par une source absente.
         let merged = merge_reports(vec![SourceReport::unavailable("GOG"), SourceReport::complete("GOG")]);
         assert_eq!(merged[0].status, Complete);
     }
 
     #[test]
     fn rapport_pour_chaque_magasin_attendu() {
-        // Tous les magasins de DETECTED que stores.rs détecte, plus le registre de désinstallation.
         let mut attendus: Vec<&str> = DETECTED.iter().copied().filter(|s| !["Steam", "Epic", "Dossier"].contains(s)).collect();
         attendus.push("Registre Windows");
         let reports = finalize_reports(vec![]);
         assert_eq!(reports.iter().map(|r| r.source).collect::<Vec<_>>(), attendus);
         assert!(reports.iter().all(|r| r.status == SourceStatus::Unavailable), "sans sous-détecteur : Unavailable");
 
-        // Les sous-détecteurs fournis sont conservés et complétés par les magasins manquants.
         let reports = finalize_reports(vec![SourceReport::complete("Heroic"), SourceReport::partial("Registre Windows", "x")]);
         assert_eq!(reports.len(), attendus.len());
         assert!(reports.iter().any(|r| r.source == "Heroic" && r.status == SourceStatus::Complete));
         assert!(reports.iter().any(|r| r.source == "Registre Windows" && r.status == SourceStatus::Partial));
-        // Les constantes de propagation désignent bien des magasins attendus.
         assert!(UNINSTALL_STORES.iter().all(|s| attendus.contains(s)));
         assert!(HEROIC_STORES.iter().all(|s| attendus.contains(s)));
     }
@@ -2059,7 +1950,6 @@ mod tests {
         std::fs::write(good.join(r"__Installer\installerdata.xml"), "<contentIDs><contentID>194908</contentID></contentIDs>").unwrap();
         file(&good.join("bf2042.exe"), 300);
         file(&good.join("unins000.exe"), 9000);
-        // Dossier sans identifiant de contenu : pas un jeu EA.
         let tool = base.join("EA app");
         file(&tool.join(r"__Installer\installerdata.xml"), 10);
         std::fs::write(tool.join(r"__Installer\installerdata.xml"), "<contentIDs></contentIDs>").unwrap();
@@ -2093,7 +1983,6 @@ mod tests {
         assert_eq!(g.len(), 1);
         assert_eq!((g[0].store, g[0].name.as_str()), ("Riot", "VALORANT"));
         assert!(g[0].id.ends_with(r"RiotClientServices.exe|valorant|live"));
-        // Sans client Riot, l'identifiant ne serait pas lançable : rien n'est ajouté.
         std::fs::remove_file(games.join(r"Riot Client\RiotClientServices.exe")).unwrap();
         assert!(riot_metadata_games_from(&root).is_empty());
     }

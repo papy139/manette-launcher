@@ -47,8 +47,6 @@ function mulberry32(seed: number): () => number {
 const has = (g: Game, mode: string) => (g.modes ?? "").includes(mode);
 export const padLevel = (g: Game) => g.controller || (g.pad ?? g.controller);
 const padReady = (g: Game) => padLevel(g) === 3;
-// Texte de tags replié, calculé une fois par objet de jeu (les listes sont recréées à chaque
-// chargement, d'où la WeakMap : aucune fuite et aucun recalcul pendant les compteurs de filtres).
 const tagText = new WeakMap<Game, string>();
 const tagTextOf = (g: Game): string => {
   let t = tagText.get(g);
@@ -77,7 +75,6 @@ const ADULT_NAME = /hentai|nsfw|porn|\berotic|\beroge|\becchi|\blewd\b|\bxxx\b|\
 export const isAdult = (g: Game): boolean => {
   if (g.descriptors) return /\b[34]\b/.test(g.descriptors);
   if (/nudit|sexuel|nsfw|hentai|erotique/.test(fold(g.steamTags || g.tags))) return true;
-  // Un jeu trouvé sur le disque ou ajouté à la main n'a pas de métadonnées : son nom suffit.
   return ADULT_NAME.test(fold(g.name));
 };
 
@@ -255,7 +252,6 @@ function guessDuration(tags: string[], modes: string): Game["duration"] {
   return tags.some((x) => MID.has(x) || RPG.has(x)) ? "M" : null;
 }
 
-/** Spacewar (appid 480) : banc d'essai Steamworks, traité comme un jeu à part. */
 const derivedCache = new Map<number, [string, Pick<Game, "genre" | "modes" | "duration" | "durGuess">]>();
 const derivedSig = (g: Game) => `${g.name}|${g.steamTags}|${g.steamModes}|${g.storeGenre}|${g.genre}|${g.modes}|${g.duration}|${g.durGuess}`;
 export function complete(g: Game): Game {
@@ -276,7 +272,6 @@ export function complete(g: Game): Game {
     derivedCache.set(g.id, hit);
   }
   const d = hit[1];
-  // Identité conservée quand le jeu porte déjà les champs calculés : les cartes ne sont pas re-rendues.
   if (g.genre === d.genre && g.modes === d.modes && g.duration === d.duration && g.durGuess === d.durGuess) return g;
   return { ...g, ...d };
 }
@@ -523,7 +518,6 @@ export const normName = (s: string): string =>
     .replace(/[^\p{L}\p{N}]/gu, "")
     .toLowerCase();
 
-// Mots du titre repliés, calculés une fois par objet de jeu : la frappe ne re-découpe plus 19 700 noms.
 const searchWords = new WeakMap<Game, string[]>();
 const wordsOf = (g: Game): string[] => {
   let w = searchWords.get(g);

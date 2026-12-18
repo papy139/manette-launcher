@@ -69,7 +69,6 @@ pub fn action(store: &str, id: &str, install: bool) -> Result<Action, String> {
     if store == "Xbox" {
         return if install || !xbox_ok(id) { Err("lancement impossible".into()) } else { Ok(Action::Xbox(id.to_string())) };
     }
-    // GOG possédé non installé : on ouvre sa fiche dans Galaxy, qui propose l'installation.
     if install && store == "GOG" {
         return if valid_steam(id) {
             Ok(Action::Uri(format!("goggalaxy://openGameView/{id}")))
@@ -252,7 +251,6 @@ mod tests {
         assert_eq!(action("Manuel", &sys, false), Ok(Action::Exe(sys.clone().into(), vec![])));
         assert!(action("GOG", &sys, true).is_err());
         assert!(action("GOG", r"C:\nope\game.exe", false).is_err());
-        // GOG possédé non installé : la fiche s'ouvre dans Galaxy pour l'installer.
         assert_eq!(action("GOG", "1207658930", true), uri("goggalaxy://openGameView/1207658930"));
         let riot = format!("{sys}|valorant|live");
         assert_eq!(action("Riot", &riot, true), action("Riot", &riot, false));

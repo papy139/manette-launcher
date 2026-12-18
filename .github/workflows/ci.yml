@@ -18,6 +18,7 @@ jobs:
       - run: bunx prettier --check "src/**/*.{ts,tsx}" "index.html" "vite.config.ts" "tsconfig*.json"
       - run: bunx tsc --noEmit
       - run: bun test
+      - run: bun scripts/check-ui.mjs --traductions
       - run: bun run build
       - run: cargo fmt --check
         working-directory: src-tauri
@@ -34,3 +35,5 @@ jobs:
           tool: cargo-audit
       - run: cargo audit
         working-directory: src-tauri
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun audit

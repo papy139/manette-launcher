@@ -1,6 +1,3 @@
-//! Succès Steam : cache local des succès (débloqués) et de leur schéma (noms, icônes),
-//! puis synchronisation depuis l'API Web Steam. Phase 1 : lecture seule, rien n'est publié.
-
 use crate::Db;
 use crate::scan;
 use crate::steamapi;
@@ -11,29 +8,17 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use tauri::{Manager, State};
 
-/// Pause entre deux appels à l'API des succès : Steam limite le débit, un appel à la fois.
 const PAUSE_MS: u64 = 150;
-/// Un état plus vieux que six heures est périmé.
 const STALE_SECS: i64 = 6 * 3600;
-/// Réglage local : date de la dernière synchronisation menée jusqu'au bout.
-/// Une synchronisation interrompue ne l'écrit pas, la prochaine relance reprend le travail.
 const FULL_KEY: &str = "ach_last_full_sync";
 
-// ---------------------------------------------------------------------------
-// Analyse des réponses de l'API Steam (pure, testable sans réseau)
-// ---------------------------------------------------------------------------
-
-/// Un succès tel que renvoyé par GetPlayerAchievements.
 #[derive(Debug, PartialEq)]
 pub(crate) struct AchUnlock {
     pub api: String,
     pub achieved: bool,
-    /// Horodatage Unix du déblocage, 0 quand Steam ne le fournit pas.
     pub at: i64,
 }
 
-/// Réponse de GetPlayerAchievements : les succès, ou l'erreur déclarée par Steam
-/// (profil privé, jeu sans statistiques…).
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct PlayerStats {
     pub achievements: Vec<AchUnlock>,
@@ -63,7 +48,6 @@ pub(crate) fn parse_player(json: &str) -> Option<PlayerStats> {
     Some(PlayerStats { achievements, error })
 }
 
-/// Fiche d'un succès telle que renvoyée par GetSchemaForGame.
 #[derive(Debug, Default, PartialEq, Clone)]
 pub(crate) struct AchDef {
     pub api: String,
@@ -87,7 +71,6 @@ fn parse_def(a: &serde_json::Value) -> Option<AchDef> {
         return None;
     }
     let text = |k: &str| a.get(k).and_then(|x| x.as_str()).unwrap_or_default().trim().to_string();
-    // Les icônes viennent du CDN Steam : on n'accepte qu'un lien chiffré.
     let url =
         |k: &str| a.get(k).and_then(|x| x.as_str()).map(str::trim).filter(|u| u.starts_with("https://")).unwrap_or_default().to_string();
     Some(AchDef {
@@ -100,11 +83,6 @@ fn parse_def(a: &serde_json::Value) -> Option<AchDef> {
     })
 }
 
-// ---------------------------------------------------------------------------
-// Modèles envoyés au front
-// ---------------------------------------------------------------------------
-
-/// Un succès prêt à afficher : verrouillé (`at` absent) ou débloqué (`at` = horodatage Unix).
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub(crate) struct AchItem {
     pub api: String,
@@ -120,35 +98,24 @@ pub(crate) struct AchItem {
 pub(crate) struct AchGame {
     pub total: i64,
     pub unlocked: i64,
-    /// Dernière synchronisation réussie avec Steam.
     pub synced: bool,
     pub items: Vec<AchItem>,
 }
 
-/// Agrégats de tous les jeux synchronisés.
 #[derive(Serialize, Debug, Default, PartialEq)]
 pub(crate) struct AchState {
-    /// Jeux ayant au moins un succès.
     pub games: i64,
     pub unlocked: i64,
     pub total: i64,
-    /// Dernière synchronisation, 0 si aucune.
     pub synced_at: i64,
 }
 
-// ---------------------------------------------------------------------------
-// Base locale
-// ---------------------------------------------------------------------------
-
-/// Identifiants Steam numériques présents dans la bibliothèque locale.
 pub(crate) fn local_steam_ids(conn: &Connection) -> rusqlite::Result<Vec<String>> {
     let mut stmt = conn.prepare("SELECT store_id FROM game_sources WHERE store = 'Steam' AND store_id GLOB '[0-9]*'")?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
     rows.collect()
 }
 
-/// Candidats à la synchronisation : jeux possédés (GetOwnedGames) ∩ bibliothèque locale,
-/// dédoublonnés et triés. Fonction pure, testable sans base ni réseau.
 pub(crate) fn select_candidates(owned: &[u32], local: &[String]) -> Vec<String> {
     let owned: HashSet<u32> = owned.iter().copied().collect();
     let mut ids: Vec<u32> = local.iter().filter_map(|s| s.trim().parse::<u32>().ok()).filter(|a| owned.contains(a)).collect();
@@ -157,8 +124,6 @@ pub(crate) fn select_candidates(owned: &[u32], local: &[String]) -> Vec<String> 
     ids.into_iter().map(|a| a.to_string()).collect()
 }
 
-/// Écrit l'état d'un jeu (succès débloqués inclus) après une synchronisation réussie.
-/// Les succès débloqués du jeu sont remplacés, les autres jeux ne sont pas touchés.
 pub(crate) fn store_game(conn: &mut Connection, appid: &str, stats: &PlayerStats, now: i64) -> rusqlite::Result<()> {
     let total = stats.achievements.len() as i64;
     let unlocked = stats.achievements.iter().filter(|a| a.achieved).count() as i64;
@@ -173,7 +138,6 @@ pub(crate) fn store_game(conn: &mut Connection, appid: &str, stats: &PlayerStats
     {
         let mut ins = tx.prepare("INSERT OR REPLACE INTO ach_unlocked (appid, api, at) VALUES (?1, ?2, ?3)")?;
         for a in stats.achievements.iter().filter(|a| a.achieved) {
-            // unlocktime absent ou nul : on retient l'heure de la synchronisation.
             let at = if a.at > 0 { a.at } else { now };
             ins.execute(params![appid, a.api, at])?;
         }
@@ -181,7 +145,6 @@ pub(crate) fn store_game(conn: &mut Connection, appid: &str, stats: &PlayerStats
     tx.commit()
 }
 
-/// Remplace le schéma des succès d'un jeu (noms, descriptions, icônes).
 pub(crate) fn store_defs(conn: &mut Connection, appid: &str, defs: &[AchDef]) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM ach_item WHERE appid = ?1", [appid])?;
@@ -227,7 +190,6 @@ fn build_game(total: i64, unlocked: i64, synced: bool, defs: &[AchDef], times: &
             at: times.get(&d.api).copied(),
         })
         .collect();
-    // Sans schéma en cache (ou succès absent du schéma), le déblocage reste affichable grâce à son identifiant.
     for (api, at) in times.iter().filter(|(api, _)| !defs.iter().any(|d| d.api == **api)) {
         items.push(AchItem {
             api: api.clone(),
@@ -239,7 +201,6 @@ fn build_game(total: i64, unlocked: i64, synced: bool, defs: &[AchDef], times: &
             at: Some(*at),
         });
     }
-    // Débloqués d'abord (plus récent d'abord), puis verrouillés par ordre alphabétique.
     items.sort_by_cached_key(|i| (i.at.is_none(), Reverse(i.at.unwrap_or(0)), i.name.to_lowercase()));
     AchGame { total, unlocked, synced, items }
 }
@@ -268,7 +229,6 @@ fn stale(full_sync: i64, games: i64, now: i64) -> bool {
     games <= 0 || full_sync <= 0 || now - full_sync > STALE_SECS
 }
 
-/// Date de la dernière synchronisation complète, 0 si elle n'a jamais abouti.
 fn last_full_sync(conn: &Connection) -> i64 {
     conn.query_row("SELECT v FROM settings WHERE k = ?1", [FULL_KEY], |r| r.get::<_, String>(0))
         .optional()
@@ -278,14 +238,9 @@ fn last_full_sync(conn: &Connection) -> i64 {
         .unwrap_or(0)
 }
 
-/// Note qu'une synchronisation est allée jusqu'au bout (appelée en fin de boucle seulement).
 fn mark_full_sync(conn: &Connection, now: i64) -> rusqlite::Result<()> {
     conn.execute("INSERT OR REPLACE INTO settings (k, v) VALUES (?1, ?2)", params![FULL_KEY, now.to_string()]).map(|_| ())
 }
-
-// ---------------------------------------------------------------------------
-// Réseau (appelé depuis spawn_blocking uniquement)
-// ---------------------------------------------------------------------------
 
 fn fetch_json(url: &str) -> Result<String, String> {
     let agent = crate::meta::agent();
@@ -310,8 +265,6 @@ fn fetch_schema(key: &str, appid: &str) -> Result<Vec<AchDef>, String> {
     parse_schema(&body).ok_or_else(|| "Réponse de Steam illisible".into())
 }
 
-/// Synchronise les succès de tous les jeux Steam de la bibliothèque. Tourne dans un thread
-/// bloquant : une seule requête à la fois, pause entre les appels, un échec n'arrête pas la boucle.
 fn sync_all(app: &tauri::AppHandle, key: &str, steamid: &str) -> Result<usize, String> {
     let (played, _) = steamapi::fetch_owned(key, steamid)?;
     let owned: Vec<u32> = played.iter().map(|p| p.appid).collect();
@@ -331,7 +284,6 @@ fn sync_all(app: &tauri::AppHandle, key: &str, steamid: &str) -> Result<usize, S
             Err(_) => continue,
         };
         if stats.error.is_some() {
-            // Profil privé ou jeu sans succès : on laisse le jeu tel quel et on continue.
             continue;
         }
         let db = app.state::<Db>();
@@ -340,7 +292,6 @@ fn sync_all(app: &tauri::AppHandle, key: &str, steamid: &str) -> Result<usize, S
             done += 1;
         }
     }
-    // La boucle est allée jusqu'au bout : la synchronisation est complète.
     {
         let db = app.state::<Db>();
         let conn = db.conn();
@@ -353,11 +304,6 @@ fn valid_appid(appid: &str) -> bool {
     !appid.is_empty() && appid.len() <= 10 && appid.bytes().all(|b| b.is_ascii_digit())
 }
 
-// ---------------------------------------------------------------------------
-// Commandes
-// ---------------------------------------------------------------------------
-
-/// Succès d'un jeu : depuis le cache local, en complétant le schéma une seule fois si besoin.
 #[tauri::command]
 pub(crate) async fn ach_game(db: State<'_, Db>, appid: String) -> Result<Option<AchGame>, String> {
     let appid = appid.trim().to_string();
@@ -390,27 +336,23 @@ pub(crate) async fn ach_game(db: State<'_, Db>, appid: String) -> Result<Option<
     Ok(Some(game))
 }
 
-/// Agrégats du cache, sans réseau.
 #[tauri::command(async)]
 pub(crate) fn ach_state(db: State<Db>) -> Result<AchState, String> {
     let conn = db.conn();
     state(&conn).map_err(|e| e.to_string())
 }
 
-/// Synchronise les succès des jeux Steam de la bibliothèque ; renvoie le nombre de jeux traités.
 #[tauri::command]
 pub(crate) async fn ach_sync(app: tauri::AppHandle, db: State<'_, Db>) -> Result<usize, String> {
     let (key, steamid) = {
         let conn = db.conn();
         (steamapi::get_key(&conn), steamapi::steam_id())
     };
-    // Sans clé ou sans compte Steam, il n'y a rien à faire : ce n'est pas une erreur.
     let (Some(key), Some(steamid)) = (key, steamid) else { return Ok(0) };
     let task = tauri::async_runtime::spawn_blocking(move || sync_all(&app, &key, &steamid));
     task.await.map_err(|e| e.to_string())?
 }
 
-/// Vrai si la synchronisation n'a jamais abouti ou date de plus de six heures.
 #[tauri::command(async)]
 pub(crate) fn ach_stale(db: State<Db>) -> Result<bool, String> {
     let conn = db.conn();
@@ -520,7 +462,6 @@ mod tests {
         assert_eq!(row, (3, 2, 1000, 1));
         assert_eq!(unlocked_rows(&c, "440"), vec![("A".to_string(), 100), ("B".to_string(), 200)]);
 
-        // Deuxième synchronisation : B n'est plus débloqué et C l'est sans horodatage Steam.
         let second = parse_player(
             r#"{"playerstats":{"achievements":[
                 {"apiname":"A","achieved":1,"unlocktime":100},
@@ -538,7 +479,6 @@ mod tests {
             vec![("A".to_string(), 100), ("C".to_string(), 2000)],
             "les lignes du jeu sont remplacées, pas fusionnées"
         );
-        // Un autre jeu n'est jamais touché.
         assert!(unlocked_rows(&c, "620").is_empty());
     }
 

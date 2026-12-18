@@ -63,8 +63,7 @@ describe("statistiques de bibliothèque", () => {
     expect(cells.length).toBeGreaterThan(300);
     expect(cells.length).toBeLessThanOrEqual(364);
     expect(cells.every((c) => c.col >= 0 && c.col < 52 && c.row >= 0 && c.row < 7)).toBe(true);
-    // Date de référence injectée : le test ne dépend plus du jour où il tourne.
-    const ref = new Date(2026, 11, 14); // lundi 14 décembre 2026
+    const ref = new Date(2026, 11, 14);
     const dated = heatCells(
       [
         ["2026-12-10", 4000],

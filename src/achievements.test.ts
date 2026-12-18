@@ -42,7 +42,6 @@ describe("succès Steam", () => {
     const revealed = item("secret", 500, { hidden: 1 });
     expect(achMasked(revealed)).toBe(false);
     expect(achIcon(revealed)).toBe("icon-secret.jpg");
-    // Le backend sérialise un booléen.
     expect(achMasked(item("bool", null, { hidden: true }))).toBe(true);
     expect(achMasked(item("bool", 10, { hidden: true }))).toBe(false);
     expect(achMasked(item("plain", null))).toBe(false);

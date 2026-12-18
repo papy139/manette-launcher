@@ -15,7 +15,6 @@ pub(crate) async fn xbox_meta_batch(db: State<'_, Db>, lang: Option<String>) -> 
         else {
             return Err("Microsoft Store injoignable".into());
         };
-        // Produit absent du catalogue : rien à enregistrer, le jeu reste à retenter.
         let Some(a) = art else { continue };
         if save_xbox_art(&db.conn(), &id, &a)? {
             found += 1;
@@ -24,8 +23,6 @@ pub(crate) async fn xbox_meta_batch(db: State<'_, Db>, lang: Option<String>) -> 
     Ok(found)
 }
 
-/// Xbox dont la fiche n'a pas encore d'image affichable : même critère que l'affichage
-/// (`tall` ou `wide`, cf. `ALL_GAMES_SQL`), pour qu'une fiche vide ne bloque pas le jeu.
 fn xbox_todo(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
     conn.prepare(
         "SELECT store_id FROM game_sources WHERE store = 'Xbox' AND NOT EXISTS (SELECT 1 FROM epic_meta WHERE app = 'xbox:' || store_id AND (tall IS NOT NULL OR wide IS NOT NULL))",
@@ -34,8 +31,6 @@ fn xbox_todo(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
     .collect()
 }
 
-/// N'enregistre une fiche Xbox que si elle apporte une image affichable ; une fiche
-/// sans image (produit absent, réponse inexploitable) n'écrit rien et sera retentée.
 fn save_xbox_art(conn: &rusqlite::Connection, store_id: &str, a: &meta::XboxArt) -> Result<bool, String> {
     if a.tall.is_none() && a.wide.is_none() {
         return Ok(false);
@@ -59,7 +54,6 @@ pub(crate) async fn rename_game(db: State<'_, Db>, game_id: i64, name: String) -
     let keys = igdb_keys(&db);
     let grid = sgdb_key(&db);
     let found = tauri::async_runtime::spawn_blocking(move || find_meta(&name, keys, grid)).await.map_err(|e| e.to_string())?;
-    // Steam injoignable : le renommage a réussi, `art_batch` retentera la fiche.
     let Ok((appid, other)) = found else {
         return Ok((game_id, false));
     };
@@ -88,8 +82,6 @@ pub(crate) fn find_meta(name: &str, igdb: Option<(String, String)>, grid: Option
     choose_meta(found, steam, || grid.and_then(|k| sgdb::art(&k, name)))
 }
 
-/// Choisit la fiche à enregistrer. Une panne Steam (`Err`) ne jette pas un résultat
-/// IGDB valide ; SGDB n'est consulté que si Steam a répondu « aucune correspondance ».
 fn choose_meta(
     found: Option<(String, meta::XboxArt, Option<String>)>,
     steam: Result<Option<String>, meta::FetchError>,
@@ -135,16 +127,12 @@ pub(crate) async fn igdb_key_set(db: State<'_, Db>, id: String, secret: String) 
         return Err("Twitch a refusé cet ID client ou ce secret".into());
     }
     if let Err(e) = store_igdb_keys(&db, &id, &secret) {
-        // Évite un jeton en mémoire sans clés enregistrées (état incohérent pour l'UI).
         meta::igdb_forget_token();
         return Err(e);
     }
     Ok(())
 }
 
-/// Enregistre la paire de clés IGDB dans une transaction, puis réarme les jeux dont
-/// la recherche d'images était restée sans résultat (`art_appid = ''`) et les fiches
-/// marquées comme tentées avant l'ajout de la clé (même principe que `sgdb_key_set`).
 fn store_igdb_keys(db: &Db, id: &str, secret: &str) -> Result<(), String> {
     let mut conn = db.conn();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -284,7 +272,6 @@ pub(crate) async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), Strin
     let mut settled = 0;
     for (id, name, manual) in todo.iter().take(PER_BATCH) {
         let (n, k, g) = (name.clone(), keys.clone().filter(|_| *manual), grid.clone());
-        // Un échec individuel (Steam injoignable) ne doit pas abandonner le reste du lot.
         let found_one = match tauri::async_runtime::spawn_blocking(move || find_meta(&n, k, g)).await {
             Ok(Ok(m)) => m,
             _ => {
@@ -297,14 +284,12 @@ pub(crate) async fn art_batch(db: State<'_, Db>) -> Result<(usize, usize), Strin
         save_found(&db.conn(), *id, appid, other)?;
         settled += 1;
     }
-    // Tout le lot a échoué : inutile de boucler, l'erreur est signalée à l'appelant.
     if failed > 0 && settled == 0 {
         return Err("magasin Steam injoignable".into());
     }
     Ok((found, todo.len().saturating_sub(PER_BATCH)))
 }
 
-/// Deux trous à combler : les fiches Epic réduites au titre, et les jeux sans aucune information.
 const META_PER_BATCH: usize = 6;
 const META_RETRY: i64 = 30 * 24 * 3600;
 
@@ -336,7 +321,6 @@ fn meta_pending(conn: &rusqlite::Connection) -> Vec<(i64, String, &'static str, 
         .unwrap_or_default();
     let mut epic = epic.into_iter().map(|(id, name, app)| (id, name, "epic", app));
     let mut plain = plain.into_iter().map(|(id, name)| (id, name, "game", String::new()));
-    // Un jeu de chaque à tour de rôle : les fiches génériques ne sont plus affamées par les Epic.
     let mut out = Vec::with_capacity(META_PER_BATCH);
     while out.len() < META_PER_BATCH {
         let mut added = false;
@@ -357,8 +341,6 @@ fn meta_pending(conn: &rusqlite::Connection) -> Vec<(i64, String, &'static str, 
     out
 }
 
-/// Complète les fiches manquantes depuis IGDB. Une absence confirmée n'est refaite
-/// qu'après un mois ; une panne (réseau, 429/5xx, timeout) n'est jamais mémorisée.
 #[tauri::command]
 pub(crate) async fn meta_batch(db: State<'_, Db>) -> Result<usize, String> {
     let Some((id, secret)) = igdb_keys(&db) else { return Ok(0) };
@@ -378,10 +360,6 @@ pub(crate) async fn meta_batch(db: State<'_, Db>) -> Result<usize, String> {
     Ok(attempts)
 }
 
-/// Applique la réponse d'IGDB pour un jeu : écrit la fiche trouvée et ne pose le
-/// marqueur `meta_tried` que si IGDB a réellement répondu (trouvé ou absent confirmé).
-/// Une panne ou une écriture impossible laisse le jeu à retenter ; renvoie `true` si
-/// la tentative a été mémorisée.
 fn apply_meta_result(
     conn: &rusqlite::Connection,
     game_id: i64,
@@ -426,7 +404,6 @@ fn apply_meta_result(
     .is_ok()
 }
 
-/// Jaquette de secours quand l'image officielle est introuvable (SteamGridDB).
 #[tauri::command]
 pub(crate) async fn art_fallback(db: State<'_, Db>, game_id: i64, kind: String) -> Result<Option<String>, String> {
     let Some(key) = sgdb_key(&db) else { return Ok(None) };
@@ -476,11 +453,9 @@ mod tests {
     #[test]
     fn xbox_sans_image_n_est_ni_ecrite_ni_consideree_comme_traitee() {
         let c = mem();
-        // Une fiche sans image n'est pas affichable : elle n'est pas enregistrée.
         assert!(!save_xbox_art(&c, "FAM!APP", &art(None, None, Some("Une description"))).unwrap());
         assert!(!save_xbox_art(&c, "FAM!APP", &meta::XboxArt::default()).unwrap());
         assert_eq!(count(&c, "epic_meta"), 0);
-        // Seule une image rend la fiche utile (tall ou wide, critère d'affichage).
         assert!(save_xbox_art(&c, "FAM!APP", &art(None, Some("https://img/wide"), None)).unwrap());
         let wide: Option<String> = c.query_row("SELECT wide FROM epic_meta WHERE app = 'xbox:FAM!APP'", [], |r| r.get(0)).unwrap();
         assert_eq!(wide.as_deref(), Some("https://img/wide"));
@@ -504,7 +479,6 @@ mod tests {
         .unwrap();
         let mut todo = xbox_todo(&c).unwrap();
         todo.sort();
-        // A (ligne vide) et D (aucune ligne) restent à traiter ; B et C ont une image.
         assert_eq!(todo, vec!["F!A".to_string(), "F!D".to_string()]);
     }
 
@@ -521,7 +495,6 @@ mod tests {
                 ('xbox:FAM!APP', NULL, 'Tir');",
         )
         .unwrap();
-        // Les jeux Epic et Xbox déjà enrichis ne sont plus candidats ; seul le jeu nu l'est.
         assert_eq!(pending_ids(&c), vec![3]);
     }
 
@@ -547,11 +520,9 @@ mod tests {
     fn une_panne_igdb_n_est_jamais_marquee_comme_un_echec() {
         let c = mem();
         c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'Jeu', 'jeu')", []).unwrap();
-        // 429, timeout, réseau : rien n'est écrit, la fiche sera retentée.
         assert!(!apply_meta_result(&c, 1, "game", "", Err(meta::FetchError::Status(429))));
         assert!(!apply_meta_result(&c, 1, "game", "", Err(meta::FetchError::Transport)));
         assert_eq!((count(&c, "epic_meta"), count(&c, "meta_tried")), (0, 0));
-        // Réponse IGDB vide : absence confirmée, marqueur posé pour un mois.
         assert!(apply_meta_result(&c, 1, "game", "", Ok(None)));
         assert_eq!((count(&c, "epic_meta"), count(&c, "meta_tried")), (0, 1));
     }
@@ -574,7 +545,6 @@ mod tests {
         assert!(apply_meta_result(&c, 1, "epic", "epicapp", Ok(found)));
         let about: String = c.query_row("SELECT about FROM epic_meta WHERE app = 'epicapp'", [], |r| r.get(0)).unwrap();
         assert_eq!(about, long);
-        // Description trop courte : pas de fiche, mais la tentative est bien marquée.
         let c = mem();
         c.execute("INSERT INTO games (id, name, norm) VALUES (1, 'EpicGame', 'epicgame')", []).unwrap();
         let short = Some(("igdb:7".to_string(), art(None, None, Some("court")), None));
@@ -588,7 +558,6 @@ mod tests {
         let expected = (None, Some(("igdb:42".to_string(), art(Some("https://t"), None, Some("desc")))));
         let kept = choose_meta(igdb.clone(), Err(meta::FetchError::Status(503)), || panic!("SGDB ne doit pas être consulté")).unwrap();
         assert_eq!(kept, expected);
-        // Sans fiche IGDB, une panne Steam reste une panne : le jeu n'est pas marqué comme traité.
         assert!(choose_meta(None, Err(meta::FetchError::Transport), || None).is_err());
     }
 
@@ -600,7 +569,6 @@ mod tests {
         assert_eq!((kept.0, kept.1.as_ref().map(|(k, _)| k.as_str())), (None, Some("igdb:42")));
         let sgdb = choose_meta(None, Ok(None), || Some(("sgdb:9".into(), art(None, Some("https://w"), None)))).unwrap();
         assert_eq!((sgdb.0, sgdb.1.as_ref().map(|(k, _)| k.as_str())), (None, Some("sgdb:9")));
-        // Steam a répondu « aucune correspondance » et rien d'autre : absence confirmée, pas une erreur.
         assert_eq!(choose_meta(None, Ok(None), || None).unwrap(), (None, None));
     }
 
@@ -615,7 +583,6 @@ mod tests {
         let db = Db(std::sync::Mutex::new(c));
         store_igdb_keys(&db, "client", "secret").unwrap();
         let conn = db.conn();
-        // Les deux secrets sont persistés ensemble.
         assert_eq!(steamapi::get_secret(&conn, "igdb_id").as_deref(), Some("client"));
         assert_eq!(steamapi::get_secret(&conn, "igdb_secret").as_deref(), Some("secret"));
         let appids: Vec<(i64, Option<String>)> = conn
@@ -626,7 +593,6 @@ mod tests {
             .filter_map(Result::ok)
             .collect();
         assert_eq!(appids, vec![(1, None), (2, Some("620".into())), (3, None)]);
-        // Seuls les marqueurs game/epic sont purgés ; les fiches déjà trouvées restent.
         let tried: Vec<(i64, String)> = conn
             .prepare("SELECT game_id, kind FROM meta_tried ORDER BY game_id, kind")
             .unwrap()

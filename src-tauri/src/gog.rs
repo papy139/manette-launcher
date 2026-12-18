@@ -1,6 +1,3 @@
-//! Bibliothèque possédée de GOG Galaxy 2.x, lue dans sa base SQLite locale
-//! (`%PROGRAMDATA%\GOG.com\Galaxy\storage\galaxy-2.0.db`). Aucun compte n'est nécessaire.
-
 use rusqlite::{Connection, OpenFlags};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -8,7 +5,6 @@ use std::time::Duration;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct Owned {
-    /// Identifiant produit GOG (suffixe de `gog_<id>`), le même que dans les caches Heroic.
     pub id: String,
     pub name: String,
 }
@@ -17,13 +13,11 @@ pub fn db_path() -> PathBuf {
     crate::paths::programdata().join(r"GOG.com\Galaxy\storage\galaxy-2.0.db")
 }
 
-/// Bibliothèque possédée de GOG Galaxy sur cette machine.
 pub fn owned() -> Vec<Owned> {
     let db = db_path();
     if db.is_file() { read_owned(&db) } else { vec![] }
 }
 
-/// Lecture directe, en lecture seule, d'une base (ou d'un instantané). `None` = base illisible.
 fn read_conn(conn: &Connection) -> Option<Vec<Owned>> {
     let tables = tables(conn)?;
     if !tables.contains("LibraryReleases") {
@@ -66,7 +60,6 @@ fn tables(conn: &Connection) -> Option<HashSet<String>> {
         .ok()
 }
 
-/// Titres par `releaseKey` : `title` d'abord, `originalTitle` en secours.
 fn titles(conn: &Connection) -> Option<HashMap<String, String>> {
     let mut out = HashMap::new();
     let mut st = conn
@@ -92,9 +85,6 @@ fn titles(conn: &Connection) -> Option<HashMap<String, String>> {
     Some(out)
 }
 
-/// Jeux GOG possédés : `gog_*` de la bibliothèque Galaxy, sans DLC, masqués ni invisibles.
-/// Lecture directe (rapide, cohérente même en WAL) ; si Galaxy verrouille la base,
-/// on bascule sur un instantané (API de sauvegarde SQLite) puis sur une copie.
 fn read_owned(db: &Path) -> Vec<Owned> {
     let open = || {
         let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
@@ -113,7 +103,6 @@ fn read_owned(db: &Path) -> Vec<Owned> {
     {
         return games;
     }
-    // Dernier repli : copie de la base et de ses annexes WAL, puis lecture de la copie.
     let tmp = std::env::temp_dir().join(format!("manette-gog-{}.db", std::process::id()));
     for suffix in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", tmp.display()));
@@ -146,7 +135,6 @@ mod tests {
         d.join("galaxy-2.0.db")
     }
 
-    /// Base au schéma réel (bibliothèque Galaxy) avec jeux, DLC, masqué et invisible.
     fn fixture(db: &Path) {
         let c = Connection::open(db).unwrap();
         c.execute_batch(
@@ -192,7 +180,6 @@ mod tests {
 
     #[test]
     fn galaxy_en_cours_d_ecriture_lisible() {
-        // Galaxy tourne : base en WAL et écrivain ouvert pendant la lecture.
         let db = tmp("wal");
         fixture(&db);
         let writer = Connection::open(&db).unwrap();
@@ -214,15 +201,12 @@ mod tests {
     fn base_absente_ou_differente_sans_degat() {
         let d = tmp("absent");
         assert!(read_owned(&d).is_empty());
-        // Base sans la table de bibliothèque.
         let vide = tmp("sans-table");
         Connection::open(&vide).unwrap().execute_batch("CREATE TABLE Autre (x TEXT)").unwrap();
         assert!(read_owned(&vide).is_empty());
-        // Fichier qui n'est pas une base.
         let bad = tmp("abime");
         std::fs::write(&bad, b"pas une base sqlite").unwrap();
         assert!(read_owned(&bad).is_empty());
-        // Base sans UserReleaseProperties : le reste fonctionne.
         let old = tmp("ancienne");
         let c = Connection::open(&old).unwrap();
         c.execute_batch(

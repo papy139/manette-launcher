@@ -6,15 +6,10 @@ use std::time::{Duration, Instant};
 
 const CACHE_SECS: i64 = 7 * 86400;
 
-/// Échec d'un fournisseur. Un échec transitoire ne doit pas être mémorisé comme une
-/// absence de donnée, sinon la fiche n'est retentée qu'après un mois, voire jamais.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FetchError {
-    /// Réseau, DNS, timeout : le fournisseur n'a pas répondu.
     Transport,
-    /// Statut HTTP non exploitable (429, 5xx, 401…).
     Status(u16),
-    /// Réponse reçue mais illisible (JSON invalide, champ attendu absent).
     Parse,
 }
 
@@ -211,8 +206,6 @@ fn fetch_plain(url: &str) -> Option<String> {
     fetch_plain_checked(url).ok()
 }
 
-/// Un timeout, une erreur DNS/connexion ou une lecture interrompue sont des échecs
-/// transitoires ; seul un statut HTTP porte une information exploitable.
 fn fetch_error(e: ureq::Error) -> FetchError {
     match e {
         ureq::Error::StatusCode(code) => FetchError::Status(code),
@@ -742,15 +735,12 @@ pub fn igdb_check(id: &str, secret: &str) -> bool {
     ok
 }
 
-/// Oublie le jeton IGDB en cache (après effacement des clés).
 pub fn igdb_forget_token() {
     if let Ok(mut t) = IGDB_TOKEN.lock() {
         *t = None;
     }
 }
 
-/// Renvoie la réponse JSON d'IGDB. Une panne (réseau, 429/5xx, timeout) remonte en
-/// `Err` : l'appelant ne doit pas la confondre avec « aucun jeu trouvé ».
 fn igdb(id: &str, secret: &str, query: &str) -> Result<serde_json::Value, FetchError> {
     for _ in 0..2 {
         let token = {
@@ -834,8 +824,6 @@ pub fn igdb_meta(id: &str, secret: &str, game: &str) -> Option<(XboxArt, Option<
     igdb_meta_checked(id, secret, game).ok().flatten()
 }
 
-/// `Err` signale une panne à retenter ; `Ok(None)` une absence confirmée (aucun jeu
-/// IGDB ne correspond exactement au nom).
 pub fn igdb_exact(id: &str, secret: &str, name: &str) -> Result<Option<(String, XboxArt, Option<String>)>, FetchError> {
     let want = core_name(name);
     let Some((key, _)) = igdb_search_checked(id, secret, name)?.into_iter().find(|(_, n)| !want.is_empty() && core_name(n) == want) else {
@@ -863,8 +851,6 @@ pub fn store_meta(id: &str, english: bool) -> Option<XboxArt> {
     Some(XboxArt { tall, wide, about: p.extract, genre: None, rev_pct: None, rev_count: None })
 }
 
-/// Comme `search_appid`, mais distingue une panne (`Err`) d'une absence de
-/// correspondance exacte (`Ok(None)`) : une panne ne doit pas invalider un lot.
 pub(crate) fn search_appid_checked(name: &str) -> Result<Option<String>, FetchError> {
     parse_search(&search_json_checked(&search_term(name))?, name).ok_or(FetchError::Parse)
 }

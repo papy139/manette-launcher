@@ -41,14 +41,12 @@ export interface Game {
   free?: FreeGame;
 }
 
-// Succès Steam d'un jeu, tels que renvoyés par le backend.
 export interface AchItem {
   api: string;
   name: string;
   desc: string;
   icon: string;
   gray: string;
-  // Booléen côté Rust ; on tolère aussi 1 / 0.
   hidden: number | boolean;
   at: number | null;
 }
@@ -67,7 +65,6 @@ export interface AchState {
   synced_at: number;
 }
 
-// État d'une source lors d'un scan de la bibliothèque.
 export type ScanStatus = "complete" | "partial" | "unavailable" | "error";
 
 export interface ScanSource {
@@ -76,7 +73,6 @@ export interface ScanSource {
   detail?: string;
 }
 
-// Rapport renvoyé par `rescan` et `scan_last`.
 export interface ScanOutcome {
   changed: boolean;
   sources: ScanSource[];

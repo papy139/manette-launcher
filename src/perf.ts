@@ -1,10 +1,6 @@
-/** Mesures de performance internes, envoyées anonymement avec la télémétrie. */
 export const perf = {
-  /** Temps écoulé avant que le code applicatif démarre. */
   bootMs: Math.round(performance.now()),
-  /** Temps jusqu'à ce que la bibliothèque soit chargée. */
   libLoadMs: 0,
-  /** Images par seconde médianes mesurées au démarrage. */
   fps: 0,
 };
 
@@ -12,7 +8,6 @@ export const markLibLoad = (): void => {
   if (!perf.libLoadMs) perf.libLoadMs = Math.round(performance.now());
 };
 
-/** Échantillonne quelques images et renvoie le FPS médian (0 si l'onglet est caché). */
 export const sampleFps = (frames = 24): Promise<number> =>
   new Promise((resolve) => {
     const deltas: number[] = [];
@@ -29,7 +24,6 @@ export const sampleFps = (frames = 24): Promise<number> =>
     requestAnimationFrame(tick);
   });
 
-/** Nom de la carte graphique (pour distinguer rendu matériel et logiciel). */
 export const gpuFamily = (): string => {
   try {
     const gl = document.createElement("canvas").getContext("webgl");
@@ -46,7 +40,6 @@ export const gpuFamily = (): string => {
   }
 };
 
-/** Version du moteur WebView2 (via l'user-agent Edge). */
 export const webviewVersion = (): string => {
   const m = /Edg\/([\d.]+)/.exec(navigator.userAgent);
   return m?.[1] ?? "";

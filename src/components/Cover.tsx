@@ -13,7 +13,6 @@ export function GameArt(p: ArtProps) {
 }
 
 function ArtImg({ game, kind, cors }: ArtProps) {
-  // Les hooks doivent rester avant tout retour anticipé (règles des hooks React).
   const appid = game.steamAppId;
   const [src, setSrc] = useState(gameArt(game, kind));
   const attempts = useRef(0);
@@ -22,7 +21,6 @@ function ArtImg({ game, kind, cors }: ArtProps) {
     setSrc(null);
     if (!failed || attempts.current >= 3) return;
     attempts.current += 1;
-    // Autre visuel du magasin déjà en base (Epic, Xbox, ou secours précédent).
     const alt = kind === "header" ? game.epicWide : game.epicTall;
     if (alt && alt !== failed) return setSrc(alt);
     const step = appid ? retryArt(appid, kind, failed) : Promise.resolve(null);

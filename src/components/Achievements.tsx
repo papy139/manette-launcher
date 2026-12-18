@@ -3,8 +3,6 @@ import { achDate, achMasked, loadAchievements } from "../achievements";
 import { t } from "../i18n";
 import type { AchGame } from "../types";
 
-// Tuile de la fiche : progression des succès Steam, à la manière des autres chiffres du jeu.
-// Rien n'est affiché sans appid, sans synchronisation, ou pour un jeu sans succès.
 export function Achievements({ appid }: { appid: string | null }) {
   const [data, setData] = useState<AchGame | null>(null);
   useEffect(() => {

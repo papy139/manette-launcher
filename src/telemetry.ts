@@ -1,7 +1,3 @@
-/**
- * Compteurs d'usage locaux : écrans visités, actions, lancements, erreurs, jours d'activité.
- * Aucune donnée personnelle. Le réglage « Statistiques d'usage (anonymes) » les désactive.
- */
 const KEY = "launcher-telemetry";
 const DAY_KEY = "launcher-telemetry-day";
 const DAYS_KEY = "launcher-telemetry-days";
@@ -37,9 +33,7 @@ const readJson = <T>(key: string, fallback: T): T => {
 const write = (key: string, v: unknown): void => {
   try {
     localStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    /* stockage plein */
-  }
+  } catch {}
 };
 
 let enabled = true;
@@ -65,7 +59,6 @@ export const readDay = (): Day => {
   return raw.day === today ? raw : { day: today, screens: [], actions: [], launched: false, errors: 0 };
 };
 
-/** Enregistre un événement (local toujours, envoi plus tard). */
 export function track(kind: "screen" | "action" | "launch" | "error" | "session", key?: string): void {
   if (!enabled) return;
   const u = readUsage();

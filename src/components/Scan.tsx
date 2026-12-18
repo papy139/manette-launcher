@@ -10,7 +10,6 @@ const PIXELS = Array.from({ length: 14 }, (_, i) => ({
   hue: i % 3 === 0 ? "#ffd166" : "#7dffb0",
 }));
 
-/** Console de "scan" cachée de Spacewar : 5 appuis sur A depuis sa fiche. */
 export function Scan({ onClose }: { onClose: () => void }) {
   const [n, setN] = useState(1);
   const lines = [

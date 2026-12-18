@@ -291,7 +291,6 @@ pub fn set_epic_meta(conn: &mut Connection, rows: &[crate::scan::EpicEntry]) -> 
     }
     let tx = conn.transaction()?;
     for e in rows {
-        // On garde la meilleure description : celle du catalogue Epic est souvent réduite au titre.
         tx.execute(
             "INSERT INTO epic_meta (app, tall, wide, about) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(app) DO UPDATE SET
@@ -301,8 +300,6 @@ pub fn set_epic_meta(conn: &mut Connection, rows: &[crate::scan::EpicEntry]) -> 
             params![e.app, e.tall, e.wide, e.desc],
         )?;
     }
-    // Purge des fiches qui ne viennent plus du catalogue (jeux retirés), sans toucher aux fiches
-    // d'autres sources (préfixes `ART_PREFIX_KEPT`, qui sont lues par `ALL_GAMES_SQL`).
     let kept = ART_PREFIX_KEPT.iter().map(|p| format!("app NOT LIKE '{p}:%'")).collect::<Vec<_>>().join(" AND ");
     let marks = vec!["?"; rows.len()].join(", ");
     let sql = format!("DELETE FROM epic_meta WHERE {kept} AND app NOT IN ({marks})");
@@ -310,9 +307,6 @@ pub fn set_epic_meta(conn: &mut Connection, rows: &[crate::scan::EpicEntry]) -> 
     tx.commit()
 }
 
-/// Préfixes de `epic_meta.app` qui ne viennent pas du catalogue Epic : leurs fiches ne sont
-/// jamais purgées par `set_epic_meta`. Toute nouvelle source d'image doit être ajoutée ici
-/// **et** dans la liste de `ALL_GAMES_SQL` (test `purge_epic_meta_epargne_les_autres_sources`).
 const ART_PREFIX_KEPT: [&str; 8] = ["xbox", "ms", "wiki", "igdb", "game", "itch", "gog", "amazon"];
 
 pub fn game_sources(conn: &Connection, game_id: i64) -> rusqlite::Result<Vec<(String, String, bool)>> {
@@ -348,7 +342,6 @@ const ALL_GAMES_SQL: &str = "SELECT x.*, em.tall, em.wide, em.about, coalesce(si
              (SELECT 'xbox:' || t.store_id FROM game_sources t WHERE t.game_id = x.id AND t.store = 'Xbox' LIMIT 1))
          LEFT JOIN steam_info si ON si.appid = x.steam";
 
-// Lecture complète (référence pour les tests) ; la commande get_games utilise le format compact.
 #[allow(dead_code)]
 pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     let mut stmt = conn.prepare(ALL_GAMES_SQL)?;
@@ -401,9 +394,6 @@ pub fn all_games(conn: &Connection) -> rusqlite::Result<Vec<GameRow>> {
     Ok(games.into_iter().zip(keep).filter_map(|(g, k)| k.then_some(g)).collect())
 }
 
-/// Charge la bibliothèque en format compact : une liste de clés et des lignes positionnelles.
-/// Cela retire les noms de champs du JSON (la moitié du poids sur 19 700 jeux).
-/// Clés de la charge utile compacte, dans l'ordre de `all_games_compact` (mêmes noms que `GameRow`).
 const GAME_KEYS: [&str; 37] = [
     "id",
     "name",
@@ -463,8 +453,6 @@ fn cell_opt_num(v: Option<i64>) -> serde_json::Value {
     v.map_or(serde_json::Value::Null, serde_json::Value::from)
 }
 
-/// Charge la bibliothèque en format compact : une liste de clés et des lignes positionnelles.
-/// On lit directement les colonnes (sans repasser par `GameRow`) pour éviter une double sérialisation.
 pub fn all_games_compact(conn: &Connection) -> rusqlite::Result<(Vec<&'static str>, Vec<Vec<serde_json::Value>>)> {
     let mut stmt = conn.prepare(ALL_GAMES_SQL)?;
     let rows = stmt.query_map([], |r| {
@@ -518,7 +506,6 @@ pub fn all_games_compact(conn: &Connection) -> rusqlite::Result<(Vec<&'static st
     for row in rows {
         out.push(row?);
     }
-    // Même filtre que `all_games` : un essai/démo non installé s'efface quand le jeu de base est là.
     let norms: std::collections::HashSet<String> = out.iter().filter_map(|r| r[2].as_str().map(str::to_string)).collect();
     out.retain(|r| {
         let installed = r[10].as_bool().unwrap_or(false);

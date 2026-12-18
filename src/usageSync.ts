@@ -19,14 +19,11 @@ const read = <T>(key: string, fallback: T): T => {
 const write = (key: string, v: unknown): void => {
   try {
     localStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    /* stockage plein */
-  }
+  } catch {}
 };
 
 export const usageUploadReady = (): boolean => USAGE_URL.length > 0 && USAGE_KEY.length > 0;
 
-/** Identifiant aléatoire d'installation (aucun lien avec la machine ni avec l'utilisateur). */
 const installId = (): string => {
   let id = "";
   try {
@@ -41,7 +38,6 @@ const installId = (): string => {
   return id;
 };
 
-/** Garde les dernières erreurs (5 max) pour le prochain envoi. */
 export const logError = (msg: string): void => {
   const list = read<string[]>(ERRORS_KEY, []);
   const clean = sanitize(msg);
@@ -69,7 +65,6 @@ const post = async (table: string, row: Record<string, unknown>): Promise<boolea
 
 export const lastUsageSync = (): string => read<{ day?: string }>(SENT_KEY, {}).day ?? "";
 
-/** Envoie le résumé du jour (usage + technique) et les erreurs récentes, au plus une fois par jour. */
 export async function sendReports(version: string): Promise<boolean> {
   if (!usageEnabled() || !usageUploadReady()) return false;
   const day = new Date().toISOString().slice(0, 10);
@@ -79,7 +74,6 @@ export async function sendReports(version: string): Promise<boolean> {
   const st = useStore.getState();
   const s = st.settings;
   const all = st.allGames;
-  // FPS médian : une courte mesure, seulement si la fenêtre est visible sur l'accueil.
   if (!document.hidden && st.screen === "home" && !perf.fps) perf.fps = await sampleFps();
   const stores = new Set(
     all.flatMap((g) =>

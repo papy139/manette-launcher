@@ -23,7 +23,6 @@ export function rollDice(): void {
   const s = useStore.getState();
   const list = randomList(s.games, s.settings.randPool, s.settings.randMood);
   if (s.wheel || !list.length) return;
-  // Compté seulement quand un tirage a réellement lieu (roulette libre et jeux disponibles).
   track("action", "dice");
 
   const pick = () => list[Math.floor(Math.random() * list.length)]!;
