@@ -2,7 +2,7 @@ import { USAGE_KEY, USAGE_URL } from "./config";
 import { gfxLevel } from "./gfx";
 import { gpuFamily, osLabel, perf, sampleFps, webviewVersion } from "./perf";
 import { useStore } from "./store";
-import { activeDays, firstRunDays, readDay, readUsage, usageEnabled } from "./telemetry";
+import { activeDays, firstRunDays, readDay, readUsage, sanitize, usageEnabled } from "./telemetry";
 
 const INSTALL_KEY = "launcher-install-id";
 const SENT_KEY = "launcher-usage-sent";
@@ -40,14 +40,6 @@ const installId = (): string => {
   }
   return id;
 };
-
-/** Message nettoyé : aucune trace de chemin local, longueur bornée. */
-export const sanitize = (msg: string): string =>
-  msg
-    .replace(/[A-Za-z]:\\[^\s"'<>|]+/g, "<chemin>")
-    .replace(/\\\\[^\s"'<>|]+/g, "<chemin>")
-    .replace(/\s+/g, " ")
-    .slice(0, 300);
 
 /** Garde les dernières erreurs (5 max) pour le prochain envoi. */
 export const logError = (msg: string): void => {

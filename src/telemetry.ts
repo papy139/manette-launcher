@@ -101,3 +101,17 @@ export const firstRunDays = (): number => {
   const since = Date.parse(readUsage().since);
   return Number.isFinite(since) ? Math.max(0, Math.round((Date.now() - since) / 86400000)) : 0;
 };
+
+export const sanitize = (msg: string): string =>
+  msg
+    .replace(/\b(key|api_?key|token|access_token|client_id|client_secret|secret|password)=[^&\s"'<>]+/gi, "$1=<cle>")
+    .replace(/\bBearer\s+[^\s"'<>]+/gi, "Bearer <cle>")
+    .replace(/[^\s@"'<>:/\\]+@[^\s@"'<>]+\.[a-z]{2,}/gi, "<email>")
+    .replace(/([\\/])(Users|home)[\\/][^\\/"'<>|\r\n]+/gi, "$1$2/<nom>")
+    .replace(/file:\/{2,3}[^\s"'<>|]+/gi, "<chemin>")
+    .replace(/[A-Za-z]:[\\/][^\s"'<>|]+/g, "<chemin>")
+    .replace(/\\\\[^\s"'<>|]+/g, "<chemin>")
+    .replace(/\/(Users|home)\/[^\s"'<>|]+/g, "<chemin>")
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "<cle>")
+    .replace(/\s+/g, " ")
+    .slice(0, 300);
